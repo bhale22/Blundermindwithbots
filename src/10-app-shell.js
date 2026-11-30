@@ -25,6 +25,9 @@ let botPlayerColor = 'white';
 // last touched (which is what the old resolve-on-click behaviour gave).
 let botColorPref = 'random';
 let botTab = 'sf';
+// The network behind the Maia engine: 'maia3', or 'bm960' for the "960 (beta)"
+// card (cfg.maiaNet). See bm960GetMoveProbs in 40-engines.js.
+let botMaiaNet = 'maia3';
 let botTimePressure = 'steady';   // saved with a bot, not shown; botTempPressureMult is what runs
 // How far curve B's temperature escalation goes: 0 = unaffected by time
 // pressure (fully Calm), 1 = the curve as drawn, 2.5 = fully Panicky. Set from
@@ -117,11 +120,12 @@ let botOpeningConfig = {
   //   'sample' — a move drawn in proportion to its games (temperature 1)
   // Played on the Main Line's path (botGetOpeningMove), so Min games ends it.
   book960: 'off',
-  // ...from Lichess games in this band of the explorer's rating groups: each
-  // end a group's floor (0, 1000 … 2500), or null for the group the engine's
-  // rating is in (lcRatingBandParam). Both null: that one group.
-  book960From: null,
-  book960To: null,
+  // The Main Line's Database (source above) 'band', "Lichess DB, custom band":
+  // Lichess games in this band of the explorer's rating groups, in standard
+  // and Chess960 games alike. Each end a group's floor (0, 1000 … 2500), or
+  // null for the group the engine's rating is in (lcRatingBandParam).
+  ratingFrom: null,
+  ratingTo: null,
   strictness: 0.8,
 };
 // Configs and sessions saved before the stages were separate carry one mode per
@@ -3246,6 +3250,10 @@ let clockBonusApplied = false; // true once the mid-game bonus time has been awa
 let clockControl = 'untimed';
 let _clockAnchorMs  = 0;  // Date.now() when the current player's turn began
 let _clockAnchorSec = 0;  // seconds that player had at that moment
+// Seconds each move took, by ply (index into gameMovesAlgebraic), written as
+// each timed move lands: the 960 beta network reads the last seven of them
+// (_bm960LiveClocks). A move replayed in one go (setup, resync) leaves a gap.
+let _bmPlySpent = [];
 
 function clockInit(controlKey) {
   clockStop();
@@ -3256,6 +3264,7 @@ function clockInit(controlKey) {
   clockInc = tc.inc;
   clockBonusApplied = false;
   clockActive = false;
+  _bmPlySpent = [];
   clockUpdateDisplay();
 }
 
@@ -3330,6 +3339,7 @@ function clockAfterMove() {
     const remaining = Math.max(0, _clockAnchorSec - elapsed);
     if (justMoved === 'w') clockTimeW = remaining;
     else                   clockTimeB = remaining;
+    if (movesSoFar > 0) _bmPlySpent[movesSoFar - 1] = Math.max(0, _clockAnchorSec - remaining);
   }
 
   // Mid-game bonus time (e.g. +30 min after move 40 in 90+30 format)

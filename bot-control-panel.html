@@ -1051,6 +1051,11 @@ body.rs-highvis:not(.fj) .ru-val,body.rs-highvis:not(.fj) .ru-chip,body.rs-highv
 .ml-depth input:focus{border-color:var(--amber);}
 .ml-depth-lbl{font-size:7.5px;text-transform:uppercase;letter-spacing:0.08em;}
 .ml-src{margin-bottom:8px;}
+/* The custom band's two lists, under the Database switch. */
+.ml-band{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;font-family:var(--font-m);color:var(--text-dim);}
+.ml-src .tog-desc{margin-top:4px;}
+.ml-band .ml-depth-lbl{margin-bottom:0;}
+.ml-band .cc-select{padding-right:26px;}   /* the phone's .cc-field padding hid the arrow over the text */
 .ml-src .ml-depth-lbl{font-family:var(--font-m);color:var(--text-dim);margin-bottom:4px;}
 
 /* ── Bot-controls guided tour (spotlight; click-through) ──────────────────── */
@@ -3195,7 +3200,7 @@ body.fj .picon{font-weight:500;}
      (Maia 3 / Flounder / Hybrid) fit across 390px, so they get a row each
      rather than the 2+1 the Personality strip falls back to. */
   #sec-engine #engine-mode-grid{
-    display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:0;
+    display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-bottom:0;
   }
   #sec-engine .mcard{
     min-height:44px;padding:8px 5px;
@@ -3660,11 +3665,18 @@ body.fj .picon{font-weight:500;}
       <!-- Engine mode selector — all 5 in one row -->
       <div class="pr">
         <div class="dlbl"><span>Engine mode</span></div>
-        <div class="mode-grid mode-grid-3 mode-compact" id="engine-mode-grid">
+        <div class="mode-grid mode-grid-4 mode-compact" id="engine-mode-grid">
           <div class="mcard sel" data-engine="maia3" onclick="selEngineCard(this)">
             <div class="mdot"></div>
             <div class="mname">Maia 3 <span class="mrec">recommended</span></div>
             <div class="mdesc">Human-like neural net, ELO 600–2600. One-time 44MB download.</div>
+          </div>
+          <!-- Our own network (Nov 2026), in Maia 3's format, so it runs every
+               Maia control. Saved as engine maia3/lcmaia + maiaNet 'bm960'. -->
+          <div class="mcard" data-engine="bm960" onclick="selEngineCard(this)">
+            <div class="mdot"></div>
+            <div class="mname">960 <span class="mrec">beta</span></div>
+            <div class="mdesc">Our own human-like net, trained on Lichess Chess960 games with clocks and recent moves as inputs. Plays any game; strongest in 960 openings. One-time 14.5MB download.</div>
           </div>
           <div class="mcard" data-engine="stockfish" onclick="selEngineCard(this)">
             <div class="mdot"></div>
@@ -3753,6 +3765,26 @@ body.fj .picon{font-weight:500;}
                   <span style="opacity:0.75;">(private/incognito windows don't share storage, so the model re-downloads there)</span>
                 </div>
               </div>
+              <!-- The 960 (beta) card's own overlay: a different network, a
+                   different download, painted by bcpBetaSetStatus. -->
+              <div id="bcp-speedo-overlay-beta" class="speedo-overlay" style="display:none;">
+                <div style="font-family:var(--font-d);font-size:16px;font-style:italic;
+                  font-weight:300;color:var(--amber);letter-spacing:0.05em;">960 beta network</div>
+                <button class="bcp-beta-dl-btn" onclick="bcpBetaDownload()" disabled
+                  style="padding:6px 14px;font-family:var(--font-m);font-size:9px;letter-spacing:0.1em;
+                  text-transform:uppercase;background:var(--dl-green-bg,rgba(90,212,144,0.12));
+                  border:0.5px solid var(--dl-green-bd,rgba(90,212,144,0.4));border-radius:3px;
+                  color:var(--dl-green,#5ad490);cursor:default;transition:opacity 0.15s;opacity:0.5;">
+                  Checking…
+                </button>
+                <div class="bcp-beta-status-txt" style="font-family:var(--font-m);font-size:8px;
+                  color:var(--text-dim);min-height:10px;">Checking storage…</div>
+                <div style="font-family:var(--font-m);font-size:8px;color:var(--text-secondary);
+                  line-height:1.6;max-width:210px;">
+                  Our own human-like net, trained on Lichess Chess960 games · ratings are Lichess 960 ratings<br>
+                  One-time 14.5 MB download to your browser's local storage, separate from Maia 3
+                </div>
+              </div>
               <svg class="speedo-svg" id="speedo-svg" viewBox="0 40 360 150" style="cursor:pointer;max-width:300px;">
                 <defs>
                   <filter id="glow-f"><feGaussianBlur stdDeviation="2.5" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
@@ -3824,6 +3856,14 @@ body.fj .picon{font-weight:500;}
             <div class="engine-credit" id="eng-credit-maia" style="margin-top:10px;font-family:var(--font-m);font-size:8px;color:var(--text-dim);line-height:1.6;">
               Maia is a human-like neural net with its own free web app — analysis tools, puzzles, and play against Maia bots:
               <a href="https://maiachess.com" target="_blank" rel="noopener" style="color:var(--amber);text-decoration:none;">maiachess.com</a>
+            </div>
+            <div class="engine-credit" id="eng-credit-bm960" style="display:none;margin-top:10px;font-family:var(--font-m);font-size:8px;color:var(--text-dim);line-height:1.6;">
+              <strong>960 (beta) is Blundermind's own network</strong>, trained from scratch on
+              Lichess's open database of Chess960 games. It takes and gives the same things as Maia 3,
+              so every control here works on it, and it also reads the clocks and the last few moves.
+              Beta: a first, short training run, ahead of Maia 3 in 960 openings and behind it later in the game.
+              Its ratings are Lichess Chess960 ratings.
+              <a href="/credits" target="_blank" rel="noopener" style="color:var(--amber);text-decoration:none;">credits &amp; licences</a>
             </div>
             <div class="engine-credit" id="eng-credit-flounder" style="display:none;margin-top:10px;font-family:var(--font-m);font-size:8px;color:var(--text-dim);line-height:1.6;">
               <strong>Flounder is built on Stockfish</strong> (GPL-3.0) — Stockfish scores every legal
@@ -4312,21 +4352,14 @@ body.fj .picon{font-weight:500;}
             <input type="number" inputmode="numeric" min="1" max="10000" step="1" value="4" class="book-min-input"
                    oninput="onBookMinGamesInput(this)" onchange="onBookMinGamesCommit(this)" aria-label="Fewest games a Chess960 position needs to stay in book">
           </span>
-          <!-- Ratings (Nov 26 2026, a tester): one rating group alone ran out
-               within a move or two. Each end is a Lichess explorer group, or
-               the engine's own group (blank value); lcRatingBandParam in
-               src/40-engines.js reads them the same way. -->
-          <span class="ml-depth b960-band" title="The Lichess rating groups the Chess960 book asks for, lowest to highest. The engine's group is the one the rating it plays at falls in.">
-            <span class="ml-depth-lbl">Ratings</span>
-            <select id="b960-from" class="cc-field cc-select" style="width:auto;" onchange="onBook960BandChange()" aria-label="Lowest rating group the Chess960 book asks for"></select>
-            <span class="ml-depth-lbl">to</span>
-            <select id="b960-to" class="cc-field cc-select" style="width:auto;" onchange="onBook960BandChange()" aria-label="Highest rating group the Chess960 book asks for"></select>
-          </span>
         </div>
-        <div class="tog-desc" id="b960-band-note" style="margin-top:6px;"></div>
-        <div class="tog-desc">A Chess960 game skips the repertoire and main line above, which are standard chess. This is its opening instead, as White and as Black: Lichess Chess960 games from the same start position, at the rating the engine plays at, or the ratings set beside Min games.</div>
+        <!-- Which ratings: the Main Line's Database decides, for this book too
+             (Nov 26 2026, Ben: one setting, not a 960-only one). Filled by
+             _syncBandNotes. -->
+        <div class="tog-desc" id="b960-db-note" style="margin-top:6px;"></div>
+        <div class="tog-desc">A Chess960 game skips the repertoire and main line above, which are standard chess. This is its opening instead, as White and as Black: Lichess Chess960 games from the same start position.</div>
         <div class="tog-desc"><strong>Most common move</strong> plays what those players chose most. <strong>Follow the distribution</strong> plays each move as often as they chose it. Either way a personality has no say until the book ends.</div>
-        <div class="tog-desc">It ends at the first position with fewer games than Min games. Each start position has about 30,000 Lichess games across all ratings, and far fewer at any one, so that usually comes within a few moves. Widen <strong>Ratings</strong> to stay in book longer. A group you pick stays where it is; the engine's group moves with the rating it plays at (on Lichess, each challenger's, when it matches them).</div>
+        <div class="tog-desc">It ends at the first position with fewer games than Min games. Each start position has about 30,000 Lichess games across all ratings, and far fewer at any one, so that usually comes within a few moves. A wider band of ratings stays in book longer.</div>
       </div>
 
     </div>
@@ -4971,6 +5004,7 @@ const SPEEDO = { min:600, max:2600, step:25, default:1500 };
 // WHY it is unreachable rather than hiding that there is anything beyond.
 const SPEEDO_RANGES = {
   maia3:     { brand:'Maia 3 Elometer',   label:'Maia 3 — ELO' },
+  bm960:     { brand:'960 beta Elometer', label:'960 beta — Lichess 960 rating' },
   stockfish: { brand:'Flounder Elometer', label:'Flounder — rating' },
 };
 
@@ -5273,7 +5307,9 @@ let _activeBotName      = null;  // name of the loaded/saved bot; clears on any 
 const repOn    = { white:false, black:false };
 const mainLine = { white:false, black:false };
 // Shared Main Line book settings (one set, mirrored in both colours' bars)
-let bookSource = 'masters'; // 'masters' | 'lichess'
+// 'masters' | 'lichess' (at the engine's rating) | 'band' (Lichess, the custom
+// band below). Also the Chess960 book's, which has no Masters games.
+let bookSource = 'masters';
 let bookModern = false;
 let bookDepth  = 20;
 // Fewest games a position needs to stay in book. One number for both books: the
@@ -5283,10 +5319,10 @@ const BOOK_MIN_GAMES_MAX = 10000;
 // Chess960 opening, both colours: 'off' | 'top' (most common move) | 'sample'
 // (follow the distribution). Saved as opening960; see the Opening Behavior row.
 let book960 = 'off';
-// ...and the band of Lichess rating groups it asks for: each end a group's
-// floor, or null for the group the engine's rating is in. Saved as
-// opening960RatingFrom / opening960RatingTo; both null asks for that one group.
-let book960From = null, book960To = null;
+// The custom band (Database "Lichess DB, custom band"): Lichess rating groups
+// from one end to the other, each a group's floor or null for the group the
+// engine's rating is in. Saved as openingRatingFrom / openingRatingTo.
+let bookRatingFrom = null, bookRatingTo = null;
 let selectedTempPresetId = 'neutral'; // tracks active temperature preset
 
 // Initialize attractor state
@@ -9948,8 +9984,10 @@ function _botHasNoMaia(){
 function _premoveWhy(){
   if(_botHasNoMaia())
     return 'Premove guesses your reply with Maia and commits Maia’s answer — a bot that only plays Flounder has neither, so it never premoves.';
-  if(!_bcpMaiaReady)
-    return 'Premove needs the Maia 3 model — download it in the Engine section.';
+  if(!_bcpSelNetReady())
+    return baseEngine === 'bm960'
+      ? 'Premove needs the 960 beta network — download it in the Engine section.'
+      : 'Premove needs the Maia 3 model — download it in the Engine section.';
   return '';
 }
 
@@ -10297,6 +10335,8 @@ function getBotConfig(){
   return {
     type:            'botConfig',
     engine:          currentEngine,
+    // The network behind a Maia engine: 'bm960' from the 960 (beta) card.
+    maiaNet:         (baseEngine === 'bm960') ? 'bm960' : 'maia3',
     elo:             currentElo,
     sfLevel:         sfLevel,
     // The Flounder rating. Kept separate from `elo` (which the app reads as the
@@ -10338,8 +10378,8 @@ function getBotConfig(){
     openingMinGames: bookMinGames,
     modernOnly:      bookModern,
     opening960:      book960,
-    opening960RatingFrom: book960From,
-    opening960RatingTo:   book960To,
+    openingRatingFrom: bookRatingFrom,
+    openingRatingTo:   bookRatingTo,
     repSlots:        { white: _repSlotsForConfig('white'), black: _repSlotsForConfig('black') },
     dayLower:        dayLower,
     dayUpper:        dayUpper,
@@ -10454,7 +10494,8 @@ function applyBotConfig(cfg){
   // find any more, and looking for one selected nothing at all.
   grp(() => {
     const eng  = cfg.engine || 'maia3';
-    const base = (eng === 'lcmaia') ? 'maia3' : (eng === 'lcsf') ? 'stockfish' : eng;
+    let base = (eng === 'lcmaia') ? 'maia3' : (eng === 'lcsf') ? 'stockfish' : eng;
+    if(base === 'maia3' && cfg.maiaNet === 'bm960') base = 'bm960';
     const book = (eng === 'lcsf' || eng === 'lcmaia') ? 'on' : 'off';
     const card = document.querySelector('#engine-mode-grid .mcard[data-engine="' + base + '"]');
     if(card){
@@ -10724,15 +10765,17 @@ function applyBotConfig(cfg){
   // stages were separate has one mode per colour, or one global openingMode,
   // and each maps to exactly the stage it used to run)
   grp(() => {
-    bookSource = cfg.openingSource || 'masters';
+    bookSource = (cfg.openingSource === 'lichess' || cfg.openingSource === 'band') ? cfg.openingSource : 'masters';
+    // The custom band's ends. A bot saved on dev for a few hours on Nov 26
+    // kept them as the Chess960 row's own (opening960RatingFrom / To).
+    bookRatingFrom = _bandPick(cfg.openingRatingFrom !== undefined ? cfg.openingRatingFrom : cfg.opening960RatingFrom);
+    bookRatingTo   = _bandPick(cfg.openingRatingTo !== undefined ? cfg.openingRatingTo : cfg.opening960RatingTo);
     bookDepth  = cfg.openingDepth || 20;
     bookMinGames = cfg.openingMinGames || 4;
     _syncBookMinGames();
     bookModern = !!cfg.modernOnly;
-    // A bot saved before the setting plays Chess960 from move 1, as it did,
-    // and one saved before Ratings asks for its own group.
+    // A bot saved before the setting plays Chess960 from move 1, as it did.
     setBook960(cfg.opening960);
-    setBook960Band(cfg.opening960RatingFrom, cfg.opening960RatingTo);
     repSlots.white.length = 0;
     repSlots.black.length = 0;
     // Older configs carry one ECO code + name per slot; _repNormalizeSlots
@@ -10754,6 +10797,7 @@ function applyBotConfig(cfg){
       renderOpColumn(c);
     });
     updateOpStatus();
+    _syncBandNotes();
   });
 
   // Hybrid slots
@@ -10807,10 +10851,12 @@ function applyBotConfig(cfg){
 function _maybePromptMaiaForConfig(){
   const needsMaia = (currentEngine === 'maia3' || currentEngine === 'lcmaia' ||
     (currentEngine === 'hybrid' && hybridSlots.some(s => s.type === 'maia' && (+s.pct || 0) > 0)));
-  if(!needsMaia || _bcpMaiaReady) return;
+  if(!needsMaia || _bcpSelNetReady()) return;
   openEngineSection();
-  document.querySelectorAll('.bcp-maia-status-txt').forEach(function(el){
-    el.textContent = 'This bot uses Maia 3 — download the model to play it';
+  const beta = baseEngine === 'bm960';
+  document.querySelectorAll(beta ? '.bcp-beta-status-txt' : '.bcp-maia-status-txt').forEach(function(el){
+    el.textContent = beta ? 'This bot uses the 960 beta network — download it to play'
+                          : 'This bot uses Maia 3 — download the model to play it';
     el.style.color = '#e8aa40';
   });
 }
@@ -10996,11 +11042,24 @@ function renderSavedBots(){
 ═══════════════════════════════════════════════════════════════ */
 let _bcpMaiaReady  = false;
 let _bcpMaiaStatus = 'idle';
+// The 960 (beta) card's network: its own download, its own status (the
+// parent's _bm960, pushed as maiaStatus with net 'bm960').
+let _bcpBetaReady  = false;
+let _bcpBetaStatus = 'idle';
 
 function bcpMaiaDownload(){
   if(window.parent && window.parent !== window && typeof window.parent.maiaDownloadModel === 'function'){
     window.parent.maiaDownloadModel();
   }
+}
+function bcpBetaDownload(){
+  if(window.parent && window.parent !== window && typeof window.parent.bm960DownloadModel === 'function'){
+    window.parent.bm960DownloadModel();
+  }
+}
+// Is the selected Maia card's network here? What Start and Connect wait for.
+function _bcpSelNetReady(){
+  return (typeof baseEngine !== 'undefined' && baseEngine === 'bm960') ? _bcpBetaReady : _bcpMaiaReady;
 }
 
 // The "download Maia first" overlay sits on top of the rating dial, and that
@@ -11013,11 +11072,62 @@ function bcpMaiaSyncOverlay(){
   var isMaia = (typeof baseEngine === 'undefined') || baseEngine === 'maia3';
   var wanted = !_bcpMaiaReady && isMaia;
   overlay.style.display = wanted ? 'flex' : 'none';
+  // The 960 card asks for its own network, never Maia 3's.
+  var beta = document.getElementById('bcp-speedo-overlay-beta');
+  var wantBeta = !_bcpBetaReady && typeof baseEngine !== 'undefined' && baseEngine === 'bm960';
+  if(beta) beta.style.display = wantBeta ? 'flex' : 'none';
+  wanted = wanted || wantBeta;
   // The overlay is absolutely positioned over the dial. On a phone its content
   // is taller than the dial it covers, so the wrap needs a floor while it is up
   // or the text spills onto the controls below — but only while it is up, so a
   // ready dial keeps its natural height.
   if(overlay.parentElement) overlay.parentElement.classList.toggle('overlay-on', wanted);
+}
+
+// The 960 beta's twin of bcpMaiaSetStatus below, painting its own overlay.
+function bcpBetaSetStatus(status, ready, progress){
+  _bcpBetaStatus = status || 'idle';
+  _bcpBetaReady  = !!ready;
+  bcpMaiaSyncOverlay();
+  try { syncControlGating(); } catch(e){}
+  const checking = (status === 'idle' || status === 'loading');
+  const needsDl  = !ready && !checking && status !== 'downloading';
+  const done     = ready || status === 'downloading' || checking;
+  const labels = {
+    idle:       'Checking storage…',
+    loading:    'Checking storage…',
+    'no-cache': '960 beta bots cannot play until this is downloaded.',
+    ready:      '✓ Network ready',
+    error:      '✗ Error loading the network — try reloading'
+  };
+  const txt = status === 'downloading'
+    ? 'Downloading… ' + (progress != null ? progress + '%' : '')
+    : (labels[status] || status);
+  const clr = ready ? '#5ad490' : (status === 'error' ? '#e04040' : (needsDl ? '#f0b550' : 'var(--text-dim)'));
+  document.querySelectorAll('.bcp-beta-status-txt').forEach(function(el){
+    el.textContent = txt; el.style.color = clr;
+  });
+  document.querySelectorAll('.bcp-beta-dl-btn').forEach(function(btn){
+    btn.textContent = ready ? '✓ Network ready' : (checking ? 'Checking…' : 'Download (~14.5 MB)');
+    btn.disabled = done;
+    if (btn.dataset.bmBaseCss === undefined) btn.dataset.bmBaseCss = btn.style.cssText;
+    btn.style.cssText = btn.dataset.bmBaseCss;
+    if (needsDl) {
+      btn.style.opacity    = '1';
+      btn.style.background = '#e09628';
+      btn.style.border     = '1px solid #e09628';
+      btn.style.color      = '#14161a';
+      btn.style.fontWeight = '700';
+    } else {
+      btn.style.opacity    = done ? '0.5' : '1';
+    }
+    btn.style.cursor = done ? 'default' : 'pointer';
+  });
+  const card = document.querySelector('#engine-mode-grid .mcard[data-engine="bm960"]');
+  if(card){
+    card.style.opacity = ready ? '' : '0.6';
+    card.title = ready ? '' : '960 beta network not downloaded — select to download (~14.5 MB)';
+  }
 }
 
 function bcpMaiaSetStatus(status, ready, progress){
@@ -11225,7 +11335,8 @@ function _applyPanelTheme(vars){
 window.addEventListener('message', function(e){
   if(e.origin !== location.origin) return; // only the parent page may push status
   if(e.data && e.data.type === 'maiaStatus'){
-    bcpMaiaSetStatus(e.data.status, e.data.ready, e.data.progress);
+    if(e.data.net === 'bm960') bcpBetaSetStatus(e.data.status, e.data.ready, e.data.progress);
+    else bcpMaiaSetStatus(e.data.status, e.data.ready, e.data.progress);
   }
   // Live premove telemetry — shows whether the user's traps are landing
   if(e.data && e.data.type === 'premoveStats'){
@@ -11651,8 +11762,8 @@ window.addEventListener('scroll', function(){ if(_btOn) _btSpot(); }, true);
 function startGame(){
   // Block Maia games if the model isn't downloaded yet
   const needsMaia = (currentEngine === 'maia3' || currentEngine === 'lcmaia');
-  if(needsMaia && !_bcpMaiaReady){
-    document.querySelectorAll('.bcp-maia-status-txt').forEach(function(el){
+  if(needsMaia && !_bcpSelNetReady()){
+    document.querySelectorAll(baseEngine === 'bm960' ? '.bcp-beta-status-txt' : '.bcp-maia-status-txt').forEach(function(el){
       el.textContent = '⚠ Download the model first, then click Start';
       el.style.color = '#e8aa40';
     });
@@ -12147,8 +12258,10 @@ function _lbcReadSettings(){
 async function lbcConnect(){
   const host = _lbcHost();
   if(!host || _lbcBusy) return;
-  if((currentEngine === 'maia3' || currentEngine === 'lcmaia') && !_bcpMaiaReady){
-    _lbcStatus('This bot plays with Maia — download the Maia model first (Engine section), then connect.', true);
+  if((currentEngine === 'maia3' || currentEngine === 'lcmaia') && !_bcpSelNetReady()){
+    _lbcStatus(baseEngine === 'bm960'
+      ? 'This bot plays with the 960 beta network — download it first (Engine section), then connect.'
+      : 'This bot plays with Maia — download the Maia model first (Engine section), then connect.', true);
     return;
   }
   const inp = document.getElementById('lbc-token');
@@ -12401,14 +12514,26 @@ function engineStatusName(){
   const book = (engineBook === 'on') ? ' + book' : '';
   if(baseEngine === 'hybrid')    return 'Hybrid';
   if(baseEngine === 'stockfish') return 'Flounder ' + currentElo + book;
+  if(baseEngine === 'bm960')     return '960 beta · ' + currentElo + book;
   return 'Maia 3 · ' + currentElo + book;
 }
 
+// The Maia cards: Maia 3, and the 960 beta, which is Maia 3's engine with
+// another network behind it (maiaNet). Everything else on the panel that asks
+// "is this Maia?" asks this.
+function _isMaiaCard(){ return baseEngine === 'maia3' || baseEngine === 'bm960'; }
+
 function applyEngineMode(){
   currentEngine = (baseEngine === 'hybrid') ? 'hybrid'
-                : (engineBook === 'on') ? (baseEngine === 'maia3' ? 'lcmaia' : 'lcsf')
+                : (engineBook === 'on') ? (_isMaiaCard() ? 'lcmaia' : 'lcsf')
+                : (baseEngine === 'bm960') ? 'maia3'
                 : baseEngine;
   equalizeEngineSubHeights();
+  // Choosing the card starts the beta's worker, which looks for a stored copy
+  // and reports back (bcpBetaSetStatus); the download stays the button's.
+  if(baseEngine === 'bm960'){
+    try{ if(window.parent && window.parent !== window && typeof window.parent.bm960Init === 'function') window.parent.bm960Init(); }catch(e){}
+  }
 
   // Offered on every card. It used to be hidden for a blend on the grounds
   // that each slot brings its own engine — but the book is not an engine, it
@@ -12425,7 +12550,7 @@ function applyEngineMode(){
     ? ['hybrid'].concat(engineBook === 'on' ? ['lcmaia'] : [])
     : ['maia3']
     .concat(baseEngine === 'stockfish' ? ['stockfish'] : [])
-    .concat(engineBook === 'on' ? [baseEngine === 'maia3' ? 'lcmaia' : 'lcsf'] : []);
+    .concat(engineBook === 'on' ? [_isMaiaCard() ? 'lcmaia' : 'lcsf'] : []);
   ENGINE_SUBS.forEach(id => {
     const el = document.getElementById('engine-sub-' + id);
     if(el) el.style.display = show.includes(id) ? 'block' : 'none';
@@ -12440,8 +12565,10 @@ function applyEngineMode(){
     if(brand) brand.textContent = spec.brand;
     const cm = document.getElementById('eng-credit-maia');
     const cf = document.getElementById('eng-credit-flounder');
+    const cb = document.getElementById('eng-credit-bm960');
     if(cm) cm.style.display = (baseEngine === 'maia3') ? '' : 'none';
-    if(cf) cf.style.display = (baseEngine === 'maia3') ? 'none' : '';
+    if(cf) cf.style.display = (baseEngine === 'stockfish') ? '' : 'none';
+    if(cb) cb.style.display = (baseEngine === 'bm960') ? '' : 'none';
     // The "download Maia first" overlay covers the dial, so it must not sit
     // over a Flounder rating — Flounder is the engine that needs no download.
     //
@@ -12553,7 +12680,7 @@ function _gatingState(){
   const book = engineBook === 'on';
   const maiaWeight = baseEngine === 'hybrid'
     ? hybridSlots.filter(s => s.type === 'maia').reduce((a, s) => a + (+s.pct || 0), 0)
-    : (baseEngine === 'maia3' ? 100 : 0);
+    : (_isMaiaCard() ? 100 : 0);
   const totalWeight = baseEngine === 'hybrid'
     ? hybridSlots.reduce((a, s) => a + (+s.pct || 0), 0) : 100;
   return {
@@ -13169,7 +13296,7 @@ function setElo(elo){
   currentElo = elo;
   updateSpeedo(elo);
   syncBookEloFromElometer(elo);
-  _syncB960Note();   // the Chess960 Ratings note names the engine's group
+  _syncBandNotes();   // the rating notes name the engine's group
   if(!_eloTyping) document.getElementById('elo-input').value = elo;   // see onEloInputChange
   const _nm = (typeof engineStatusName === 'function') ? engineStatusName() : `Maia 3 · ${elo}`;
   document.getElementById('st-engine').textContent = _nm;
@@ -16281,23 +16408,45 @@ function _syncOpStages(color){
     const box = document.getElementById('op-stage-' + stage + '-' + color);
     if(box) box.classList.toggle('on', on);
     const inner = document.getElementById('op-' + stage + '-' + color);
-    if(inner) inner.classList.toggle('op-rep-disabled', !on);
+    if(!inner) return;
+    if(stage === 'ml'){
+      // The Database row stays live with the Main Line off: the Chess960
+      // book takes its games from it too, Main Line or not.
+      inner.classList.remove('op-rep-disabled');
+      [...inner.children].forEach(ch => ch.classList.toggle('op-rep-disabled', !on && !ch.classList.contains('ml-src')));
+    } else inner.classList.toggle('op-rep-disabled', !on);
   });
 }
 
 // Main Line controls (shared state, identical in both columns). Which database
-// is a two-way switch that shows both choices — a single pill naming the
-// current one did not read as something you could change.
+// is a switch that shows every choice — a single pill naming the current one
+// did not read as something you could change. The third, a custom band of
+// Lichess ratings (Nov 26 2026: a tester's 960 book ran out at one rating
+// group), shows its two ends under the switch.
 function _mainLineBarHTML(){
   const src = (v, label, title) =>
     '<button type="button" class="seg-btn' + (bookSource === v ? ' sel' : '') + '" role="radio" ' +
       'aria-checked="' + (bookSource === v) + '" onclick="setBookSource(\'' + v + '\')" title="' + title + '">' + label + '</button>';
+  const opts = sel => '<option value=""' + (sel == null ? ' selected' : '') + '>The engine’s group</option>' +
+    BAND_GROUPS.map(g => '<option value="' + g + '"' + (sel === g ? ' selected' : '') + '>' + _bandGroupText(g) + '</option>').join('');
   return '<div class="ml-src">' +
     '<div class="ml-depth-lbl">Database</div>' +
     '<div class="seg-row" role="radiogroup" aria-label="Main line database">' +
       src('masters', 'Masters DB', 'Lichess Masters database — master-level, titled-player games') +
       src('lichess', 'Lichess DB at engine strength', 'Lichess online games at the rating the engine plays at') +
-    '</div></div>' +
+      src('band', 'Lichess DB, custom band', 'Lichess online games from the rating groups you choose') +
+    '</div>' +
+    (bookSource === 'band'
+      ? '<div class="ml-band" title="The Lichess rating groups asked for, lowest to highest. The engine’s group is the one the rating it plays at falls in, and moves with it.">' +
+          '<span class="ml-depth-lbl">Ratings</span>' +
+          '<select class="cc-field cc-select ml-band-from" style="width:auto;" onchange="onBookBandChange(this)" aria-label="Lowest Lichess rating group">' + opts(bookRatingFrom) + '</select>' +
+          '<span class="ml-depth-lbl">to</span>' +
+          '<select class="cc-field cc-select ml-band-to" style="width:auto;" onchange="onBookBandChange(this)" aria-label="Highest Lichess rating group">' + opts(bookRatingTo) + '</select>' +
+        '</div>' +
+        '<div class="tog-desc ml-band-note">' + _bandNoteText() + '</div>'
+      : '') +
+    '<div class="tog-desc">Also where the Chess960 book’s games come from.</div>' +
+    '</div>' +
     '<div class="ml-bar">' +
     '<button type="button" class="ml-pill" onclick="toggleBookModern()" title="Modern theory only — restrict the book to games from 2020 to the present.">' +
       'Modern: ' + (bookModern ? '2020+' : 'Off') + '</button>' +
@@ -16322,11 +16471,16 @@ function _refreshMainLineBars(){
   ['white','black'].forEach(c => {
     const el = document.getElementById('op-ml-' + c);
     if(el) el.innerHTML = _mainLineBarHTML();
+    _syncOpStages(c);   // the greying is on the bar's own rows, which were just redrawn
   });
 }
 function setBookSource(v){
-  bookSource = v === 'lichess' ? 'lichess' : 'masters';
+  bookSource = (v === 'lichess' || v === 'band') ? v : 'masters';
+  // Picked with no ends chosen: the engine's group and up, so the choice
+  // widens the book at once (the lists and the note show it).
+  if(bookSource === 'band' && bookRatingFrom == null && bookRatingTo == null) bookRatingTo = 2500;
   _refreshMainLineBars();
+  _syncBandNotes();
   if(typeof qsSyncEngine === 'function') qsSyncEngine();   // the quick pill's Masters switch
 }
 function toggleBookModern(){ bookModern = !bookModern; _refreshMainLineBars(); }
@@ -16375,68 +16529,68 @@ function setBook960(v){
   updateOpStatus();
 }
 
-// The Chess960 row's Ratings: two ends, each a Lichess explorer rating group
+// The Database's custom band: two ends, each a Lichess explorer rating group
 // (a floor: 1400 is 1400–1599) or the engine's own group (null). The app reads
-// them in lcRatingBandParam (src/40-engines.js); _b960Band below is the same
-// rule, for the note under the row.
-const B960_GROUPS = [0, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2500];
-const _b960GroupText = g => g === 2500 ? '2500+' : g + '–' + (B960_GROUPS[B960_GROUPS.indexOf(g) + 1] - 1);
-const _b960Pick = v => (v != null && v !== '' && B960_GROUPS.includes(+v)) ? +v : null;
-// The groups asked for at this engine rating, lowest first.
-function _b960Band(elo, from, to){
-  let own = B960_GROUPS[0];
-  B960_GROUPS.forEach(g => { if(elo >= g) own = g; });
+// them in lcRatingBandParam (src/40-engines.js); _bandGroups below is the same
+// rule, for the notes that say what is asked for.
+const BAND_GROUPS = [0, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2500];
+function _bandGroupText(g){ return g === 2500 ? '2500+' : g + '–' + (BAND_GROUPS[BAND_GROUPS.indexOf(g) + 1] - 1); }
+function _bandPick(v){ return (v != null && v !== '' && BAND_GROUPS.includes(+v)) ? +v : null; }
+// The groups asked for at this engine rating, lowest first. Both ends null is
+// the engine's group alone, which is what "at engine strength" asks for.
+function _bandGroups(elo, from, to){
+  let own = BAND_GROUPS[0];
+  BAND_GROUPS.forEach(g => { if(elo >= g) own = g; });
   const ownHi = own === 2200 ? 2500 : own;   // the top group is 2200+ (lcRatingParam)
   let lo = from != null ? from : own, hi = to != null ? to : ownHi;
   if(from != null && to == null) hi = Math.max(hi, lo);
   if(to != null && from == null) lo = Math.min(lo, hi);
   if(lo > hi){ const x = lo; lo = hi; hi = x; }
-  return B960_GROUPS.filter(g => g >= lo && g <= hi);
+  return BAND_GROUPS.filter(g => g >= lo && g <= hi);
 }
 // "1400–1599", "1400 and up", "under 1600", "every rating".
-function _b960RangeText(groups){
+function _bandRangeText(groups){
   const lo = groups[0], hi = groups[groups.length - 1];
   if(hi === 2500) return lo === 0 ? 'every rating' : lo === 2500 ? '2500+' : lo + ' and up';
-  const top = B960_GROUPS[B960_GROUPS.indexOf(hi) + 1] - 1;
+  const top = BAND_GROUPS[BAND_GROUPS.indexOf(hi) + 1] - 1;
   return lo === 0 ? 'under ' + (top + 1) : lo + '–' + top;
 }
-function setBook960Band(from, to){
-  book960From = _b960Pick(from);
-  book960To = _b960Pick(to);
-  [['b960-from', book960From], ['b960-to', book960To]].forEach(([id, v]) => {
-    const sel = document.getElementById(id);
-    if(!sel) return;
-    if(!sel.options.length){
-      sel.innerHTML = '<option value="">The engine’s group</option>' +
-        B960_GROUPS.map(g => '<option value="' + g + '">' + _b960GroupText(g) + '</option>').join('');
-    }
-    sel.value = v == null ? '' : String(v);
-  });
-  _syncB960Note();
+// One end changed in either column's lists: both columns show it, and every
+// note says what is asked for now. Not redrawn, so the list keeps its focus.
+function onBookBandChange(sel){
+  const v = _bandPick(sel.value);
+  const end = sel.classList.contains('ml-band-from') ? 'from' : 'to';
+  if(end === 'from') bookRatingFrom = v; else bookRatingTo = v;
+  document.querySelectorAll('.ml-band-' + end).forEach(s => { if(s !== sel) s.value = v == null ? '' : String(v); });
+  _syncBandNotes();
 }
-function onBook960BandChange(){
-  setBook960Band(document.getElementById('b960-from')?.value, document.getElementById('b960-to')?.value);
-}
-// What the row asks for now, at the Elometer's rating. A blend asks at its
+// What the Lichess database is asked for, at the Elometer's rating, in words:
+// the custom band, or (band false) the engine's group. A blend asks at its
 // slots' average, which the builder doesn't show, so it says so instead.
-function _syncB960Note(){
-  const el = document.getElementById('b960-band-note');
-  if(!el || !el.isConnected) return;
-  // setElo can run before the script has reached book960From's declaration.
-  try { book960From; } catch(e) { return; }
-  const blend = typeof baseEngine !== 'undefined' && baseEngine === 'hybrid';
-  const own = book960From == null || book960To == null;
-  if(blend && own){
-    el.textContent = 'A blend asks at its slots’ average rating' +
-      (book960From != null ? ', from ' + _b960GroupText(book960From) + ' up.'
-        : book960To != null ? ', up to ' + _b960GroupText(book960To) + '.' : ': its group alone.');
-    return;
+function _bandDescribe(band){
+  const from = band ? bookRatingFrom : null, to = band ? bookRatingTo : null;
+  const own = from == null || to == null;
+  if(typeof baseEngine !== 'undefined' && baseEngine === 'hybrid' && own){
+    return 'Lichess games at the blend’s average rating' +
+      (from != null ? ', from ' + _bandGroupText(from) + ' up' : to != null ? ', up to ' + _bandGroupText(to) : ', its group alone');
   }
   const elo = typeof currentElo !== 'undefined' ? currentElo : 1500;
-  const band = _b960Band(elo, book960From, book960To);
-  el.textContent = 'Asks for Lichess games rated ' + _b960RangeText(band) +
-    (book960From == null && book960To == null ? ': the group the engine’s ' + elo + ' is in.'
-      : own ? ' (the engine plays at ' + elo + ').' : '.');
+  return 'Lichess games rated ' + _bandRangeText(_bandGroups(elo, from, to)) +
+    (from == null && to == null ? ', the group the engine’s ' + elo + ' is in' : own ? ' (the engine plays at ' + elo + ')' : '');
+}
+function _bandNoteText(){ return 'Asks for ' + _bandDescribe(true) + '.'; }
+// The Main Line bars' notes, and the Chess960 row's: its games come from the
+// same Database, and Masters has no Chess960 games.
+function _syncBandNotes(){
+  // setElo can run before the script has reached bookRatingFrom's declaration.
+  try { bookRatingFrom; } catch(e) { return; }
+  document.querySelectorAll('.ml-band-note').forEach(el => { el.textContent = _bandNoteText(); });
+  const n = document.getElementById('b960-db-note');
+  if(!n) return;
+  n.textContent = bookSource === 'band'
+    ? 'Its games: ' + _bandDescribe(true) + ', the custom band in the Main Line’s Database above.'
+    : 'Its games: ' + _bandDescribe(false) + (bookSource === 'masters' ? ' (Masters has no Chess960 games)' : '') +
+      '. For more, choose Lichess DB, custom band in the Main Line’s Database above.';
 }
 
 /* ── Opening Repertoire: ticked lines under each opening ─────────────────────
@@ -18268,7 +18422,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
   onDaySlider(); // init dual-range fill
   _updateEnginePanelHeader();
   _initBookEloPin();         // restore the book pin, then seed the box from the Elometer
-  setBook960Band(book960From, book960To);   // the Chess960 row's Ratings lists, and its note
+  _syncBandNotes();          // the Database's rating notes, the Chess960 row's among them
   _syncPressureOffUi();      // grey the curves out if the restored clock is Untimed
   _syncCplxBaseUi();         // Complexity: clock-plan example for the selected time control
   updatePersonalityGating(); // reflect the initial engine in the personality section
@@ -18283,6 +18437,8 @@ document.addEventListener('DOMContentLoaded', ()=>{
   try{
     if(window.parent && window.parent !== window){
       bcpMaiaSetStatus(window.parent._maiaStatus, window.parent._maiaReady, window.parent._maiaProgress);
+      const b = window.parent._bm960;
+      if(b) bcpBetaSetStatus(b.status, b.ready, b.progress);
     }
   } catch(e){ bcpMaiaSetStatus('idle', false, 0); }
   // Resize
