@@ -254,9 +254,29 @@ function opponentTurn(g) {
         setTimeout(() => finish(g, 'outoftime', g.botWhite ? 'white' : 'black'), o.flagAfterMs || 3000);
         return;
       }
-      if (o.goneAtPly != null && ply >= o.goneAtPly) {
-        for (const r of g.streams) line(r, { type: 'opponentGone', gone: true, claimWinInSeconds: 1 });
-        return;   // never moves again; the bot should claim
+      if (o.goneAtPly != null && ply >= o.goneAtPly && !g.wentAway) {
+        // Like Lichess: a countdown line, then the claim open, repeated every
+        // second (Lichess: every 5 s) for as long as they stay away.
+        g.wentAway = true;
+        g.goneAt = Date.now();
+        let left = 1;
+        const tell = () => {
+          if (g.status !== 'started' || !g.wentAway) return;
+          for (const r of g.streams) line(r, { type: 'opponentGone', gone: true, claimWinInSeconds: left });
+          left = 0;
+          g.goneTick = setTimeout(tell, 1000);
+        };
+        tell();
+        if (o.goneBackAfterMs == null) return;   // never moves again; the bot should claim
+        setTimeout(() => {
+          if (g.status !== 'started') return;
+          clearTimeout(g.goneTick);
+          g.backAt = Date.now();
+          for (const r of g.streams) line(r, { type: 'opponentGone', gone: false });
+          g.oppBusy = false;
+          opponentTurn(g);   // back, and plays on
+        }, o.goneBackAfterMs);
+        return;
       }
       if (o.dropStreamAtPly != null && ply >= o.dropStreamAtPly && !g.dropped) {
         g.dropped = true;
@@ -493,7 +513,7 @@ const server = http.createServer(async (req, res) => {
       if (g.moves.length >= 2) { json(res, 400, { error: 'Too late to abort' }); return; }
       json(res, 200, { ok: true }); finish(g, 'aborted'); return;
     }
-    if (act === 'claim-victory') { g.claims++; json(res, 200, { ok: true }); finish(g, 'timeout', g.botWhite ? 'white' : 'black'); return; }
+    if (act === 'claim-victory') { g.claims++; g.claimAt = Date.now(); json(res, 200, { ok: true }); finish(g, 'timeout', g.botWhite ? 'white' : 'black'); return; }
     json(res, 404, { error: 'Unknown ' + act });
     return;
   }
@@ -561,16 +581,23 @@ const fromBoard = await bf.evaluate(() => {
   const guide = document.querySelector('#lbc-body > .lbc-guide');
   const folded = !!guide && !guide.open;
   guide.querySelector('summary').click();   // opens only when asked
-  const step5 = document.querySelectorAll('.lbc-steps > li')[4];
+  const step4 = document.querySelectorAll('.lbc-steps > li')[3];
+  const step6 = document.querySelectorAll('.lbc-steps > li')[5];
   return { folded, opened: guide.open,
     steps: document.querySelectorAll('.lbc-steps > li').length, token: !!document.getElementById('lbc-token'),
-    step5: step5?.querySelector(':scope > b')?.textContent || '', diy: !!step5?.querySelector(':scope > details.lbc-sub'),
+    summary: guide.querySelector('summary').textContent,
+    step4: step4?.querySelector(':scope > b')?.textContent || '',
+    prefLink: step4?.querySelector('a[href="https://lichess.org/account/preferences/game-behavior"]') ? 'yes' : '',
+    step6: step6?.querySelector(':scope > b')?.textContent || '', diy: !!step6?.querySelector(':scope > details.lbc-sub'),
     link: document.querySelector('.lbc-steps a[href*="oauth/token/create"]')?.getAttribute('href') || '' };
 });
-check(fromBoard.token && fromBoard.steps === 6, 'it opens the Play on Lichess popup, with the 6-step guide', fromBoard);
+check(fromBoard.token && fromBoard.steps === 7 && /in 7 steps/.test(fromBoard.summary),
+  'it opens the Play on Lichess popup, with the 7-step guide', fromBoard);
 check(fromBoard.folded && fromBoard.opened, 'the guide starts folded and opens when pressed', fromBoard);
-check(/^Upgrade to a bot account: paste the token below and press Connect/.test(fromBoard.step5) && fromBoard.diy,
-  'step 5 is the upgrade, with the do-it-yourself commands inside it', fromBoard.step5);
+check(/^Check that Lichess allows takebacks/.test(fromBoard.step4) && fromBoard.prefLink,
+  'step 4 checks the bot account\'s Lichess takeback preference, with its link', fromBoard);
+check(/^Upgrade to a bot account: paste the token below and press Connect/.test(fromBoard.step6) && fromBoard.diy,
+  'step 6 is the upgrade, with the do-it-yourself commands inside it', fromBoard.step6);
 check(/scopes\[\]=bot:play/.test(fromBoard.link), 'the token link pre-ticks bot:play', fromBoard.link);
 const layout = await bf.evaluate(() => {
   const body = document.getElementById('lbc-body');
@@ -752,14 +779,46 @@ if (g2.status === 'outoftime') check((await page.evaluate(() => gameOverMsg)).in
 else console.log('    (game 2 ended early: ' + g2.status + ')');
 check(await pageBoard() === placement(g2.bd), 'board matches the server');
 
-console.log('\n5. Game 3: opponent walks away — claim victory');
+console.log('\n5. Game 3: opponent walks away — claim victory, after the wait');
+// The wait is the greater of 7 minutes and the starting clock (Ben, Nov 30).
+const waits = await page.evaluate(() => [{ clock: { initial: 180000, increment: 2000 } },
+  { clock: { initial: 900000, increment: 10000 } }, { clock: null }].map(_lbClaimWaitMs));
+check(waits[0] === 420000 && waits[1] === 900000 && waits[2] === 420000,
+  'claim wait: 7 min for 3+2, 15 min for 15+10, 7 min with no clock', waits);
+// The rest of this section runs on a 4 s wait.
+await page.evaluate(() => { window._lbClaimWaitReal = _lbClaimWaitMs; _lbClaimWaitMs = () => 4000; });
 const c3 = newChallenge({ color: 'white', opts: { goneAtPly: 4 } });
 await until(() => M.challenges[c3].gameId, 5000);
 const g3 = M.games[M.challenges[c3].gameId];
 await until(() => g3.moves.length >= 1, 30000, 'game 3 under way');
 check((await sideOf()).flipped, 'the bot playing Black again: Black at the bottom again');
-await until(() => g3.status !== 'started', 90000, 'claim');
-check(g3.claims === 1 && g3.status === 'timeout', 'claimed the win', { claims: g3.claims, status: g3.status });
+await until(() => g3.goneAt, 60000, 'opponent gone');
+await sleep(2500);   // Lichess's own 1 s has passed: the old bot claimed here
+check(g3.claims === 0 && g3.status === 'started', 'no claim the moment Lichess allows one: the bot waits',
+  { claims: g3.claims, status: g3.status });
+await until(() => g3.status !== 'started', 15000, 'claim');
+check(g3.claims === 1 && g3.status === 'timeout' && g3.claimAt - g3.goneAt >= 4000,
+  'claimed the win once the wait was over', { claims: g3.claims, status: g3.status, afterMs: g3.claimAt - g3.goneAt });
+const goneLogOf = id => page.evaluate(id => { const i = lbLogLines.findIndex(l => l.includes(id)); return i < 0 ? [] : lbLogLines.slice(i); }, id);
+const goneLog = (await goneLogOf(g3.id)).filter(l => /left the game — claiming|has been gone/.test(l));
+check(goneLog.length === 2 && /claiming the win in 4 s unless they return/.test(goneLog[0]) && /has been gone 4 s — claiming the win/.test(goneLog[1]),
+  'the log says once that they left, and once that it claims — not every countdown line', goneLog);
+
+console.log('\n5b. Opponent leaves and comes back inside the wait — no claim');
+const c3b = newChallenge({ color: 'white', opts: { goneAtPly: 4, goneBackAfterMs: 2500, resignAtPly: 10 } });
+await until(() => M.challenges[c3b].gameId, 5000);
+const g3b = M.games[M.challenges[c3b].gameId];
+await until(() => g3b.backAt, 60000, 'opponent back');
+const pliesBack = g3b.moves.length;
+await sleep(4000);   // past the 4 s wait from when they left
+check(g3b.claims === 0, 'no claim against an opponent who came back', { claims: g3b.claims, status: g3b.status });
+await until(() => g3b.status !== 'started', 60000, 'game 3b over');
+check(g3b.status === 'resign' && g3b.claims === 0 && g3b.moves.length > pliesBack,
+  'the game played on to its finish', { status: g3b.status, claims: g3b.claims, plies: g3b.moves.length, pliesBack });
+const backLog = (await goneLogOf(g3b.id)).filter(l => /left the game — claiming|is back|has been gone/.test(l));
+check(backLog.length === 2 && /left the game/.test(backLog[0]) && /is back/.test(backLog[1]),
+  'the log says they left and came back, nothing more', backLog);
+await page.evaluate(() => { _lbClaimWaitMs = window._lbClaimWaitReal; });
 
 console.log('\n6. Game 4: page reloads mid-game and picks it back up');
 const c4 = newChallenge({ color: 'random', opts: { resignAtPly: 16 } });
@@ -1356,7 +1415,12 @@ const stated = (est, runs, cp, edge, think, temp, blind) => {
     `think ${think != null ? (typeof think === 'number' ? think + 's' : think) : 'auto'}, ` +
     `temp ${temp != null ? temp : blind ? 10 : maiaTemp ? SAYS.maiaTemp : 'auto'}`;
 };
-const GREET_LINES = 3;
+// The greeting's last line (Dec 1): every command is answered, so silence is Lichess's.
+const ANSWERS = 'Type "help" or "settings" anytime. I answer every command, so no answer means Lichess didn\'t deliver yours.';
+// After each opponent's first command, the spam-filter tip; a line that is no command is "not understood".
+const TIP = 'Tip: Lichess\'s spam filter drops a line unless 2+ characters differ from your last 2. No reply to "ELO 1300"? Try "1300elo", or vice versa.';
+const NOT_UNDERSTOOD = 'Chat command received, not understood. Type "Help" for list of commands, or "Settings" for current settings.';
+const GREET_LINES = 4;
 const greeting = (est, runs, cp, lo, hi, edge, think, temp, blind) => {
   const flounder = runs.startsWith('Flounder');
   const maiaTemp = !flounder && !blind && SAYS.maiaTemp != null;
@@ -1365,6 +1429,7 @@ const greeting = (est, runs, cp, lo, hi, edge, think, temp, blind) => {
     `Type in chat to change strength (ELO), centipawn budget (cp), Move timing (think), ${flounder ? 'Flounder' : 'Maia'} temperature (temp).`,
     `ELO ${lo}-${hi}, cp 0-300, think 0-60s or auto or mirror, ` +
       (maiaTemp ? MAIA_TEMP_RANGE : `Temp 0 (${flounder ? "Flounder's" : "Maia's"} top move) - 10 (personality driven)`),
+    ANSWERS,
   ].join('\n');
 };
 // The player chat's first lines, as the greeting reads (seen.chat holds strings, a game's chat objects).
@@ -1391,7 +1456,8 @@ const endGame = async g => {
   finish(g, 'resign', g.botWhite ? 'white' : 'black');
   await until(() => p2.evaluate(() => lbState === 'waiting'), 10000, 'back to waiting');
 };
-const lastSaid = g => g.chat.length ? g.chat[g.chat.length - 1].text : null;
+// The last thing said, leaving out the tip that follows a player's first command.
+const lastSaid = g => { const c = (g.chat || []).filter(l => l.text !== TIP); return c.length ? c[c.length - 1].text : null; };
 // The opponent types a command and the bot answers.
 const command = async (g, text) => {
   const n = g.chat.length;
@@ -1492,7 +1558,8 @@ chatLine(cg, 'ChatUser', 'I am 1500 elo lol');
 chatLine(cg, 'Spectator', '1200ELO', 'spectator');
 chatLine(cg, 'SomeoneElse', '1200ELO');
 await sleep(800);
-check(await maiaNow() === 1700 && cg.chat.length === GREET_LINES, 'chatter, spectators and third parties change nothing, and get no reply', cg.chat);
+check(await maiaNow() === 1700 && cg.chat.length === GREET_LINES + 1 && lastSaid(cg) === NOT_UNDERSTOOD,
+  'chatter changes nothing: the opponent is told it was not understood; spectators and third parties get no reply', cg.chat.map(l => l.text));
 await command(cg, '1500ELO');
 check(lastSaid(cg) === perf(1500, null, 'Maia 1500', B) && await maiaNow() === 1500 && await curveTop() === 1500,
   '1500ELO: the exact reply, and the rating and its curve both move', { said: lastSaid(cg) });
@@ -1687,8 +1754,9 @@ check(pg.chat.length === heldCp + 2 && lastSaid(pg) === perf(1650, null, 'Maia 1
   'a rating then a Budget inside the cooldown: one answer, with both', pg.chat.slice(heldCp));
 check(await p2.evaluate(() => lbLogLines.some(l => /asked for cp75 in the chat: CP budget 75, Hard Floor/.test(l))), 'the host\'s log has the Budget and Floor');
 chatLine(pg, 'CpUser', 'cp 50 please');
-await sleep(800);
-check((await cpNow()).budget === 75 && pg.chat.length === heldCp + 2, 'a line that is more than the command changes nothing');
+await until(() => pg.chat.length > heldCp + 2, 5000, 'the answer to cp 50 please');
+check((await cpNow()).budget === 75 && pg.chat.length === heldCp + 3 && lastSaid(pg) === NOT_UNDERSTOOD,
+  'a line that is more than the command changes nothing, and is answered as not understood', pg.chat.slice(heldCp).map(l => l.text));
 check(pg.status === 'started', 'the cp game was still going throughout', pg.status);
 await endGame(pg);
 const pg2 = await openGame(cpUser);
@@ -1719,6 +1787,7 @@ const m3Greet = (est, think, temp, deg) => [
   `ELO set to ${elo(est)} (using Maia ${est}), think ${think}, temp ${temp}, degrade ${deg}`,
   'Type in chat to change strength (ELO), Move timing (think), Maia temperature (temp), time-pressure degradation (degrade).',
   'ELO 600-2600, think 0-60s or auto or mirror, degrade on/off, ' + MAIA_TEMP_RANGE,
+  ANSWERS,
 ].join('\n');
 const m3User = { id: 'm3user', name: 'M3User', rating: 1900 };
 const ug = await openGame(m3User, 6000);
@@ -1785,6 +1854,47 @@ kn = await knobs();
 check(greetOf(ug3) === m3Greet(1100, 'auto', SAYS.maiaTemp, 'off') && kn.chatTemp === null && kn.a === null &&
   kn.mode === 'complexity' && kn.blink === true, 'the next player gets M3 as built', { chat: ug3.chat, kn });
 await endGame(ug3);
+// ── Every line answered (Dec 1) ─────────────────────────────────────────────
+// A player typed "time 1" and more and heard nothing, and couldn't tell a line
+// the bot didn't understand from one Lichess never passed on. Now: help and
+// settings answer, time and speed mean think, anything else but small talk is
+// "not understood", the greeting says every command is answered, and a
+// player's first command is followed by the spam-filter tip, once.
+const textsOf = g => g.chat.map(l => l.text);
+const ag = await openGame({ id: 'askuser', name: 'AskUser', rating: 1900 }, 6000);
+await greeted(ag);
+check(textsOf(ag)[GREET_LINES - 1] === ANSWERS, 'the greeting ends: every command is answered, so silence is Lichess\'s', textsOf(ag));
+const ag0 = ag.chat.length;
+chatLine(ag, 'AskUser', 'gg');
+chatLine(ag, 'AskUser', 'Good luck');
+await sleep(1500);
+check(ag.chat.length === ag0, 'small talk gets no answer', textsOf(ag).slice(ag0));
+await command(ag, 'help');
+await until(() => ag.chat.length >= ag0 + 2, 5000, 'both help lines');
+await sleep(600);
+check(textsOf(ag).slice(ag0).join('\n') === greetOf(ag).split('\n').slice(1, 3).join('\n') &&
+  ag.chat.slice(ag0).every(l => l.room === 'player'), 'help: what can be typed and the ranges, as the greeting has them; no tip, it is no command',
+  textsOf(ag).slice(ag0));
+await pastCooldown();
+await command(ag, 'Settings');
+check(lastSaid(ag) === greetOf(ag).split('\n')[0], 'settings: what it is set to now', lastSaid(ag));
+await pastCooldown();
+await command(ag, 'Help me Kelpdog!!!!');
+check(lastSaid(ag) === NOT_UNDERSTOOD && await p2.evaluate(() => lbLogLines.some(l => /AskUser \(1900\) in the chat, not a command: Help me Kelpdog!!!!/.test(l))),
+  'anything else: not understood, and the host\'s log has what was typed', lastSaid(ag));
+await pastCooldown();
+const ag1 = ag.chat.length;
+await command(ag, 'time 3');
+await until(() => textsOf(ag).includes(TIP), 5000, 'the tip after the first command');
+check(JSON.stringify(textsOf(ag).slice(ag1)) === JSON.stringify(['Think time set to 3 s a move', TIP]) && (await knobs()).ms === 3000,
+  'time 3: think 3 s, then the spam-filter tip after this player\'s first command', textsOf(ag).slice(ag1));
+await pastCooldown();
+await command(ag, 'speed auto');
+await sleep(800);
+check(lastSaid(ag) === 'Think time back to human-like timing' && textsOf(ag).filter(t => t === TIP).length === 1,
+  'speed auto: its own timing again; the tip came once', textsOf(ag).slice(ag1));
+check(ag.status === 'started', 'the chat game was still going throughout', ag.status);
+await endGame(ag);
 // ── book (Nov 22): the opening book, from the chat ──────────────────────────
 // Ticked, the chat decides the bot's book: until asked, on in a Chess960 game
 // (the explorer's most common move) and off in a standard one (on, each move
@@ -1795,7 +1905,7 @@ const bookNow = () => p2.evaluate(() => ({ book: botChatBook, ml: mainLineActive
 const chatOf = g => (g.chat || []).map(l => typeof l === 'string' ? l : l.text);
 const bkUser = { id: 'bookuser', name: 'BookUser', rating: 1700 };
 const bk = await openGame(bkUser);
-await until(() => bk.chat.length >= 4, 8000, 'the greeting');
+await until(() => chatOf(bk).includes(ANSWERS), 8000, "the greeting, to its last line");
 let bn = await bookNow();
 const bkGreet = chatOf(bk).slice(0, 4);
 check(/, book off$/.test(bkGreet[0]) && bkGreet.some(l => /opening book \(book\)/.test(l)) && bkGreet.some(l => /book on\/off/.test(l)) &&
@@ -1818,7 +1928,7 @@ await p2.evaluate(() => lichessSetOpt('chess960', true));
 const bkC9 = newChallenge({ variant: 'chess960', color: 'black', challenger: bkUser, opts: { sp: 3, oppDelayMs: 1500, avoidMateInOne: true } });
 await until(() => M.challenges[bkC9].gameId || M.challenges[bkC9].declined, 5000, 'the Chess960 challenge answered');
 const bk9 = M.games[M.challenges[bkC9].gameId];
-await until(() => bk9 && bk9.moves.length >= 1 && bk9.chat.length >= 4, 60000, 'the Chess960 game under way, greeted');
+await until(() => bk9 && bk9.moves.length >= 1 && chatOf(bk9).includes(ANSWERS), 60000, "the Chess960 game under way, greeted");
 bn = await bookNow();
 check(/, book on$/.test(chatOf(bk9)[0]) && bn.book === true && bn.m960 === 'top',
   'a Chess960 game starts with the book on: the most common move', { greet: chatOf(bk9)[0], bn });
@@ -1836,7 +1946,7 @@ await p2.evaluate(() => { window._lastAppliedBotConfig.lichessCommands = ['think
 const keepTbLimit = await p2.evaluate(() => botTakebackLimit);
 await p2.evaluate(() => { botTakebackLimit = 0; });
 const tkg = await openGame({ id: 'tbuser', name: 'TbUser', rating: 1700 });
-await until(() => tkg.chat.length >= 4, 8000, 'the greeting');
+await until(() => chatOf(tkg).includes(ANSWERS), 8000, "the greeting, to its last line");
 const tkgGreet = chatOf(tkg).slice(0, 4);
 check(/, takebacks off$/.test(tkgGreet[0]) && tkgGreet.some(l => /takebacks allowed \(takebacks\)/.test(l)) &&
   tkgGreet.some(l => /takebacks on\/off or 1-99/.test(l)) && tkgGreet.every(l => l.length <= 140),

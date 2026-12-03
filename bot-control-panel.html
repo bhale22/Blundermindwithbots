@@ -3676,7 +3676,7 @@ body.fj .picon{font-weight:500;}
           <div class="mcard" data-engine="bm960" onclick="selEngineCard(this)">
             <div class="mdot"></div>
             <div class="mname">960 <span class="mrec">beta</span></div>
-            <div class="mdesc">Our own human-like net, trained on Lichess Chess960 games with clocks and recent moves as inputs. Plays any game; strongest in 960 openings. One-time 14.5MB download.</div>
+            <div class="mdesc">Our own human-like net, trained on Lichess Chess960 games with clocks and recent moves as inputs. Plays any game; strongest in 960 openings. Loads by itself the first time you pick it (4.5MB).</div>
           </div>
           <div class="mcard" data-engine="stockfish" onclick="selEngineCard(this)">
             <div class="mdot"></div>
@@ -3782,7 +3782,7 @@ body.fj .picon{font-weight:500;}
                 <div style="font-family:var(--font-m);font-size:8px;color:var(--text-secondary);
                   line-height:1.6;max-width:210px;">
                   Our own human-like net, trained on Lichess Chess960 games · ratings are Lichess 960 ratings<br>
-                  One-time 14.5 MB download to your browser's local storage, separate from Maia 3
+                  Loads by itself the first time (4.5 MB), then stays in your browser's storage, separate from Maia 3
                 </div>
               </div>
               <svg class="speedo-svg" id="speedo-svg" viewBox="0 40 360 150" style="cursor:pointer;max-width:300px;">
@@ -9986,7 +9986,7 @@ function _premoveWhy(){
     return 'Premove guesses your reply with Maia and commits Maia’s answer — a bot that only plays Flounder has neither, so it never premoves.';
   if(!_bcpSelNetReady())
     return baseEngine === 'bm960'
-      ? 'Premove needs the 960 beta network — download it in the Engine section.'
+      ? 'Premove needs the 960 beta network — it is still loading (Engine section).'
       : 'Premove needs the Maia 3 model — download it in the Engine section.';
   return '';
 }
@@ -10854,8 +10854,10 @@ function _maybePromptMaiaForConfig(){
   if(!needsMaia || _bcpSelNetReady()) return;
   openEngineSection();
   const beta = baseEngine === 'bm960';
+  // The beta loads by itself; this restarts it if an earlier try failed.
+  if(beta) bcpBetaDownload();
   document.querySelectorAll(beta ? '.bcp-beta-status-txt' : '.bcp-maia-status-txt').forEach(function(el){
-    el.textContent = beta ? 'This bot uses the 960 beta network — download it to play'
+    el.textContent = beta ? 'This bot uses the 960 beta network — loading it now'
                           : 'This bot uses Maia 3 — download the model to play it';
     el.style.color = '#e8aa40';
   });
@@ -11085,20 +11087,23 @@ function bcpMaiaSyncOverlay(){
 }
 
 // The 960 beta's twin of bcpMaiaSetStatus below, painting its own overlay.
+// No download button: the parent fetches the network as soon as the card is
+// chosen and nothing is stored (bm960Init), so the overlay only shows progress;
+// the button comes back as "Retry download" if the load fails.
 function bcpBetaSetStatus(status, ready, progress){
   _bcpBetaStatus = status || 'idle';
   _bcpBetaReady  = !!ready;
   bcpMaiaSyncOverlay();
   try { syncControlGating(); } catch(e){}
   const checking = (status === 'idle' || status === 'loading');
-  const needsDl  = !ready && !checking && status !== 'downloading';
-  const done     = ready || status === 'downloading' || checking;
+  const needsDl  = !ready && status === 'error';      // only a failed load asks for a click
+  const done     = !needsDl;
   const labels = {
     idle:       'Checking storage…',
     loading:    'Checking storage…',
-    'no-cache': '960 beta bots cannot play until this is downloaded.',
+    'no-cache': 'Starting the download…',
     ready:      '✓ Network ready',
-    error:      '✗ Error loading the network — try reloading'
+    error:      '✗ Could not load the network — check the connection and retry'
   };
   const txt = status === 'downloading'
     ? 'Downloading… ' + (progress != null ? progress + '%' : '')
@@ -11108,7 +11113,10 @@ function bcpBetaSetStatus(status, ready, progress){
     el.textContent = txt; el.style.color = clr;
   });
   document.querySelectorAll('.bcp-beta-dl-btn').forEach(function(btn){
-    btn.textContent = ready ? '✓ Network ready' : (checking ? 'Checking…' : 'Download (~14.5 MB)');
+    btn.textContent = ready ? '✓ Network ready'
+      : needsDl ? 'Retry download'
+      : status === 'downloading' ? 'Loading… ' + (progress != null ? progress + '%' : '')
+      : checking ? 'Checking…' : 'Starting…';
     btn.disabled = done;
     if (btn.dataset.bmBaseCss === undefined) btn.dataset.bmBaseCss = btn.style.cssText;
     btn.style.cssText = btn.dataset.bmBaseCss;
@@ -11126,7 +11134,7 @@ function bcpBetaSetStatus(status, ready, progress){
   const card = document.querySelector('#engine-mode-grid .mcard[data-engine="bm960"]');
   if(card){
     card.style.opacity = ready ? '' : '0.6';
-    card.title = ready ? '' : '960 beta network not downloaded — select to download (~14.5 MB)';
+    card.title = ready ? '' : '960 beta network not stored yet — it loads when you pick this card (4.5 MB, one time)';
   }
 }
 
@@ -11764,7 +11772,9 @@ function startGame(){
   const needsMaia = (currentEngine === 'maia3' || currentEngine === 'lcmaia');
   if(needsMaia && !_bcpSelNetReady()){
     document.querySelectorAll(baseEngine === 'bm960' ? '.bcp-beta-status-txt' : '.bcp-maia-status-txt').forEach(function(el){
-      el.textContent = '⚠ Download the model first, then click Start';
+      el.textContent = baseEngine !== 'bm960' ? '⚠ Download the model first, then click Start'
+        : _bcpBetaStatus === 'error' ? '⚠ The 960 network did not load — press Retry download, then Start'
+        : '⚠ The 960 network is still loading — click Start when it is ready';
       el.style.color = '#e8aa40';
     });
     // Ensure engine section is open so the user can see the status card
@@ -11946,8 +11956,12 @@ function _lbcMatchHtml(){
   const help = 'Each game is played at the challenger’s Lichess rating for that speed, plus the offset ' +
     '(−100 plays a little below them). Anyone with no rating gets the rating set in this builder. ' +
     'The bot says so in the game chat, and they can type a rating such as ELO1500 there to change it, ' +
-    'for that game and any rematch. The ticks below say what else they can change the same way: its CP Budget ' +
-    '(cp100, or ELO1500 cp100, from 0 to 300, without changing the rating it gives); its think time (think5s, ' +
+    'for that game and any rematch. They can type help for the list and settings for what it is set to now. ' +
+    'It answers every line but small talk (gg, good luck), and says so in its greeting, so silence means Lichess never ' +
+    'passed the line on: its spam filter drops a line within one character of either of the player’s last two ' +
+    '(ELO1300 straight after ELO1200), which the bot explains after a player’s first command, and nothing from a muted ' +
+    'account ever reaches a bot. The ticks below say what else they can change the same way: its CP Budget ' +
+    '(cp100, or ELO1500 cp100, from 0 to 300, without changing the rating it gives); its think time (think5s, or time or speed, ' +
     'think mirror for their own pace, think auto for this bot’s own — only its own timing blinks on forced moves); ' +
     'its temp (on a bot with no personality, Maia’s own temperature: temp0 is her top move, temp1 her odds, ' +
     'temp2 wild; with a personality, how far it picks over popularity, 0 to 10); and time-pressure degradation ' +
@@ -12109,7 +12123,7 @@ const LBC_TOKEN_URL = 'https://lichess.org/account/oauth/token/create?scopes[]=b
 function _lbcGuide(){
   const a = (href, text) => '<a href="' + href.replace(/&/g, '&amp;') + '" target="_blank" rel="noopener">' + text + ' ↗</a>';
   return '<details class="lbc-guide">' +
-    '<summary>New to this? Make a Lichess bot account in 6 steps</summary>' +
+    '<summary>New to this? Make a Lichess bot account in 7 steps</summary>' +
     '<ol class="lbc-steps">' +
     '<li><b>Get an email address for the bot.</b> Lichess allows one account per email address, and it counts ' +
       'you+bot@gmail.com as the same address as you@gmail.com — so use a different one. A new free Gmail or Outlook address is fine.</li>' +
@@ -12118,6 +12132,15 @@ function _lbcGuide(){
       ' with the bot’s email. <b>Don’t play any games on it</b> — Lichess only makes bots of accounts that have never played.</li>' +
     '<li><b>Confirm the email.</b> Lichess sends a message to the bot’s address. Open it and click the confirm button. ' +
       'If it hasn’t arrived after a few minutes, look in the spam folder.</li>' +
+    // A tester's bot had this set to Never (Nov 30): Lichess then greys the
+    // takeback button out for everyone who plays it (lila Takebacker
+    // isAllowedByPrefs needs both players' prefs to allow it), and nothing on
+    // this page can tell. Lichess's default is Always.
+    '<li><b>Check that Lichess allows takebacks.</b> Still signed in as the bot, open ' +
+      a('https://lichess.org/account/preferences/game-behavior', 'Preferences → Game behavior') +
+      ' and check that <b>Takebacks (with opponent approval)</b> says <b>Always</b>. That is Lichess’s default. ' +
+      'If it says Never, nobody playing your bot can ask for a takeback, whatever its Takebacks setting here says ' +
+      '(In casual games only: not in rated ones). The player needs it on in their own preferences too.</li>' +
     '<li><b>Make a token</b> — the key that lets this page play as your bot. Check that Lichess shows the bot’s name at ' +
       'the top right, not yours, then ' + a(LBC_TOKEN_URL, 'make a token') + '. The bot permission is already ticked: ' +
       'scroll down, press <b>Create</b>, and copy the token (it starts with lip_). Lichess shows it only once. Keep it ' +
@@ -12260,7 +12283,9 @@ async function lbcConnect(){
   if(!host || _lbcBusy) return;
   if((currentEngine === 'maia3' || currentEngine === 'lcmaia') && !_bcpSelNetReady()){
     _lbcStatus(baseEngine === 'bm960'
-      ? 'This bot plays with the 960 beta network — download it first (Engine section), then connect.'
+      ? (_bcpBetaStatus === 'error'
+          ? 'The 960 beta network did not load — press Retry download (Engine section), then connect.'
+          : 'This bot plays with the 960 beta network — it is still loading (Engine section); connect when it is ready.')
       : 'This bot plays with Maia — download the Maia model first (Engine section), then connect.', true);
     return;
   }
@@ -12529,8 +12554,9 @@ function applyEngineMode(){
                 : (baseEngine === 'bm960') ? 'maia3'
                 : baseEngine;
   equalizeEngineSubHeights();
-  // Choosing the card starts the beta's worker, which looks for a stored copy
-  // and reports back (bcpBetaSetStatus); the download stays the button's.
+  // Choosing the card starts the beta's worker, which looks for a stored copy,
+  // fetches the network at once if there is none (no button: 4.5 MB), and
+  // reports back (bcpBetaSetStatus).
   if(baseEngine === 'bm960'){
     try{ if(window.parent && window.parent !== window && typeof window.parent.bm960Init === 'function') window.parent.bm960Init(); }catch(e){}
   }

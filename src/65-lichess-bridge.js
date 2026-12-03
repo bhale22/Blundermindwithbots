@@ -676,7 +676,7 @@ function _lbNewGame(id) {
     viewSet: false,     // the board has been turned to the bot's side for this game
     greeted: false, chatAt: 0,   // the opening line is said; when the last command was answered
     chatHeld: null, chatTimer: null,   // a command that came inside the cooldown, and its timer
-    goneTimer: null,
+    goneTimer: null, goneSince: 0,   // the opponent's departure: claim timer, when it was first reported
     startWatch: null,   // waiting for the opponent's first move: { ply, warn, abort } (_lbWatchStart)
     rebuild: null,      // a rebuild waiting to run: { moves, st, timer } (_lbRequestRebuild)
     resyncNow: false,   // the stream was closed to resync: reopen it at once
@@ -1202,7 +1202,16 @@ const LB_COMMAND_NAMES = {
   cp: 'centipawn budget (cp)', think: 'Move timing (think)', degrade: 'time-pressure degradation (degrade)',
   book: 'opening book (book)', takeback: 'takebacks allowed (takebacks)',
 };
+// The greeting: what it is set to, the commands and their ranges (the help
+// reply's lines), and that every command gets an answer — so no answer means
+// Lichess didn't pass the line on (a muted account's lines never reach a bot,
+// and its owner sees nothing amiss; Dec 1).
+const LB_GREET_ANSWERS = 'Type "help" or "settings" anytime. I answer every command, so no answer means Lichess didn\'t deliver yours.';
 function _lbGreetLines(at) {
+  return [_lbStateLine(at)].concat(_lbHelpLines(), [LB_GREET_ANSWERS]);
+}
+// What can be typed, and the ranges: the reply to "help".
+function _lbHelpLines() {
   const { lo, hi } = _lbPerfRange();
   const flounder = _lbEloRange().flounder, cmds = _lbCommands();
   const names = ['strength (ELO)'].concat(cmds.map(k =>
@@ -1216,7 +1225,7 @@ function _lbGreetLines(at) {
   if (cmds.includes('temp')) ranges.push(_lbTempIsMaia()
     ? 'temp 0-' + CHAT_MAIA_TEMP_MAX + ': 0 = Maia\'s top move, 1 = matches Maia\'s odds, ' + CHAT_MAIA_TEMP_MAX + ' = wild'
     : 'Temp 0 (' + _lbTempEngine() + ' top move) - ' + BLEND_TEMP_MAX + ' (personality driven)');
-  return [_lbStateLine(at)].concat(_lbPack('Type in chat to change ', names, '.'), _lbPack('', ranges, ''));
+  return _lbPack('Type in chat to change ', names, '.').concat(_lbPack('', ranges, ''));
 }
 // parts joined with commas after `prefix`, `end` after the last, in as few
 // lines as fit a Lichess chat line.
@@ -1282,6 +1291,8 @@ const LB_GREET_DELAY_MS = 2000;
 // The think time too: think15s, think 15 s, think2, think 2.5 seconds — a fixed
 // time a move, 0 to 60 s — or think auto for the bot's own timing again. It
 // combines with the others (ELO2000 think5s) and is kept until they change it.
+// time and speed say the same (time 1, speed 5s, time auto): a player typed
+// "time 1" and heard nothing (Ben, Dec 1).
 //
 // And Temp: temp2, temp 0.5, temp10 — 0 to 10, how far the personality
 // rather than popularity picks among the moves the Budget allows (see
@@ -1295,13 +1306,19 @@ const LB_GREET_DELAY_MS = 2000;
 // line is still done, and the reply says what this bot can't change.
 //
 // What never gets here: Lichess's flood filter (lila Flood.scala) drops a
-// player's line within one character of either of their last two in the past
-// minute, so ELO2200 straight after ELO2100 never reaches the bot. Bots are
-// exempt, so the replies themselves always go out.
+// player's line within one character of either of their last two (any chat,
+// until they have typed nothing for a minute), so ELO2200 straight after
+// ELO2100 never reaches the bot; so does more than five lines in ten seconds.
+// Bots are exempt, so the replies themselves always go out. Nor does anything
+// from an account Lichess has muted (lila GameStateStream passes on only
+// lines not marked troll), though that player still sees their own lines.
+// Hence the bot answers every line but small talk (_lbReadChat), says so in
+// the greeting, and explains the filter after its first answer to each
+// opponent (LB_FLOOD_TIP).
 function _lbParseCommand(text) {
   const num = '(\\d{1,2},\\d{3}|\\d{1,5})';
   const part = new RegExp('^(?:elo\\s*' + num + '|' + num + '\\s*elo|cp\\s*(\\d{1,5})|(\\d{1,5})\\s*cp' +
-    '|think\\s*(\\d{1,5}(?:\\.\\d+)?)\\s*(?:seconds?|secs?|s)?|think\\s*(auto|mirror)' +
+    '|(?:think|time|speed)\\s*(\\d{1,5}(?:\\.\\d+)?)\\s*(?:seconds?|secs?|s)?|(?:think|time|speed)\\s*(auto|mirror)' +
     '|temp\\s*(\\d{1,5}(?:\\.\\d+)?|\\.\\d+)|temp\\s*(auto)|degrade\\s*(on|off|auto)|book\\s*(on|off|auto)' +
     '|takebacks?\\s*(on|off|auto|\\d{1,2}))(?:[\\s,]+|$|(?=[a-z]))', 'i');
   // The greeting shows each command in quotes ("ELOXXXX"), so quotes typed
@@ -1338,32 +1355,97 @@ function _lbParseCommand(text) {
   return cmd.elo != null || cmd.cp != null || cmd.think != null || cmd.temp != null || cmd.degrade != null ||
     cmd.book != null || cmd.takeback != null ? cmd : null;
 }
+// ── Every line gets an answer (Ben, Dec 1) ──────────────────────────────────
+// A command as below; "help" with what can be typed and the ranges; "settings"
+// with what the bot is set to now; small talk (gg, good luck, Lichess's own
+// one-click lines, a smiley) with nothing; anything else with
+// LB_NOT_UNDERSTOOD. A bot that takes no commands says so to all of it. The
+// first command each opponent sends (while this bot runs) is followed by
+// LB_FLOOD_TIP, since the next one they are likely to type (ELO 1300 after
+// ELO 1200) is one Lichess will drop.
+const LB_NOT_UNDERSTOOD = 'Chat command received, not understood. Type "Help" for list of commands, or "Settings" for current settings.';
+const LB_NO_COMMANDS = 'This bot\'s settings can\'t be changed in the chat.';
+const LB_FLOOD_TIP = 'Tip: Lichess\'s spam filter drops a line unless 2+ characters differ from your last 2. ' +
+  'No reply to "ELO 1300"? Try "1300elo", or vice versa.';
+const LB_SMALL_TALK = new Set(('hello hi hey hiya yo gg ggs ggwp wp gl hf glhf good luck have fun you too well played ' +
+  'thank thanks ty thx tyvm np bye cya see ya i\'ve got to go gtg brb nice move game sorry oops lol haha hehe ok okay ' +
+  'sure cool wow great same and a the for u yes no yeah nope please pls plz welcome lucky rematch again').split(' '));
+const lbTipped = new Set();   // opponents already given LB_FLOOD_TIP
+// { cmd }, { help: true }, { settings: true }, { unknown: text }, or null for
+// small talk.
+function _lbReadChat(text) {
+  const cmd = _lbParseCommand(text);
+  if (cmd) return { cmd };
+  const raw = String(text || '');
+  const one = raw.toLowerCase().replace(/["'“”‘’]/g, '').replace(/^[\s/!]+|[\s.!?]+$/g, '');
+  if (one === 'help' || one === 'commands') return { help: true };
+  if (one === 'settings' || one === 'setting') return { settings: true };
+  const words = raw.toLowerCase().replace(/[‘’]/g, '\'').replace(/[^a-z0-9' ]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+  if (!words.length || words.every(w => LB_SMALL_TALK.has(w))) return null;
+  return { unknown: raw.trim() };
+}
+const LB_CMD_KEYS = ['elo', 'cp', 'think', 'temp', 'degrade', 'book', 'takeback'];
+// Asks inside the cooldown, kept as one: a newer command replaces what it names
+// in a held one (ELO2000, then cp100, holds both).
+function _lbMergeAsk(held, ask) {
+  const h = held || { cmd: null, help: false, settings: false, unknown: null };
+  if (ask.cmd) {
+    const was = h.cmd || {};
+    h.cmd = {};
+    for (const k of LB_CMD_KEYS) h.cmd[k] = ask.cmd[k] != null ? ask.cmd[k] : was[k];
+  }
+  if (ask.help) h.help = true;
+  if (ask.settings) h.settings = true;
+  if (ask.unknown) h.unknown = ask.unknown;
+  return h;
+}
 function _lbOnChatLine(g, m) {
   const opp = g.opponent;
   if (!g.boardReady || m.room !== 'player' || !opp || !opp.id || String(m.username).toLowerCase() !== opp.id) return;
-  const cmd = _lbParseCommand(m.text);
-  if (!cmd) return;
-  // Too soon after the last one: held, and answered when the cooldown ends.
-  // A newer command replaces what it names in a held one (ELO2000, then cp100,
-  // holds both), so a burst gets one answer, to the last thing asked of each,
-  // and nothing that arrives goes unanswered.
+  const ask = _lbReadChat(m.text);
+  if (!ask) return;
+  // Too soon after the last answer: held, and answered when the cooldown ends,
+  // so a burst gets one answer, to the last thing asked of each, and nothing
+  // that arrives goes unanswered.
   const wait = g.chatAt + LB_CHAT_COOLDOWN_MS - Date.now();
   if (wait > 0) {
-    const held = g.chatHeld || {};
-    g.chatHeld = { elo: cmd.elo != null ? cmd.elo : held.elo, cp: cmd.cp != null ? cmd.cp : held.cp,
-                   think: cmd.think != null ? cmd.think : held.think,
-                   temp: cmd.temp != null ? cmd.temp : held.temp,
-                   degrade: cmd.degrade != null ? cmd.degrade : held.degrade,
-                   book: cmd.book != null ? cmd.book : held.book,
-                   takeback: cmd.takeback != null ? cmd.takeback : held.takeback };
+    g.chatHeld = _lbMergeAsk(g.chatHeld, ask);
     if (!g.chatTimer) g.chatTimer = setTimeout(() => {
       const w = g.chatHeld;
       g.chatTimer = null; g.chatHeld = null;
-      if (w && lbGame === g && !g.ended && g.boardReady) _lbChatCommand(g, w);
+      if (w && lbGame === g && !g.ended && g.boardReady) _lbAnswerChat(g, w);
     }, wait);
     return;
   }
-  _lbChatCommand(g, cmd);
+  _lbAnswerChat(g, _lbMergeAsk(null, ask));
+}
+function _lbAnswerChat(g, ask) {
+  const opp = g.opponent, who = _lbWho(opp);
+  g.chatAt = Date.now();
+  // Not understood only when it came alone: beside a command, help or
+  // settings, that answer says it was heard.
+  const lost = ask.unknown && !ask.cmd && !ask.help && !ask.settings;
+  if (lost) lbLog(who + ' in the chat, not a command: ' + ask.unknown.slice(0, 80));
+  if (!_lbMatching()) {
+    const k = ask.cmd && LB_CMD_KEYS.find(k => ask.cmd[k] != null);
+    _lbSay(g, k ? _lbCantText([k]) : LB_NO_COMMANDS);
+    return;
+  }
+  if (ask.cmd) _lbChatCommand(g, ask.cmd);
+  if (ask.help) {
+    lbLog(who + ' asked for help in the chat');
+    for (const l of _lbHelpLines()) _lbSay(g, l);
+  }
+  if (ask.settings) {
+    lbLog(who + ' asked for the settings in the chat');
+    const at = _lbApplyMatchedRating(g);
+    if (at) _lbSay(g, _lbStateLine(at));
+  }
+  if (lost) _lbSay(g, LB_NOT_UNDERSTOOD);
+  if (ask.cmd && opp && opp.id && !lbTipped.has(opp.id)) {
+    lbTipped.add(opp.id);
+    _lbSay(g, LB_FLOOD_TIP);
+  }
 }
 // What a bot that can't change something says (and its name in a list).
 const LB_CANT = { elo: 'rating', cp: 'CP budget', think: 'think time', temp: 'temp', degrade: 'time-pressure degradation',
@@ -1945,8 +2027,8 @@ async function lichessClaimFirst() {
 // aborts it itself: LB_NO_START_MS after the opponent's first move fell due,
 // with a word in the chat LB_NO_START_WARN_MS before. Lichess allows an abort
 // only until both sides have moved, which is as long as it is needed: from
-// then the clocks run, and a player who leaves loses on time or has the win
-// claimed against them (_lbOnOpponentGone).
+// then the clocks run, and a player who leaves loses on time or, after a wait,
+// has the win claimed against them (_lbOnOpponentGone).
 let LB_NO_START_MS = 180000;   // 3 minutes (Ben, Nov 23)
 let LB_NO_START_WARN_MS = 20000;
 // Whose move it is after `ply` moves of this game, by the server: a set
@@ -1982,15 +2064,54 @@ function _lbStopStartWatch(g) {
   g.startWatch = null;
 }
 
+// ── An opponent who leaves (Nov 30) ─────────────────────────────────────────
+// Lichess lets the bot claim the win once a player has been disconnected for
+// its own short timeout (30 s to 5 min by speed: claimWinInSeconds counts it
+// down, a line every 5 s), and the claim stays open for as long as they stay
+// away. A dropped connection is often back within a couple of minutes, and
+// the bot used to claim the moment Lichess allowed it: wolfeskate lost games
+// that way (Nov 29). So it waits the greater of LB_CLAIM_WAIT_MS and the
+// game's starting clock, counted from when Lichess first said they had gone,
+// and claims only if they are still away then (Ben). Their own clock runs
+// meanwhile, so in most games it runs out first and the server ends the game
+// on time. The bot turns other challengers away while it waits.
+let LB_CLAIM_WAIT_MS = 7 * 60 * 1000;   // 7 minutes (Ben, Nov 30)
+function _lbClaimWaitMs(g) {
+  return Math.max(LB_CLAIM_WAIT_MS, g && g.clock ? g.clock.initial || 0 : 0);
+}
 function _lbOnOpponentGone(g, m) {
   clearTimeout(g.goneTimer);
-  if (!m.gone) { lbLog(_lbWho(g.opponent) + ' is back'); return; }
+  g.goneTimer = null;
+  if (!m.gone) {
+    // Lichess also says "back" when a game's stream opens; only a return
+    // from a departure the log reported is news.
+    if (g.goneSince) lbLog(_lbWho(g.opponent) + ' is back');
+    g.goneSince = 0;
+    return;
+  }
   const secs = typeof m.claimWinInSeconds === 'number' ? m.claimWinInSeconds : null;
   if (secs === null) return;
-  lbLog(_lbWho(g.opponent) + ' left the game — claiming the win in ' + secs + ' s unless they return');
+  const now = Date.now(), first = !g.goneSince;
+  if (first) g.goneSince = now;
+  // Never before Lichess allows it, and never before the wait is over (half a
+  // second past both, so the server agrees it is due).
+  const due = Math.max(g.goneSince + _lbClaimWaitMs(g), now + secs * 1000);
+  if (first) {
+    lbLog(_lbWho(g.opponent) + ' left the game — claiming the win in ' + _lbWaitText(due - now) +
+      ' unless they return (or their clock runs out first)');
+  }
   g.goneTimer = setTimeout(() => {
-    if (lbGame === g && !g.ended) _lbPost('/api/bot/game/' + g.id + '/claim-victory');
-  }, secs * 1000 + 500);
+    if (lbGame !== g || g.ended) return;
+    lbLog(_lbWho(g.opponent) + ' has been gone ' + _lbWaitText(Date.now() - g.goneSince) + ' — claiming the win');
+    _lbPost('/api/bot/game/' + g.id + '/claim-victory').then(r => {
+      if (!r.ok && lbGame === g && !g.ended) lbLog('Lichess refused the claim: ' + _lbErr(r));
+    });
+  }, due - now + 500);
+}
+// 420000 → "7 min", 95000 → "1 min 35 s", 9000 → "9 s" (whole seconds, down)
+function _lbWaitText(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000)), m = Math.floor(s / 60), r = s % 60;
+  return m ? m + ' min' + (r ? ' ' + r + ' s' : '') : s + ' s';
 }
 
 function _lbFinishGame(g, st) {

@@ -179,6 +179,8 @@ test('degrade: Curve A only, as built unless the opponent asked, and only for a 
 });
 
 // The greeting, as Ben worded it (Nov 20). Spectators get the first line.
+// Its last line (Dec 1): every command is answered, so silence is Lichess's.
+const ANSWERS = 'Type "help" or "settings" anytime. I answer every command, so no answer means Lichess didn\'t deliver yours.';
 const greet = (c, cfg, at) => {
   c.window._lastAppliedBotConfig = cfg;
   return [...c._lbGreetLines(at)];
@@ -191,6 +193,7 @@ test('Blundermind-M3\'s greeting: what it is set to, what can be typed, and what
     'ELO set to 1,500 (using Maia 1500), think auto, temp 1, degrade off',
     'Type in chat to change strength (ELO), Move timing (think), Maia temperature (temp), time-pressure degradation (degrade).',
     "ELO 600-2600, think 0-60s or auto or mirror, degrade on/off, temp 0-2: 0 = Maia's top move, 1 = matches Maia's odds, 2 = wild",
+    ANSWERS,
   ]);
   for (const l of lines) assert.ok(l.length <= 140, l.length + ': ' + l);
 });
@@ -215,6 +218,7 @@ test('a bot saved before the command list greets as it did, with mirror beside t
     'ELO set to 2,000 (using Maia 2000), CP budget 150, think auto, temp 10',
     'Type in chat to change strength (ELO), centipawn budget (cp), Move timing (think), Maia temperature (temp).',
     "ELO 600-2600, cp 0-300, think 0-60s or auto or mirror, Temp 0 (Maia's top move) - 10 (personality driven)",
+    ANSWERS,
   ]);
 });
 
@@ -354,4 +358,137 @@ test('takebacks in the greeting: what it is now, and what can be typed', () => {
   assert.match(state({ takebacks: 3 }), /, takebacks 3 a game$/);
   c.window._lastAppliedBotConfig = M3;
   assert.doesNotMatch(state({ takebacks: 3 }), /takebacks/, 'not on a bot that doesn\'t take it');
+});
+
+// ── Every line answered (Dec 1) ──────────────────────────────────────────────
+// A player typed "time 1", "degrade on" and more to a bot and heard nothing,
+// and could not tell a line the bot didn't understand from one Lichess never
+// passed on (a muted account, or its spam filter). Now: time and speed mean
+// think; "help" and "settings" answer; anything else but small talk gets "not
+// understood"; and a player's first command is followed by the spam-filter tip.
+
+test('time and speed mean think', () => {
+  const c = makeCtx();
+  assert.deepStrictEqual(parse(c, 'time 1'), { think: 1 });
+  assert.deepStrictEqual(parse(c, 'Speed 5s'), { think: 5 });
+  assert.deepStrictEqual(parse(c, 'time 2.5 seconds'), { think: 2.5 });
+  assert.deepStrictEqual(parse(c, 'time auto'), { think: 'auto' });
+  assert.deepStrictEqual(parse(c, 'speed mirror'), { think: 'mirror' });
+  assert.deepStrictEqual(parse(c, 'ELO1500 time 3'), { elo: 1500, think: 3 });
+  assert.strictEqual(parse(c, 'think 2 time 3'), null, 'one think time per line');
+  assert.strictEqual(parse(c, 'time'), null);
+});
+
+test('what a line is: a command, help, settings, small talk, or not understood', () => {
+  const c = makeCtx();
+  const read = s => { const r = c._lbReadChat(s); return r && JSON.parse(JSON.stringify(r)); };
+  assert.deepStrictEqual(read('elo 2000'), { cmd: { elo: 2000 } });
+  assert.deepStrictEqual(read('time 1'), { cmd: { think: 1 } });
+  for (const s of ['help', 'Help', '"Help"', 'HELP!', 'help?', '/help', 'commands'])
+    assert.deepStrictEqual(read(s), { help: true }, s);
+  for (const s of ['settings', 'Settings', '"Settings"', 'setting', 'settings?'])
+    assert.deepStrictEqual(read(s), { settings: true }, s);
+  // Lichess's one-click lines, and the usual courtesies: no answer.
+  for (const s of ['Hello', 'Good luck', 'Have fun!', 'You too!', 'Good game', 'Well played', 'Thank you',
+    "I've got to go", 'I’ve got to go', 'Bye!', 'gg', 'GG WP', 'glhf', 'gl hf', 'ty', 'thanks!', 'lol', 'oops', 'nice move',
+    ':)', '!!!', '\u{1F44D}', '  '])
+    assert.strictEqual(read(s), null, s);
+  for (const s of ['Help me Kelpdog!!!!', 'temp 12 please', 'I am 1500 elo lol', 'what can I type', '1500', 'degrade maybe'])
+    assert.deepStrictEqual(read(s), { unknown: s }, s);
+});
+
+test('every line the bot can send fits Lichess\'s 140 characters', () => {
+  const c = makeCtx();
+  for (const k of ['LB_NOT_UNDERSTOOD', 'LB_NO_COMMANDS', 'LB_FLOOD_TIP', 'LB_GREET_ANSWERS']) {
+    const t = vm.runInContext(k, c);
+    assert.ok(t.length <= 140, k + ' ' + t.length + ': ' + t);
+  }
+  assert.strictEqual(vm.runInContext('LB_FLOOD_TIP', c),
+    'Tip: Lichess\'s spam filter drops a line unless 2+ characters differ from your last 2. No reply to "ELO 1300"? Try "1300elo", or vice versa.');
+  assert.strictEqual(vm.runInContext('LB_NOT_UNDERSTOOD', c),
+    'Chat command received, not understood. Type "Help" for list of commands, or "Settings" for current settings.');
+});
+
+// The answers, with the bridge's posting, the command itself and the rating
+// stubbed: what is said, in order.
+const chatRig = (cfg) => {
+  const c = makeCtx();
+  c.window._lastAppliedBotConfig = cfg;
+  const said = [], logged = [];
+  c._lbSay = (g, t, room) => said.push((room === 'spectator' ? 'S: ' : '') + t);
+  c.lbLog = t => logged.push(t);
+  c._lbChatCommand = (g, cmd) => said.push('reply ' + JSON.stringify(JSON.parse(JSON.stringify(cmd))));
+  c._lbApplyMatchedRating = () => ({ setting: 1500, cp: 100, est: 1500, edge: null });
+  const g = { id: 'g1', boardReady: true, chatAt: 0, chatHeld: null, chatTimer: null,
+              opponent: { id: 'wolf', name: 'Wolf', rating: 1700 } };
+  const type = (text, who = 'wolf', room = 'player') => {
+    g.chatAt = 0;   // past the cooldown each time
+    c._lbOnChatLine(g, { type: 'chatLine', room, username: who, text });
+  };
+  return { c, g, said, logged, type };
+};
+
+test('a matching bot answers help, settings and lines it doesn\'t understand, and stays quiet for small talk', () => {
+  const { c, said, logged, type } = chatRig(M3);
+  type('help');
+  const help = [...c._lbHelpLines()];
+  assert.ok(help.length >= 2, help.join(' | '));
+  assert.deepStrictEqual(said.splice(0), help);
+  type('settings');
+  assert.deepStrictEqual(said.splice(0), ['ELO set to 1,500 (using Maia 1500), think auto, temp 1, degrade off']);
+  type('Help me Kelpdog!!!!');
+  assert.deepStrictEqual(said.splice(0), [vm.runInContext('LB_NOT_UNDERSTOOD', c)]);
+  assert.ok(logged.some(l => /Wolf \(1700\) in the chat, not a command: Help me Kelpdog!!!!/.test(l)), logged.join(' | '));
+  type('gg');
+  type('Good luck');
+  assert.deepStrictEqual(said.splice(0), [], 'small talk: nothing');
+  type('help', 'someoneelse');
+  type('help', 'wolf', 'spectator');
+  assert.deepStrictEqual(said.splice(0), [], 'only the opponent, in the player chat');
+});
+
+test('the spam-filter tip follows each opponent\'s first command, once', () => {
+  const { c, g, said, type } = chatRig(M3);
+  const TIP = vm.runInContext('LB_FLOOD_TIP', c);
+  type('elo 1200');
+  assert.deepStrictEqual(said.splice(0), ['reply {"elo":1200}', TIP]);
+  type('time 1');
+  assert.deepStrictEqual(said.splice(0), ['reply {"think":1}'], 'not again');
+  g.opponent = { id: 'other', name: 'Other', rating: 1500 };
+  type('help', 'other');
+  assert.deepStrictEqual(said.splice(0), [...c._lbHelpLines()], 'help is no command: no tip');
+  type('1300elo', 'other');
+  assert.deepStrictEqual(said.splice(0), ['reply {"elo":1300}', TIP], 'a new opponent gets it');
+});
+
+test('inside the cooldown: held as one, and "not understood" only when nothing else was asked', () => {
+  const { c, g, said } = chatRig(M3);
+  let fire = null;
+  c.setTimeout = fn => { fire = fn; return 1; };
+  c._rigGame = g;
+  vm.runInContext('lbGame = _rigGame', c);   // a `let` in the bridge, not a property
+  const now = (text) => c._lbOnChatLine(g, { type: 'chatLine', room: 'player', username: 'wolf', text });
+  g.chatAt = Date.now();   // just answered something
+  now('what is this');
+  now('elo 1400');
+  now('settings');
+  assert.deepStrictEqual(said, [], 'nothing yet');
+  fire();
+  assert.deepStrictEqual(said.splice(0), ['reply {"elo":1400}',
+    'ELO set to 1,500 (using Maia 1500), think auto, temp 1, degrade off', vm.runInContext('LB_FLOOD_TIP', c)]);
+  g.chatAt = Date.now();
+  now('blah');
+  now('blah blah');
+  fire();
+  assert.deepStrictEqual(said.splice(0), [vm.runInContext('LB_NOT_UNDERSTOOD', c)], 'a burst of junk: one answer');
+});
+
+test('a bot that takes no commands says so to everything but small talk', () => {
+  const { said, type } = chatRig(Object.assign({}, M3, { lichessMatchRating: false }));
+  type('elo 1500');
+  assert.deepStrictEqual(said.splice(0), ['This bot\'s rating can\'t be changed.']);
+  for (const s of ['help', 'settings', 'what now']) type(s);
+  assert.deepStrictEqual(said.splice(0), Array(3).fill('This bot\'s settings can\'t be changed in the chat.'));
+  type('gg');
+  assert.deepStrictEqual(said.splice(0), []);
 });

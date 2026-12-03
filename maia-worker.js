@@ -172,6 +172,35 @@ async function storeModel(modelUrl, modelVersion, buffer) {
   ])
 }
 
+// A new version of the 960 beta replaces the older ones in both stores, so an
+// old copy does not sit in the browser for ever. Only versions of the same
+// family ('bm960-…') are dropped; Maia 3 ('3') never is.
+async function dropOtherVersions(modelVersion) {
+  const fam = /^bm960-/.test(modelVersion) ? 'bm960-' : null
+  if (!fam) return
+  try {
+    if (typeof self.caches !== 'undefined') {
+      for (const name of await self.caches.keys()) {
+        if (name.startsWith(CACHE_NAME_PREFIX + fam) && name !== CACHE_NAME_PREFIX + modelVersion) {
+          await self.caches.delete(name)
+        }
+      }
+    }
+  } catch (e) {}
+  try {
+    const db    = await openDB()
+    const store = db.transaction([STORE_NAME], 'readwrite').objectStore(STORE_NAME)
+    const keys  = await new Promise((resolve, reject) => {
+      const req = store.getAllKeys()
+      req.onsuccess = () => resolve(req.result || [])
+      req.onerror   = () => reject(req.error)
+    })
+    for (const k of keys) {
+      if (String(k).startsWith('model-' + fam) && k !== modelKey(modelVersion)) store.delete(k)
+    }
+  } catch (e) {}
+}
+
 // ── Worker state ─────────────────────────────────────────────────────────────
 
 let session = null
@@ -247,6 +276,7 @@ self.onmessage = async (e) => {
         }
 
         await storeModel(modelUrl, modelVersion, buffer.buffer)
+        dropOtherVersions(modelVersion).catch(() => {})
         await initSession(buffer.buffer)
         postMessage({ type: 'progress', progress: 100 })
         postMessage({ type: 'status', status: 'ready' })

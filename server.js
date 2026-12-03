@@ -198,7 +198,30 @@ app.get('/models/:file', (req, res) => {
   res.sendFile(p);
 });
 
-app.get('/ort/:file', (req, res) => {
+// The ONNX runtime compresses well (its 11.8 MB wasm is 3 MB gzipped) and
+// Railway sends nothing compressed by itself, so the files are gzipped here:
+// once per file, on first request, kept in memory. Every Maia 3 and 960 beta
+// user downloads the wasm once, so this is the biggest single saving in what
+// they wait for. A browser that does not ask for gzip gets the file as it is.
+const zlib = require('zlib');
+const _ortGz = new Map();   // file path -> Promise<{ body, etag }>
+function ortGzipped(p) {
+  let v = _ortGz.get(p);
+  if (!v) {
+    v = new Promise((resolve, reject) => {
+      const raw = fs.readFileSync(p);
+      zlib.gzip(raw, { level: 9 }, (err, body) => {
+        if (err) { reject(err); return; }
+        resolve({ body, etag: '"gz-' + crypto.createHash('md5').update(raw).digest('hex') + '"' });
+      });
+    });
+    v.catch(() => _ortGz.delete(p));
+    _ortGz.set(p, v);
+  }
+  return v;
+}
+
+app.get('/ort/:file', async (req, res) => {
   const file = req.params.file;
   if (!/^[\w.\-]+$/.test(file)) { res.status(404).end(); return; }
   const p = path.join(__dirname, 'ort', file);
@@ -208,6 +231,20 @@ app.get('/ort/:file', (req, res) => {
            : 'application/javascript';
   res.setHeader('Content-Type', ct);
   res.setHeader('Cache-Control', 'public, max-age=2592000');
+  res.setHeader('Vary', 'Accept-Encoding');
+  if (req.acceptsEncodings('gzip') && !req.headers.range) {
+    try {
+      const gz = await ortGzipped(p);
+      res.setHeader('ETag', gz.etag);
+      if (req.headers['if-none-match'] === gz.etag) { res.status(304).end(); return; }
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Content-Length', gz.body.length);
+      res.end(req.method === 'HEAD' ? undefined : gz.body);
+      return;
+    } catch (e) {
+      console.warn('[ort] gzip failed, sending ' + file + ' as it is:', e.message);
+    }
+  }
   res.sendFile(p);
 });
 

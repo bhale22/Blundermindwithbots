@@ -2066,13 +2066,18 @@ async function maia3ChildStats(fen, ucis, elo, net) {
 }
 
 // ── Blundermind 960 (beta): our own network, in Maia 3's format ─────────────
-// Trained by us (Nov 2026, pilot run) from scratch on Lichess Chess960 games:
-// the whole game, with the clocks and the last moves as inputs. It takes
-// Maia 3's input names and move index and gives Maia 3's outputs, so everything
-// that reads Maia's answer (_maiaLegalMask, _maiaProcess, the entropy, the
-// value head) reads this one unchanged. On 500 held-out Lichess 960 games it
-// matched Maia 3 overall (49.4% vs 47.4% top move), far ahead in the opening
-// (moves 1-3: 39.5% vs 17.8%) and still behind from move 21 on.
+// Trained by us (Nov 2026, beta 2: about 12.5 h on Kaggle) from scratch on Lichess
+// Chess960 games: the whole game, with the clocks and the last moves as inputs.
+// It takes Maia 3's input names and move index and gives Maia 3's outputs, so
+// everything that reads Maia's answer (_maiaLegalMask, _maiaProcess, the
+// entropy, the value head) reads this one unchanged. On 500 held-out Lichess
+// 960 games it beat Maia 3 overall (53.0% vs 47.5% top move), far ahead in the
+// opening (moves 1-3: 40.0% vs 17.8%) and level from move 21 on.
+//
+// The file stores the weights in 4 bits (GPTQ; 8 bits for the input and output
+// layers) and rebuilds float32 weights with plain ONNX ops when the session is
+// created, so it runs exactly like a full-size file: 4.5 MB instead of 14.5,
+// same top move 96% of the time, top-1 53.0% either way on those 500 games.
 //
 // A bot uses it through the "960 (beta)" engine card (cfg.maiaNet 'bm960',
 // botMaiaNet here); it plays any game, though standard chess was only 1 start
@@ -2081,17 +2086,22 @@ async function maia3ChildStats(fen, ucis, elo, net) {
 // Lichess Chess960 ratings, not standard ones.
 //
 // It runs in a second maia-worker.js with its own download and cache entry, so
-// choosing it never touches the Maia 3 copy.
+// choosing it never touches the Maia 3 copy. Unlike Maia 3's 44 MB there is no
+// download button: the first time anything asks for it (the card, a bot or
+// shared link that uses it, the Lichess bridge), bm960Init finds no stored copy
+// and fetches it at once (_bm960Fetch). Nothing loads it for visitors who
+// never use it.
 //
 // Inputs (bm960EncodeFull): for the position actually on the board, the last
 // 8 positions, both clocks, the time control and the seconds spent on each of
 // the last 7 moves (_bmPlySpent, 10-app-shell.js). For a hypothetical position
 // (a premove's guess, a candidate's reply) there is no history, so it gets the
 // board alone, as Maia 3 does.
-var BM960_MODEL_URL = '/models/bm960-beta1.onnx';
-var BM960_MODEL_VERSION = 'bm960-beta1';
-var BM960_MODEL_MB = 14.5;
-var _bm960 = { worker: null, status: 'idle', ready: false, progress: 0, pending: new Map(), nextId: 0 };
+var BM960_MODEL_URL = '/models/bm960-beta2.onnx';
+var BM960_MODEL_VERSION = 'bm960-beta2';
+var BM960_MODEL_MB = 4.5;
+// fetching: a download is under way (one at a time; cleared when it ends).
+var _bm960 = { worker: null, status: 'idle', ready: false, progress: 0, pending: new Map(), nextId: 0, fetching: false };
 // Which network, with which inputs, answered the last maia3GetMoveProbs call.
 var maiaLastNetLabel = 'Maia3';
 
@@ -2105,8 +2115,12 @@ function bm960Init() {
       if (msg.type === 'status') {
         _bm960.status = msg.status;
         _bm960.ready = (msg.status === 'ready');
+        if (msg.status === 'ready') _bm960.fetching = false;
         if (_bm960.ready && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
         _bm960PushStatus();
+        // No stored copy: fetch it now, no button. Only reached when something
+        // asked for the beta, so this is its first use in this browser.
+        if (msg.status === 'no-cache') _bm960Fetch();
       } else if (msg.type === 'progress') {
         _bm960.progress = msg.progress;
         _bm960PushStatus();
@@ -2120,11 +2134,22 @@ function bm960Init() {
         console.warn('960 beta worker error:', msg.message);
         p = msg.id !== undefined ? _bm960.pending.get(msg.id) : null;
         if (p) { _bm960.pending.delete(msg.id); p.reject(new Error(msg.message)); }
+        // No id: the load or the download itself failed (offline, a server
+        // error, a damaged stored copy). Say so, so the panel offers a retry
+        // instead of reading "Downloading…" for ever.
+        if (msg.id === undefined && !_bm960.ready) {
+          _bm960.fetching = false;
+          _bm960.status = 'error';
+          _bm960PushStatus();
+        }
       }
     };
     w.onerror = function (err) {
       console.warn('960 beta worker crashed:', err);
-      _bm960.status = 'error'; _bm960.ready = false;
+      // A crashed worker answers nothing: drop it, so a retry starts a new one.
+      try { w.terminate(); } catch (e) {}
+      if (_bm960.worker === w) _bm960.worker = null;
+      _bm960.status = 'error'; _bm960.ready = false; _bm960.fetching = false;
       _bm960PushStatus();
     };
     w.postMessage({ type: 'init', modelUrl: BM960_MODEL_URL, modelVersion: BM960_MODEL_VERSION });
@@ -2135,11 +2160,23 @@ function bm960Init() {
   }
 }
 
-// The user's own request (the panel's download button, a shared bot's toast).
+// Fetch the network into the worker, once at a time.
+function _bm960Fetch() {
+  if (!_bm960.worker || _bm960.ready || _bm960.fetching) return;
+  _bm960.fetching = true;
+  _maiaLoadMappings().then(function () {
+    if (_bm960.worker) _bm960.worker.postMessage({ type: 'download' });
+    else _bm960.fetching = false;
+  });
+}
+
+// Anything that needs the beta now: the panel's Retry button, a shared bot's
+// toast, the Lichess bridge. A new worker fetches by itself once it finds no
+// stored copy (bm960Init), so this only has to start one, or restart a fetch
+// that failed.
 async function bm960DownloadModel() {
-  if (!_bm960.worker) bm960Init();
-  await _maiaLoadMappings();
-  if (_bm960.worker) _bm960.worker.postMessage({ type: 'download' });
+  if (!_bm960.worker) { bm960Init(); return; }
+  if (_bm960.status === 'no-cache' || _bm960.status === 'error') _bm960Fetch();
 }
 
 // The panel paints the 960 card's download block from this, as it does Maia 3's
