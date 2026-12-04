@@ -25,9 +25,6 @@ let botPlayerColor = 'white';
 // last touched (which is what the old resolve-on-click behaviour gave).
 let botColorPref = 'random';
 let botTab = 'sf';
-// The network behind the Maia engine: 'maia3', or 'bm960' for the "960 (beta)"
-// card (cfg.maiaNet). See bm960GetMoveProbs in 40-engines.js.
-let botMaiaNet = 'maia3';
 let botTimePressure = 'steady';   // saved with a bot, not shown; botTempPressureMult is what runs
 // How far curve B's temperature escalation goes: 0 = unaffected by time
 // pressure (fully Calm), 1 = the curve as drawn, 2.5 = fully Panicky. Set from
@@ -3250,10 +3247,6 @@ let clockBonusApplied = false; // true once the mid-game bonus time has been awa
 let clockControl = 'untimed';
 let _clockAnchorMs  = 0;  // Date.now() when the current player's turn began
 let _clockAnchorSec = 0;  // seconds that player had at that moment
-// Seconds each move took, by ply (index into gameMovesAlgebraic), written as
-// each timed move lands: the 960 beta network reads the last seven of them
-// (_bm960LiveClocks). A move replayed in one go (setup, resync) leaves a gap.
-let _bmPlySpent = [];
 
 function clockInit(controlKey) {
   clockStop();
@@ -3264,7 +3257,6 @@ function clockInit(controlKey) {
   clockInc = tc.inc;
   clockBonusApplied = false;
   clockActive = false;
-  _bmPlySpent = [];
   clockUpdateDisplay();
 }
 
@@ -3339,7 +3331,6 @@ function clockAfterMove() {
     const remaining = Math.max(0, _clockAnchorSec - elapsed);
     if (justMoved === 'w') clockTimeW = remaining;
     else                   clockTimeB = remaining;
-    if (movesSoFar > 0) _bmPlySpent[movesSoFar - 1] = Math.max(0, _clockAnchorSec - remaining);
   }
 
   // Mid-game bonus time (e.g. +30 min after move 40 in 90+30 format)
@@ -5855,6 +5846,18 @@ function rebuildToReplayIdx(targetIdx){
   atkMap=buildAtk(board);
   const pins=computePins(board);
   pinnedWSquares=pins.w;pinnedBSquares=pins.b;
+  // Anything the pointer had started belongs to the position being left. The
+  // board stays clickable in a review, and a piece picked up there (a click or
+  // tap, then the hover that follows it) is previewed on a COPY of the board,
+  // which render() draws instead of the real one. Left standing, every later
+  // step redrew that copy: the move counter and Maia's odds moved on while the
+  // pieces stood still (Dec 2026, Ben). A premove still queued from the game
+  // would hide pieces the same way.
+  promotionPending=null;premoveQueue=[];
+  selSq=-1;legalMoves=[];dragFrom=-1;dragMoved=false;hoverSq=-1;
+  if(typeof setAwaitingConfirm==='function') setAwaitingConfirm(false);
+  clearPreview();
+  if(typeof clearGhostPieces==='function') clearGhostPieces();
   updateReplayInfo();indApply();
   if(typeof distSetReplayPos==='function') distSetReplayPos(_distSnap,_distUci);
   if(typeof render==='function') render();

@@ -424,6 +424,27 @@ console.log('\n7    An Expert-board game: its own review with the odds, or on th
      await page.evaluate(() => document.body.classList.contains('pro-mode')) && rv.inReplay && rv.atEnd, JSON.stringify(rv));
   ok('with Maia’s odds open under the review controls', rv.expanded && rv.cls && under(rv.controls, rv.odds), JSON.stringify([rv.controls, rv.odds]));
   ok('the page does not scroll', rv.over <= 0, 'over by ' + rv.over);
+  // A piece picked up on the board in the review, then ◀: the pieces step too.
+  // The pick-up previews on a copy of the board, and that copy used to stay
+  // on screen while the move counter and the odds moved on (Dec 2026, Ben).
+  {
+    const shot = () => page.evaluate(() => {
+      const c = document.getElementById('cv');
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      let h = 0; for (let i = 0; i < d.length; i += 97) h = (h * 31 + d[i]) | 0;
+      return { h, idx: replayIdx, preview: !!previewBoard };
+    });
+    const box = await page.locator('#cv').boundingBox();
+    await page.mouse.click(box.x + 6.5 * box.width / 8, box.y + 7.5 * box.height / 8);   // White's g1 knight
+    await page.waitForTimeout(200);
+    const s0 = await shot();
+    await page.locator('#replayControls .replay-btn', { hasText: '◀' }).click();
+    await page.waitForTimeout(300);
+    const s1 = await shot();
+    ok('a piece picked up in the review does not freeze the board: ◀ still moves the pieces',
+       s1.idx === s0.idx - 1 && s1.h !== s0.h && !s1.preview, JSON.stringify([s0, s1]));
+    await page.evaluate(() => replayGo(-1));
+  }
   const b = await page.evaluate(() => {
     const el = document.getElementById('proReviewVisBtn');
     return { shown: !!el.offsetParent, text: el.textContent };

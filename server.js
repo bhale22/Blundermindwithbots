@@ -157,10 +157,10 @@ for (const sig of ['SIGTERM', 'SIGINT']) {
   process.on(sig, () => { saveModelStats(true); process.exit(0); });
 }
 
-// Serve the networks: Maia 3, and the Blundermind 960 beta (bm960-*.onnx)
+// Serve Maia3 model and support files
 app.get('/models/:file', (req, res) => {
   const file = req.params.file;
-  if (!/^(maia3|bm960)[a-z0-9_\-.]*\.onnx$/.test(file)) { res.status(404).end(); return; }
+  if (!/^maia3[a-z0-9_\-.]*\.onnx$/.test(file)) { res.status(404).end(); return; }
   const p = path.join(__dirname, 'models', file);
   if (!require('fs').existsSync(p)) { res.status(404).end(); return; }
   res.setHeader('Content-Type', 'application/octet-stream');
@@ -175,12 +175,6 @@ app.get('/models/:file', (req, res) => {
     // exactly like a finished download here, so anything that probes the URL
     // for its size would otherwise inflate the tally.
     if (req.method === 'HEAD') return;
-    // The tally (and /api/model-stats, which reports Maia's file size beside
-    // it) counts Maia 3. The 960 beta's downloads are logged, not counted.
-    if (!file.startsWith('maia3')) {
-      if (res.writableFinished && res.statusCode === 200) console.log('[model] ' + file + ' sent in full (960 beta)');
-      return;
-    }
     if (res.statusCode === 304) { modelStats.revalidated++; saveModelStats(); return; }
     if (ranged || res.statusCode === 206) { modelStats.partial++; saveModelStats(); return; }
     if (res.writableFinished && res.statusCode === 200) {
@@ -200,9 +194,9 @@ app.get('/models/:file', (req, res) => {
 
 // The ONNX runtime compresses well (its 11.8 MB wasm is 3 MB gzipped) and
 // Railway sends nothing compressed by itself, so the files are gzipped here:
-// once per file, on first request, kept in memory. Every Maia 3 and 960 beta
-// user downloads the wasm once, so this is the biggest single saving in what
-// they wait for. A browser that does not ask for gzip gets the file as it is.
+// once per file, on first request, kept in memory. Every Maia 3 user
+// downloads the wasm once, so this is the biggest single saving in what they
+// wait for. A browser that does not ask for gzip gets the file as it is.
 const zlib = require('zlib');
 const _ortGz = new Map();   // file path -> Promise<{ body, etag }>
 function ortGzipped(p) {

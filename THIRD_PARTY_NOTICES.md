@@ -12,7 +12,6 @@ at `/credits`.
 | Stockfish.js | `vendor/stockfish-18-lite-single.{js,wasm}` | Stockfish.js 18, single-threaded lite WASM build | GPL-3.0 | https://github.com/nmrugg/stockfish.js (port of https://github.com/official-stockfish/Stockfish) |
 | Stockfish NNUE network | embedded in the WASM build | `nn-9067e33176e` by Linmiao Xu (linrock) | GPL-3.0 (part of Stockfish) | https://tests.stockfishchess.org/nns?network_name=nn-9067e33176e |
 | Maia 3 network | `models/maia3_simplified.onnx`, `data/all_moves_maia3*.json` | CSSLab Maia 3 checkpoint, exported to ONNX (PyTorch 2.11) and run through onnx-simplifier | AGPL-3.0 | https://github.com/CSSLab/maia3 · https://www.maiachess.com/ |
-| Lichess open database (training data) | `models/bm960-beta2.onnx`, the "960 (beta)" network | Blundermind's own network (GPL-3.0-or-later, as the rest of its code), trained from scratch on Chess960 games from the Lichess database; no Maia code or weights in it (it shares Maia 3's move numbering, `data/all_moves_maia3*.json`, so the same code reads both) | games CC0-1.0 | https://database.lichess.org/ |
 | ONNX Runtime Web | `ort/` | 1.23.0 | MIT | https://github.com/microsoft/onnxruntime |
 | Opening names | `data/eco.tsv` | tsv of ECO code / name / PGN | CC0-1.0 | https://github.com/lichess-org/chess-openings |
 | Staunton piece set | inlined SVG in `src/10-app-shell.js` | from the `react-chess-pieces` package, by nikfrank | ISC | https://github.com/nikfrank/react-chess-pieces/tree/master/src · https://www.npmjs.com/package/react-chess-pieces |

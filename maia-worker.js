@@ -4,13 +4,7 @@
  * Messages FROM main thread:
  *   { type: 'init', modelUrl, modelVersion }
  *   { type: 'download' }
- *   { type: 'inference', id, tokens, eloSelfs, eloOppos, batchSize, width? }
- *     width = values per square in `tokens` (default 12, Maia 3's board-only
- *     layout). The Blundermind 960 beta network also reads 97, 100 and 111
- *     (move history, clocks); see bm960EncodeFull in src/40-engines.js.
- *
- * One worker runs one model. The page starts a second worker for the 960 beta
- * network, so each model keeps its own session and its own cache entries.
+ *   { type: 'inference', id, tokens, eloSelfs, eloOppos, batchSize }
  *
  * Messages TO main thread:
  *   { type: 'status', status }
@@ -67,13 +61,7 @@ async function storeInCacheApi(modelUrl, modelVersion, buffer) {
 
 const DB_NAME = 'MaiaModels'
 const STORE_NAME = 'models'
-// Maia 3's entry keeps the key it always had, so existing installs still find
-// their copy; any other model gets its own key. With one shared key, the 960
-// beta worker would overwrite Maia's IndexedDB copy, and each worker's version
-// check would then delete the other's.
-function modelKey(version) {
-  return version === '3' ? 'maia-rapid-model' : 'model-' + version
-}
+const MODEL_KEY = 'maia-rapid-model'
 
 function isCompatibleModelCache(data, expectedUrl, expectedVersion) {
   return data.url === expectedUrl && data.version === expectedVersion
@@ -100,7 +88,7 @@ async function getFromIndexedDB(modelUrl, modelVersion) {
     const store = tx.objectStore(STORE_NAME)
 
     const data = await new Promise((resolve, reject) => {
-      const req = store.get(modelKey(modelVersion))
+      const req = store.get(MODEL_KEY)
       req.onsuccess = () => resolve(req.result || null)
       req.onerror  = () => reject(req.error)
     })
@@ -111,7 +99,7 @@ async function getFromIndexedDB(modelUrl, modelVersion) {
       // Version mismatch — delete stale entry and report miss
       try {
         const rwTx = db.transaction([STORE_NAME], 'readwrite')
-        rwTx.objectStore(STORE_NAME).delete(modelKey(modelVersion))
+        rwTx.objectStore(STORE_NAME).delete(MODEL_KEY)
       } catch (_) {}
       return null
     }
@@ -133,7 +121,7 @@ async function storeInIndexedDB(modelUrl, modelVersion, buffer) {
 
     await new Promise((resolve, reject) => {
       const req = store.put({
-        id: modelKey(modelVersion),
+        id: MODEL_KEY,
         url: modelUrl,
         version: modelVersion,
         data: buffer,
@@ -170,35 +158,6 @@ async function storeModel(modelUrl, modelVersion, buffer) {
     storeInCacheApi(modelUrl, modelVersion, buffer),
     storeInIndexedDB(modelUrl, modelVersion, buffer),
   ])
-}
-
-// A new version of the 960 beta replaces the older ones in both stores, so an
-// old copy does not sit in the browser for ever. Only versions of the same
-// family ('bm960-…') are dropped; Maia 3 ('3') never is.
-async function dropOtherVersions(modelVersion) {
-  const fam = /^bm960-/.test(modelVersion) ? 'bm960-' : null
-  if (!fam) return
-  try {
-    if (typeof self.caches !== 'undefined') {
-      for (const name of await self.caches.keys()) {
-        if (name.startsWith(CACHE_NAME_PREFIX + fam) && name !== CACHE_NAME_PREFIX + modelVersion) {
-          await self.caches.delete(name)
-        }
-      }
-    }
-  } catch (e) {}
-  try {
-    const db    = await openDB()
-    const store = db.transaction([STORE_NAME], 'readwrite').objectStore(STORE_NAME)
-    const keys  = await new Promise((resolve, reject) => {
-      const req = store.getAllKeys()
-      req.onsuccess = () => resolve(req.result || [])
-      req.onerror   = () => reject(req.error)
-    })
-    for (const k of keys) {
-      if (String(k).startsWith('model-' + fam) && k !== modelKey(modelVersion)) store.delete(k)
-    }
-  } catch (e) {}
 }
 
 // ── Worker state ─────────────────────────────────────────────────────────────
@@ -276,7 +235,6 @@ self.onmessage = async (e) => {
         }
 
         await storeModel(modelUrl, modelVersion, buffer.buffer)
-        dropOtherVersions(modelVersion).catch(() => {})
         await initSession(buffer.buffer)
         postMessage({ type: 'progress', progress: 100 })
         postMessage({ type: 'status', status: 'ready' })
@@ -294,13 +252,12 @@ self.onmessage = async (e) => {
         }
 
         const { id, tokens, eloSelfs, eloOppos, batchSize } = msg
-        const width = msg.width || 12
 
         const feeds = {
           tokens: new ORT.Tensor('float32', new Float32Array(tokens), [
             batchSize,
             64,
-            width,
+            12,
           ]),
           elo_self: new ORT.Tensor('float32', new Float32Array(eloSelfs), [
             batchSize,

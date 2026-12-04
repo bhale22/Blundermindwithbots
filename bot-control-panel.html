@@ -407,7 +407,6 @@ table.tg td.tg-inc-lbl{
 .pa-btn:last-child{border-bottom:none;}
 .pa-btn:hover{background:var(--carbon-raise);color:var(--text-secondary);}
 .pa-btn.sel{color:var(--amber);background:var(--amber-glow);}
-.pa-head{padding:7px 20px 5px;font-family:var(--font-m);font-size:8px;letter-spacing:0.14em;text-transform:uppercase;color:var(--text-dim);border-bottom:0.5px solid var(--border);border-top:0.5px solid var(--border);}
 .pa-piece{font-size:14px;flex-shrink:0;}
 
 /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -2565,8 +2564,8 @@ body.fj .picon{font-weight:500;}
      screen. Their pill wraps stand down as containing blocks, so each picker
      spans the bar (left/right against .quickstart) while top:auto keeps it
      directly under the pill that opened it. */
-  #qs-engine-wrap,#qs-ttime-wrap,#qs-cpb-wrap{position:static;}
-  .qs-sub-drop{top:auto;left:8px;right:8px;}
+  #qs-engine-wrap,#qs-ttime-wrap,#qs-cpb-wrap,#qs-bots-wrap{position:static;}
+  .qs-sub-drop,#qs-drop-bots{top:auto;left:8px;right:8px;}
   .qsd-opt{min-height:48px;}
   .qsd-name{font-size:13px;}
   .qsd-desc{font-size:11px;}
@@ -3200,7 +3199,7 @@ body.fj .picon{font-weight:500;}
      (Maia 3 / Flounder / Hybrid) fit across 390px, so they get a row each
      rather than the 2+1 the Personality strip falls back to. */
   #sec-engine #engine-mode-grid{
-    display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-bottom:0;
+    display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:0;
   }
   #sec-engine .mcard{
     min-height:44px;padding:8px 5px;
@@ -3505,7 +3504,7 @@ body.fj .picon{font-weight:500;}
       </div>
     </div>
 
-    <!-- 3. PLAY AS — expands in-place vertically -->
+    <!-- 4. PLAY AS — expands in-place vertically -->
     <div class="qs-pill-wrap" id="qs-color-wrap">
       <button class="qs-pill-btn" id="qs-color-btn" onclick="toggleQsDropdown('color')" aria-label="Set play color">
         <span class="qs-label">Play as</span>
@@ -3516,15 +3515,24 @@ body.fj .picon{font-weight:500;}
         <div class="pa-btn sel" data-color="random" onclick="selColor(this)">&#9684; Random</div>
         <div class="pa-btn" data-color="white" onclick="selColor(this)">&#9812; White</div>
         <div class="pa-btn" data-color="black" onclick="selColor(this)">&#9818; Black</div>
-        <!-- Standard chess or Chess960: a game setting like the colour, and
-             Chess960 deals a new shuffled start each game. -->
-        <div class="pa-head">Variant</div>
+      </div>
+    </div>
+
+    <!-- 5. VARIANT — Standard chess or Chess960, which deals a new shuffled
+         start each game. It shared the Play as pill until Dec 2026 (Ben: two
+         pills are clearer); a dropdown like Play as's, not a toggle. -->
+    <div class="qs-pill-wrap" id="qs-variant-wrap">
+      <button class="qs-pill-btn" id="qs-variant-btn" onclick="toggleQsDropdown('variant')" aria-label="Set variant">
+        <span class="qs-label">Variant</span>
+        <span class="qs-pill-value" id="qs-variant-value">Standard</span>
+      </button>
+      <div class="qs-inplace-drop" id="qs-drop-variant">
         <div class="pa-btn sel" data-variant="standard" onclick="selVariant(this)">Standard</div>
         <div class="pa-btn" data-variant="chess960" onclick="selVariant(this)">Chess960</div>
       </div>
     </div>
 
-    <!-- 5. THINK TIME — quick picker over the Move Timing mode cards -->
+    <!-- 6. THINK TIME — quick picker over the Move Timing mode cards -->
     <div class="qs-pill-wrap" id="qs-ttime-wrap">
       <button class="qs-pill-btn" id="qs-ttime-btn" onclick="toggleQsDropdown('ttime')" aria-label="Think time" aria-haspopup="true" aria-expanded="false">
         <span class="qs-label">Think Time</span>
@@ -3553,7 +3561,7 @@ body.fj .picon{font-weight:500;}
       </div>
     </div>
 
-    <!-- 6. PERSONALITY — active preset name, bot name, Custom, or None.
+    <!-- 7. PERSONALITY — active preset name, bot name, Custom, or None.
          Opens a popup of everything the personality is set to (persOpen) -->
     <div class="qs-pill-wrap" id="qs-pers-wrap">
       <button class="qs-pill-btn" id="qs-pers-btn" onclick="persOpen()" aria-label="Bot personality" aria-haspopup="dialog">
@@ -3562,7 +3570,7 @@ body.fj .picon{font-weight:500;}
       </button>
     </div>
 
-    <!-- 7. CP BUDGET — current centipawn budget; quick slider over r-style -->
+    <!-- 8. CP BUDGET — current centipawn budget; quick slider over r-style -->
     <div class="qs-pill-wrap" id="qs-cpb-wrap">
       <button class="qs-pill-btn" id="qs-cpb-btn" onclick="toggleQsDropdown('cpb')" aria-label="Centipawn budget" aria-haspopup="true" aria-expanded="false">
         <span class="qs-label">CP Budget</span>
@@ -3582,7 +3590,7 @@ body.fj .picon{font-weight:500;}
       </div>
     </div>
 
-    <!-- 8. MY BOTS — named configurations saved in localStorage -->
+    <!-- 9. MY BOTS — named configurations saved in localStorage -->
     <div class="qs-pill-wrap" id="qs-bots-wrap">
       <button class="qs-pill-btn" id="qs-bots-btn" onclick="toggleQsDropdown('bots')" aria-label="Saved bots">
         <span class="qs-label">My Bots</span>
@@ -3665,18 +3673,11 @@ body.fj .picon{font-weight:500;}
       <!-- Engine mode selector — all 5 in one row -->
       <div class="pr">
         <div class="dlbl"><span>Engine mode</span></div>
-        <div class="mode-grid mode-grid-4 mode-compact" id="engine-mode-grid">
+        <div class="mode-grid mode-grid-3 mode-compact" id="engine-mode-grid">
           <div class="mcard sel" data-engine="maia3" onclick="selEngineCard(this)">
             <div class="mdot"></div>
             <div class="mname">Maia 3 <span class="mrec">recommended</span></div>
             <div class="mdesc">Human-like neural net, ELO 600–2600. One-time 44MB download.</div>
-          </div>
-          <!-- Our own network (Nov 2026), in Maia 3's format, so it runs every
-               Maia control. Saved as engine maia3/lcmaia + maiaNet 'bm960'. -->
-          <div class="mcard" data-engine="bm960" onclick="selEngineCard(this)">
-            <div class="mdot"></div>
-            <div class="mname">960 <span class="mrec">beta</span></div>
-            <div class="mdesc">Our own human-like net, trained on Lichess Chess960 games with clocks and recent moves as inputs. Plays any game; strongest in 960 openings. Loads by itself the first time you pick it (4.5MB).</div>
           </div>
           <div class="mcard" data-engine="stockfish" onclick="selEngineCard(this)">
             <div class="mdot"></div>
@@ -3765,26 +3766,6 @@ body.fj .picon{font-weight:500;}
                   <span style="opacity:0.75;">(private/incognito windows don't share storage, so the model re-downloads there)</span>
                 </div>
               </div>
-              <!-- The 960 (beta) card's own overlay: a different network, a
-                   different download, painted by bcpBetaSetStatus. -->
-              <div id="bcp-speedo-overlay-beta" class="speedo-overlay" style="display:none;">
-                <div style="font-family:var(--font-d);font-size:16px;font-style:italic;
-                  font-weight:300;color:var(--amber);letter-spacing:0.05em;">960 beta network</div>
-                <button class="bcp-beta-dl-btn" onclick="bcpBetaDownload()" disabled
-                  style="padding:6px 14px;font-family:var(--font-m);font-size:9px;letter-spacing:0.1em;
-                  text-transform:uppercase;background:var(--dl-green-bg,rgba(90,212,144,0.12));
-                  border:0.5px solid var(--dl-green-bd,rgba(90,212,144,0.4));border-radius:3px;
-                  color:var(--dl-green,#5ad490);cursor:default;transition:opacity 0.15s;opacity:0.5;">
-                  Checking…
-                </button>
-                <div class="bcp-beta-status-txt" style="font-family:var(--font-m);font-size:8px;
-                  color:var(--text-dim);min-height:10px;">Checking storage…</div>
-                <div style="font-family:var(--font-m);font-size:8px;color:var(--text-secondary);
-                  line-height:1.6;max-width:210px;">
-                  Our own human-like net, trained on Lichess Chess960 games · ratings are Lichess 960 ratings<br>
-                  Loads by itself the first time (4.5 MB), then stays in your browser's storage, separate from Maia 3
-                </div>
-              </div>
               <svg class="speedo-svg" id="speedo-svg" viewBox="0 40 360 150" style="cursor:pointer;max-width:300px;">
                 <defs>
                   <filter id="glow-f"><feGaussianBlur stdDeviation="2.5" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
@@ -3856,14 +3837,6 @@ body.fj .picon{font-weight:500;}
             <div class="engine-credit" id="eng-credit-maia" style="margin-top:10px;font-family:var(--font-m);font-size:8px;color:var(--text-dim);line-height:1.6;">
               Maia is a human-like neural net with its own free web app — analysis tools, puzzles, and play against Maia bots:
               <a href="https://maiachess.com" target="_blank" rel="noopener" style="color:var(--amber);text-decoration:none;">maiachess.com</a>
-            </div>
-            <div class="engine-credit" id="eng-credit-bm960" style="display:none;margin-top:10px;font-family:var(--font-m);font-size:8px;color:var(--text-dim);line-height:1.6;">
-              <strong>960 (beta) is Blundermind's own network</strong>, trained from scratch on
-              Lichess's open database of Chess960 games. It takes and gives the same things as Maia 3,
-              so every control here works on it, and it also reads the clocks and the last few moves.
-              Beta: a first, short training run, ahead of Maia 3 in 960 openings and behind it later in the game.
-              Its ratings are Lichess Chess960 ratings.
-              <a href="/credits" target="_blank" rel="noopener" style="color:var(--amber);text-decoration:none;">credits &amp; licences</a>
             </div>
             <div class="engine-credit" id="eng-credit-flounder" style="display:none;margin-top:10px;font-family:var(--font-m);font-size:8px;color:var(--text-dim);line-height:1.6;">
               <strong>Flounder is built on Stockfish</strong> (GPL-3.0) — Stockfish scores every legal
@@ -5004,7 +4977,6 @@ const SPEEDO = { min:600, max:2600, step:25, default:1500 };
 // WHY it is unreachable rather than hiding that there is anything beyond.
 const SPEEDO_RANGES = {
   maia3:     { brand:'Maia 3 Elometer',   label:'Maia 3 — ELO' },
-  bm960:     { brand:'960 beta Elometer', label:'960 beta — Lichess 960 rating' },
   stockfish: { brand:'Flounder Elometer', label:'Flounder — rating' },
 };
 
@@ -9865,7 +9837,7 @@ document.addEventListener('click', function(e){
   toggleHdrTools(false);
 });
 
-const QS_DROPS = ['engine','time','color','ttime','cpb','bots'];
+const QS_DROPS = ['engine','time','color','variant','ttime','cpb','bots'];
 
 function toggleQsDropdown(which){
   const alreadyOpen = _openDrop === which;
@@ -9984,10 +9956,8 @@ function _botHasNoMaia(){
 function _premoveWhy(){
   if(_botHasNoMaia())
     return 'Premove guesses your reply with Maia and commits Maia’s answer — a bot that only plays Flounder has neither, so it never premoves.';
-  if(!_bcpSelNetReady())
-    return baseEngine === 'bm960'
-      ? 'Premove needs the 960 beta network — it is still loading (Engine section).'
-      : 'Premove needs the Maia 3 model — download it in the Engine section.';
+  if(!_bcpMaiaReady)
+    return 'Premove needs the Maia 3 model — download it in the Engine section.';
   return '';
 }
 
@@ -10287,22 +10257,17 @@ function openEngineSection(){
 function selColor(btn){
   document.querySelectorAll('.pa-btn[data-color]').forEach(b => b.classList.remove('sel'));
   btn.classList.add('sel');
-  _paintPlayAsPill();
+  const labels = { random:'Random', white:'White', black:'Black' };
+  document.getElementById('qs-color-value').textContent = labels[btn.dataset.color] || 'Random';
   setTimeout(() => closeAllQsDropdowns(), 240);
 }
+// Standard chess or Chess960, on the Variant pill (its own since Dec 2026).
 function selVariant(btn){
   document.querySelectorAll('.pa-btn[data-variant]').forEach(b => b.classList.remove('sel'));
   btn.classList.add('sel');
-  _paintPlayAsPill();
+  document.getElementById('qs-variant-value').textContent =
+    btn.dataset.variant === 'chess960' ? 'Chess960' : 'Standard';
   setTimeout(() => closeAllQsDropdowns(), 240);
-}
-// The pill names both choices it holds: "Random", or "Random · 960".
-function _paintPlayAsPill(){
-  const c = document.querySelector('.pa-btn.sel[data-color]');
-  const v = document.querySelector('.pa-btn.sel[data-variant]');
-  const labels = { random:'Random', white:'White', black:'Black' };
-  document.getElementById('qs-color-value').textContent =
-    (labels[c && c.dataset.color] || 'Random') + (v && v.dataset.variant === 'chess960' ? ' · 960' : '');
 }
 
 // Read the mode off the SELECTED CARD, which is the single source of truth.
@@ -10335,8 +10300,6 @@ function getBotConfig(){
   return {
     type:            'botConfig',
     engine:          currentEngine,
-    // The network behind a Maia engine: 'bm960' from the 960 (beta) card.
-    maiaNet:         (baseEngine === 'bm960') ? 'bm960' : 'maia3',
     elo:             currentElo,
     sfLevel:         sfLevel,
     // The Flounder rating. Kept separate from `elo` (which the app reads as the
@@ -10494,8 +10457,7 @@ function applyBotConfig(cfg){
   // find any more, and looking for one selected nothing at all.
   grp(() => {
     const eng  = cfg.engine || 'maia3';
-    let base = (eng === 'lcmaia') ? 'maia3' : (eng === 'lcsf') ? 'stockfish' : eng;
-    if(base === 'maia3' && cfg.maiaNet === 'bm960') base = 'bm960';
+    const base = (eng === 'lcmaia') ? 'maia3' : (eng === 'lcsf') ? 'stockfish' : eng;
     const book = (eng === 'lcsf' || eng === 'lcmaia') ? 'on' : 'off';
     const card = document.querySelector('#engine-mode-grid .mcard[data-engine="' + base + '"]');
     if(card){
@@ -10851,14 +10813,10 @@ function applyBotConfig(cfg){
 function _maybePromptMaiaForConfig(){
   const needsMaia = (currentEngine === 'maia3' || currentEngine === 'lcmaia' ||
     (currentEngine === 'hybrid' && hybridSlots.some(s => s.type === 'maia' && (+s.pct || 0) > 0)));
-  if(!needsMaia || _bcpSelNetReady()) return;
+  if(!needsMaia || _bcpMaiaReady) return;
   openEngineSection();
-  const beta = baseEngine === 'bm960';
-  // The beta loads by itself; this restarts it if an earlier try failed.
-  if(beta) bcpBetaDownload();
-  document.querySelectorAll(beta ? '.bcp-beta-status-txt' : '.bcp-maia-status-txt').forEach(function(el){
-    el.textContent = beta ? 'This bot uses the 960 beta network — loading it now'
-                          : 'This bot uses Maia 3 — download the model to play it';
+  document.querySelectorAll('.bcp-maia-status-txt').forEach(function(el){
+    el.textContent = 'This bot uses Maia 3 — download the model to play it';
     el.style.color = '#e8aa40';
   });
 }
@@ -11044,24 +11002,11 @@ function renderSavedBots(){
 ═══════════════════════════════════════════════════════════════ */
 let _bcpMaiaReady  = false;
 let _bcpMaiaStatus = 'idle';
-// The 960 (beta) card's network: its own download, its own status (the
-// parent's _bm960, pushed as maiaStatus with net 'bm960').
-let _bcpBetaReady  = false;
-let _bcpBetaStatus = 'idle';
 
 function bcpMaiaDownload(){
   if(window.parent && window.parent !== window && typeof window.parent.maiaDownloadModel === 'function'){
     window.parent.maiaDownloadModel();
   }
-}
-function bcpBetaDownload(){
-  if(window.parent && window.parent !== window && typeof window.parent.bm960DownloadModel === 'function'){
-    window.parent.bm960DownloadModel();
-  }
-}
-// Is the selected Maia card's network here? What Start and Connect wait for.
-function _bcpSelNetReady(){
-  return (typeof baseEngine !== 'undefined' && baseEngine === 'bm960') ? _bcpBetaReady : _bcpMaiaReady;
 }
 
 // The "download Maia first" overlay sits on top of the rating dial, and that
@@ -11074,68 +11019,11 @@ function bcpMaiaSyncOverlay(){
   var isMaia = (typeof baseEngine === 'undefined') || baseEngine === 'maia3';
   var wanted = !_bcpMaiaReady && isMaia;
   overlay.style.display = wanted ? 'flex' : 'none';
-  // The 960 card asks for its own network, never Maia 3's.
-  var beta = document.getElementById('bcp-speedo-overlay-beta');
-  var wantBeta = !_bcpBetaReady && typeof baseEngine !== 'undefined' && baseEngine === 'bm960';
-  if(beta) beta.style.display = wantBeta ? 'flex' : 'none';
-  wanted = wanted || wantBeta;
   // The overlay is absolutely positioned over the dial. On a phone its content
   // is taller than the dial it covers, so the wrap needs a floor while it is up
   // or the text spills onto the controls below — but only while it is up, so a
   // ready dial keeps its natural height.
   if(overlay.parentElement) overlay.parentElement.classList.toggle('overlay-on', wanted);
-}
-
-// The 960 beta's twin of bcpMaiaSetStatus below, painting its own overlay.
-// No download button: the parent fetches the network as soon as the card is
-// chosen and nothing is stored (bm960Init), so the overlay only shows progress;
-// the button comes back as "Retry download" if the load fails.
-function bcpBetaSetStatus(status, ready, progress){
-  _bcpBetaStatus = status || 'idle';
-  _bcpBetaReady  = !!ready;
-  bcpMaiaSyncOverlay();
-  try { syncControlGating(); } catch(e){}
-  const checking = (status === 'idle' || status === 'loading');
-  const needsDl  = !ready && status === 'error';      // only a failed load asks for a click
-  const done     = !needsDl;
-  const labels = {
-    idle:       'Checking storage…',
-    loading:    'Checking storage…',
-    'no-cache': 'Starting the download…',
-    ready:      '✓ Network ready',
-    error:      '✗ Could not load the network — check the connection and retry'
-  };
-  const txt = status === 'downloading'
-    ? 'Downloading… ' + (progress != null ? progress + '%' : '')
-    : (labels[status] || status);
-  const clr = ready ? '#5ad490' : (status === 'error' ? '#e04040' : (needsDl ? '#f0b550' : 'var(--text-dim)'));
-  document.querySelectorAll('.bcp-beta-status-txt').forEach(function(el){
-    el.textContent = txt; el.style.color = clr;
-  });
-  document.querySelectorAll('.bcp-beta-dl-btn').forEach(function(btn){
-    btn.textContent = ready ? '✓ Network ready'
-      : needsDl ? 'Retry download'
-      : status === 'downloading' ? 'Loading… ' + (progress != null ? progress + '%' : '')
-      : checking ? 'Checking…' : 'Starting…';
-    btn.disabled = done;
-    if (btn.dataset.bmBaseCss === undefined) btn.dataset.bmBaseCss = btn.style.cssText;
-    btn.style.cssText = btn.dataset.bmBaseCss;
-    if (needsDl) {
-      btn.style.opacity    = '1';
-      btn.style.background = '#e09628';
-      btn.style.border     = '1px solid #e09628';
-      btn.style.color      = '#14161a';
-      btn.style.fontWeight = '700';
-    } else {
-      btn.style.opacity    = done ? '0.5' : '1';
-    }
-    btn.style.cursor = done ? 'default' : 'pointer';
-  });
-  const card = document.querySelector('#engine-mode-grid .mcard[data-engine="bm960"]');
-  if(card){
-    card.style.opacity = ready ? '' : '0.6';
-    card.title = ready ? '' : '960 beta network not stored yet — it loads when you pick this card (4.5 MB, one time)';
-  }
 }
 
 function bcpMaiaSetStatus(status, ready, progress){
@@ -11343,8 +11231,7 @@ function _applyPanelTheme(vars){
 window.addEventListener('message', function(e){
   if(e.origin !== location.origin) return; // only the parent page may push status
   if(e.data && e.data.type === 'maiaStatus'){
-    if(e.data.net === 'bm960') bcpBetaSetStatus(e.data.status, e.data.ready, e.data.progress);
-    else bcpMaiaSetStatus(e.data.status, e.data.ready, e.data.progress);
+    bcpMaiaSetStatus(e.data.status, e.data.ready, e.data.progress);
   }
   // Live premove telemetry — shows whether the user's traps are landing
   if(e.data && e.data.type === 'premoveStats'){
@@ -11770,11 +11657,9 @@ window.addEventListener('scroll', function(){ if(_btOn) _btSpot(); }, true);
 function startGame(){
   // Block Maia games if the model isn't downloaded yet
   const needsMaia = (currentEngine === 'maia3' || currentEngine === 'lcmaia');
-  if(needsMaia && !_bcpSelNetReady()){
-    document.querySelectorAll(baseEngine === 'bm960' ? '.bcp-beta-status-txt' : '.bcp-maia-status-txt').forEach(function(el){
-      el.textContent = baseEngine !== 'bm960' ? '⚠ Download the model first, then click Start'
-        : _bcpBetaStatus === 'error' ? '⚠ The 960 network did not load — press Retry download, then Start'
-        : '⚠ The 960 network is still loading — click Start when it is ready';
+  if(needsMaia && !_bcpMaiaReady){
+    document.querySelectorAll('.bcp-maia-status-txt').forEach(function(el){
+      el.textContent = '⚠ Download the model first, then click Start';
       el.style.color = '#e8aa40';
     });
     // Ensure engine section is open so the user can see the status card
@@ -12281,12 +12166,8 @@ function _lbcReadSettings(){
 async function lbcConnect(){
   const host = _lbcHost();
   if(!host || _lbcBusy) return;
-  if((currentEngine === 'maia3' || currentEngine === 'lcmaia') && !_bcpSelNetReady()){
-    _lbcStatus(baseEngine === 'bm960'
-      ? (_bcpBetaStatus === 'error'
-          ? 'The 960 beta network did not load — press Retry download (Engine section), then connect.'
-          : 'This bot plays with the 960 beta network — it is still loading (Engine section); connect when it is ready.')
-      : 'This bot plays with Maia — download the Maia model first (Engine section), then connect.', true);
+  if((currentEngine === 'maia3' || currentEngine === 'lcmaia') && !_bcpMaiaReady){
+    _lbcStatus('This bot plays with Maia — download the Maia model first (Engine section), then connect.', true);
     return;
   }
   const inp = document.getElementById('lbc-token');
@@ -12539,27 +12420,14 @@ function engineStatusName(){
   const book = (engineBook === 'on') ? ' + book' : '';
   if(baseEngine === 'hybrid')    return 'Hybrid';
   if(baseEngine === 'stockfish') return 'Flounder ' + currentElo + book;
-  if(baseEngine === 'bm960')     return '960 beta · ' + currentElo + book;
   return 'Maia 3 · ' + currentElo + book;
 }
 
-// The Maia cards: Maia 3, and the 960 beta, which is Maia 3's engine with
-// another network behind it (maiaNet). Everything else on the panel that asks
-// "is this Maia?" asks this.
-function _isMaiaCard(){ return baseEngine === 'maia3' || baseEngine === 'bm960'; }
-
 function applyEngineMode(){
   currentEngine = (baseEngine === 'hybrid') ? 'hybrid'
-                : (engineBook === 'on') ? (_isMaiaCard() ? 'lcmaia' : 'lcsf')
-                : (baseEngine === 'bm960') ? 'maia3'
+                : (engineBook === 'on') ? (baseEngine === 'maia3' ? 'lcmaia' : 'lcsf')
                 : baseEngine;
   equalizeEngineSubHeights();
-  // Choosing the card starts the beta's worker, which looks for a stored copy,
-  // fetches the network at once if there is none (no button: 4.5 MB), and
-  // reports back (bcpBetaSetStatus).
-  if(baseEngine === 'bm960'){
-    try{ if(window.parent && window.parent !== window && typeof window.parent.bm960Init === 'function') window.parent.bm960Init(); }catch(e){}
-  }
 
   // Offered on every card. It used to be hidden for a blend on the grounds
   // that each slot brings its own engine — but the book is not an engine, it
@@ -12576,7 +12444,7 @@ function applyEngineMode(){
     ? ['hybrid'].concat(engineBook === 'on' ? ['lcmaia'] : [])
     : ['maia3']
     .concat(baseEngine === 'stockfish' ? ['stockfish'] : [])
-    .concat(engineBook === 'on' ? [_isMaiaCard() ? 'lcmaia' : 'lcsf'] : []);
+    .concat(engineBook === 'on' ? [baseEngine === 'maia3' ? 'lcmaia' : 'lcsf'] : []);
   ENGINE_SUBS.forEach(id => {
     const el = document.getElementById('engine-sub-' + id);
     if(el) el.style.display = show.includes(id) ? 'block' : 'none';
@@ -12591,10 +12459,8 @@ function applyEngineMode(){
     if(brand) brand.textContent = spec.brand;
     const cm = document.getElementById('eng-credit-maia');
     const cf = document.getElementById('eng-credit-flounder');
-    const cb = document.getElementById('eng-credit-bm960');
     if(cm) cm.style.display = (baseEngine === 'maia3') ? '' : 'none';
-    if(cf) cf.style.display = (baseEngine === 'stockfish') ? '' : 'none';
-    if(cb) cb.style.display = (baseEngine === 'bm960') ? '' : 'none';
+    if(cf) cf.style.display = (baseEngine === 'maia3') ? 'none' : '';
     // The "download Maia first" overlay covers the dial, so it must not sit
     // over a Flounder rating — Flounder is the engine that needs no download.
     //
@@ -12706,7 +12572,7 @@ function _gatingState(){
   const book = engineBook === 'on';
   const maiaWeight = baseEngine === 'hybrid'
     ? hybridSlots.filter(s => s.type === 'maia').reduce((a, s) => a + (+s.pct || 0), 0)
-    : (_isMaiaCard() ? 100 : 0);
+    : (baseEngine === 'maia3' ? 100 : 0);
   const totalWeight = baseEngine === 'hybrid'
     ? hybridSlots.reduce((a, s) => a + (+s.pct || 0), 0) : 100;
   return {
@@ -18463,8 +18329,6 @@ document.addEventListener('DOMContentLoaded', ()=>{
   try{
     if(window.parent && window.parent !== window){
       bcpMaiaSetStatus(window.parent._maiaStatus, window.parent._maiaReady, window.parent._maiaProgress);
-      const b = window.parent._bm960;
-      if(b) bcpBetaSetStatus(b.status, b.ready, b.progress);
     }
   } catch(e){ bcpMaiaSetStatus('idle', false, 0); }
   // Resize

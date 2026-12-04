@@ -749,23 +749,6 @@ function _checkEngineReady(tab) {
       // Will be started by sfInit() — no warning needed, just inform
     }
   }
-  // A 960 beta bot plays its own network once that is here, and Maia 3 until
-  // then (botMaiaNetReady); say which, so the stand-in is never a surprise.
-  if ((tab === 'maia3' || tab === 'maia') && typeof botMaiaNet !== 'undefined' && botMaiaNet === 'bm960' &&
-      typeof _bm960 !== 'undefined') {
-    if (_bm960.ready) return;
-    var bst = _bm960.status;
-    var m3 = (typeof _maiaReady !== 'undefined') && _maiaReady;
-    if (bst === 'downloading' || bst === 'loading' || bst === 'idle') {
-      showEngineWarning('⚠ The 960 beta network is loading' + (m3 ? ' — Maia 3 plays until it is ready.' : ' — the first move may be delayed.'));
-    } else if (bst === 'error') {
-      showEngineWarning('⚠ The 960 beta network failed to load' + (m3 ? ' — Maia 3 is playing instead.' : '. Try reloading the page.'));
-    } else {
-      showEngineWarning('⚠ The 960 beta network is not downloaded' + (m3 ? ' — Maia 3 is playing instead. ' : '. ') +
-        'Download it from the 960 (beta) card in the bot panel.');
-    }
-    return;
-  }
   if (maiaTabs.includes(tab)) {
     var st = (typeof _maiaStatus !== 'undefined') ? _maiaStatus : 'idle';
     var rdy = (typeof _maiaReady !== 'undefined') ? _maiaReady : false;
@@ -1276,16 +1259,6 @@ function botSaveConfig() {
 // Apply a collected config object. Split out of botLoadConfig so the session
 // restore can reuse the identical application path — one place decides what a
 // config means, whether it came from a file or from the snapshot.
-// The network behind a Maia engine. The "960 (beta)" card saves maiaNet
-// 'bm960' with the engine Maia 3 (or Maia 3 + book); anything else is Maia 3.
-// Choosing the card starts the beta's worker, which looks for a cached copy
-// and, with none, fetches the network at once (4.5 MB, no button; bm960Init).
-function botApplyMaiaNet(cfg) {
-  const maiaEngine = typeof botTab !== 'undefined' && (botTab === 'maia3' || botTab === 'maia');
-  botMaiaNet = (cfg && cfg.maiaNet === 'bm960' && maiaEngine) ? 'bm960' : 'maia3';
-  if (botMaiaNet === 'bm960' && typeof bm960Init === 'function') bm960Init();
-}
-
 function botApplyConfig(cfg) {
       if (cfg.botName !== undefined) {
         var ni = document.getElementById('botNameInput');
@@ -1296,7 +1269,6 @@ function botApplyConfig(cfg) {
       var _setVal = function (id, v) { var e = document.getElementById(id); if (e) e.value = v; };
       var _setTxt = function (id, v) { var e = document.getElementById(id); if (e) e.textContent = v; };
       if (cfg.tab) botSetTab(cfg.tab);
-      botApplyMaiaNet(cfg);
       if (cfg.stockfish) {
         // Configs saved before the rating dial existed carry only a 1-20 skill
         // level, so convert rather than dropping them onto the default.
@@ -2204,7 +2176,6 @@ function botApplyPanelConfig(cfg, applyOnly, opts) {
   // Engine tab
   const engineMap = { maia3: 'maia3', stockfish: 'sf', hybrid: 'hybrid', lcsf: 'lcsf', lcmaia: 'maia' };
   botSetTab(engineMap[cfg.engine] || 'sf');
-  botApplyMaiaNet(cfg);
 
   // Player color (resolved in botStart if 'random').
   //
@@ -2999,12 +2970,7 @@ function bmSharedBotToast(cfg) {
     setTimeout(function () { if (typeof botStart === 'function') botStart(); }, 300);
   };
 
-  // A 960 beta bot needs its own network, a different download from Maia 3's.
-  const beta = !!cfg && cfg.maiaNet === 'bm960' && (cfg.engine === 'maia3' || cfg.engine === 'lcmaia') &&
-               typeof _bm960 !== 'undefined';
-  const maiaReady = beta ? _bm960.ready : ((typeof _maiaReady !== 'undefined') && _maiaReady);
-  const netStatus = function () { return beta ? _bm960.status : ((typeof _maiaStatus !== 'undefined') ? _maiaStatus : ''); };
-  const netProgress = function () { return beta ? _bm960.progress : ((typeof _maiaProgress !== 'undefined') ? _maiaProgress : 0); };
+  const maiaReady = (typeof _maiaReady !== 'undefined') && _maiaReady;
   if (!_botConfigNeedsMaia(cfg) || maiaReady) {
     span.textContent = label;
     btn.textContent = 'Play it';
@@ -3016,39 +2982,32 @@ function bmSharedBotToast(cfg) {
 
   // Needs Maia, and it is not here yet. No auto-dismiss: this one is waiting on
   // an answer, and a notice that vanishes mid-download is worse than none.
-  // The beta is already loading by itself (applying the link's config started
-  // it); its button only waits for it. Maia 3 stays a 44 MB download to agree to.
   span.innerHTML = label + '<br><span style="opacity:0.75;font-size:11px;">' +
-    (beta ? 'Uses the 960 beta network — loading it now (' + BM960_MODEL_MB + '&nbsp;MB, one time).'
-          : 'Uses the Maia 3 model — a one-time 44&nbsp;MB download to this browser.') + '</span>';
-  btn.textContent = beta ? '▶ Play' : '↓ Download & play';
-  if (beta && typeof bm960DownloadModel === 'function') { try { bm960DownloadModel(); } catch (e) {} }
-  const download = beta ? (typeof bm960DownloadModel === 'function' ? bm960DownloadModel : null)
-                        : (typeof maiaDownloadModel === 'function' ? maiaDownloadModel : null);
+    'Uses the Maia 3 model — a one-time 44&nbsp;MB download to this browser.</span>';
+  btn.textContent = '↓ Download & play';
   btn.onclick = function () {
-    if (!download) { play(); return; }
+    if (typeof maiaDownloadModel !== 'function') { play(); return; }
     btn.disabled = true;
     btn.style.opacity = '0.6';
     btn.style.cursor = 'default';
     btn.textContent = 'Starting…';
-    try { download(); } catch (e) {}
+    try { maiaDownloadModel(); } catch (e) {}
     // Poll rather than reach into the engine's status plumbing: this notice is
     // short-lived, and _maiaStatus/_maiaProgress are exactly what the panel's
     // own readouts are painted from.
     const tick = setInterval(function () {
       if (!d.parentNode) { clearInterval(tick); return; }
-      const st = netStatus();
+      const st = (typeof _maiaStatus !== 'undefined') ? _maiaStatus : '';
       if (st === 'downloading') {
-        const pct = netProgress() != null ? netProgress() : 0;
-        btn.textContent = (beta ? 'Loading ' : 'Downloading ') + pct + '%';
-      } else if (st === 'ready' || (beta ? _bm960.ready : ((typeof _maiaReady !== 'undefined') && _maiaReady))) {
+        const pct = (typeof _maiaProgress !== 'undefined' && _maiaProgress != null) ? _maiaProgress : 0;
+        btn.textContent = 'Downloading ' + pct + '%';
+      } else if (st === 'ready' || ((typeof _maiaReady !== 'undefined') && _maiaReady)) {
         clearInterval(tick);
         btn.textContent = 'Ready ✓';
         setTimeout(play, 500);
       } else if (st === 'error') {
         clearInterval(tick);
-        span.textContent = beta ? '⚠ 960 beta download failed — open the Bot Builder to retry.'
-                                : '⚠ Maia download failed — open the Bot Builder to retry.';
+        span.textContent = '⚠ Maia download failed — open the Bot Builder to retry.';
         btn.disabled = false; btn.style.opacity = ''; btn.style.cursor = 'pointer';
         btn.textContent = 'Play anyway';
         btn.onclick = play;
