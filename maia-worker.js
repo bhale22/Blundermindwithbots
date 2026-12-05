@@ -2,12 +2,12 @@
  * Maia3 Web Worker — runs ONNX inference off the main thread.
  *
  * Messages FROM main thread:
- *   { type: 'init', modelUrl, modelVersion }
+ *   { type: 'init', modelUrl, modelVersion, legacy? }   legacy: [{ url, version }]
  *   { type: 'download' }
  *   { type: 'inference', id, tokens, eloSelfs, eloOppos, batchSize }
  *
  * Messages TO main thread:
- *   { type: 'status', status }
+ *   { type: 'status', status, version? }   version: which stored copy is running
  *   { type: 'progress', progress }
  *   { type: 'error', message, id? }
  *   { type: 'inference-result', id, logitsMove, logitsValue }
@@ -81,7 +81,9 @@ function openDB() {
   })
 }
 
-async function getFromIndexedDB(modelUrl, modelVersion) {
+// `keep`: [{ url, version }] copies that are not the one asked for but must not
+// be deleted as stale either (the older Maia 3 file, see 'init' below).
+async function getFromIndexedDB(modelUrl, modelVersion, keep = []) {
   try {
     const db    = await openDB()
     const tx    = db.transaction([STORE_NAME], 'readonly')
@@ -96,6 +98,7 @@ async function getFromIndexedDB(modelUrl, modelVersion) {
     if (!data) return null
 
     if (!isCompatibleModelCache(data, modelUrl, modelVersion)) {
+      if (keep.some(k => isCompatibleModelCache(data, k.url, k.version))) return null
       // Version mismatch — delete stale entry and report miss
       try {
         const rwTx = db.transaction([STORE_NAME], 'readwrite')
@@ -138,13 +141,13 @@ async function storeInIndexedDB(modelUrl, modelVersion, buffer) {
 
 // ── Unified cache read/write ──────────────────────────────────────────────────
 
-async function getCachedModel(modelUrl, modelVersion) {
+async function getCachedModel(modelUrl, modelVersion, keep = []) {
   // 1. Try Cache API (primary — more persistent for large assets)
   const cacheBuffer = await getFromCacheApi(modelUrl, modelVersion)
   if (cacheBuffer) return cacheBuffer
 
   // 2. Fall back to IndexedDB (existing installs, or if Cache API is unavailable)
-  const idbBuffer = await getFromIndexedDB(modelUrl, modelVersion)
+  const idbBuffer = await getFromIndexedDB(modelUrl, modelVersion, keep)
   if (idbBuffer) {
     // Opportunistically promote to Cache API so future loads use the faster path
     storeInCacheApi(modelUrl, modelVersion, idbBuffer).catch(() => {})
@@ -160,11 +163,38 @@ async function storeModel(modelUrl, modelVersion, buffer) {
   ])
 }
 
+// ── Older copies of the same network ─────────────────────────────────────────
+//
+// Until Dec 2026 Maia 3 shipped as maia3_simplified.onnx (version '3'): its
+// weights stored as float16, 45.7 MB. It now ships as maia3-int8.onnx: the
+// same weights stored at 8 bits, 23.4 MB, rebuilt to the same float16 network
+// when the session loads. The two play alike (99.4% the same top move over
+// 40,439 positions of Sep 2026 blitz; Stockfish finds no difference in the
+// moves either picks), so whoever already stored the old file keeps running
+// it: downloading again would cost them 23 MB for nothing, and their Maia
+// bots would drop back to Flounder until they found the download button.
+// The main thread names those older copies in 'init' as `legacy`.
+
+async function getLegacyModel(legacy) {
+  for (const l of legacy) {
+    const buffer = await getCachedModel(l.url, l.version)
+    if (buffer) return { buffer, version: l.version }
+  }
+  return null
+}
+
+// Once the current file is stored, an older copy only takes up disk.
+async function dropLegacyCopies(legacy) {
+  if (typeof self.caches === 'undefined') return
+  await Promise.allSettled(legacy.map(l => self.caches.delete(CACHE_NAME_PREFIX + l.version)))
+}
+
 // ── Worker state ─────────────────────────────────────────────────────────────
 
 let session = null
 let modelUrl = null
 let modelVersion = null
+let legacy = []
 
 async function initSession(buffer) {
   session = await ORT.InferenceSession.create(buffer)
@@ -180,12 +210,20 @@ self.onmessage = async (e) => {
       case 'init': {
         modelUrl = msg.modelUrl
         modelVersion = msg.modelVersion
+        legacy = Array.isArray(msg.legacy) ? msg.legacy : []
         postMessage({ type: 'status', status: 'loading' })
 
-        const buffer = await getCachedModel(modelUrl, modelVersion)
+        const buffer = await getCachedModel(modelUrl, modelVersion, legacy)
         if (buffer) {
           await initSession(buffer)
-          postMessage({ type: 'status', status: 'ready' })
+          postMessage({ type: 'status', status: 'ready', version: modelVersion })
+          dropLegacyCopies(legacy).catch(() => {})
+          break
+        }
+        const old = await getLegacyModel(legacy)
+        if (old) {
+          await initSession(old.buffer)
+          postMessage({ type: 'status', status: 'ready', version: old.version })
         } else {
           postMessage({ type: 'status', status: 'no-cache' })
         }
@@ -235,9 +273,10 @@ self.onmessage = async (e) => {
         }
 
         await storeModel(modelUrl, modelVersion, buffer.buffer)
+        dropLegacyCopies(legacy).catch(() => {})
         await initSession(buffer.buffer)
         postMessage({ type: 'progress', progress: 100 })
-        postMessage({ type: 'status', status: 'ready' })
+        postMessage({ type: 'status', status: 'ready', version: modelVersion })
         break
       }
 

@@ -31,7 +31,7 @@ await page.evaluate(() => { try { bmWelcomeDismiss(); } catch (e) {} });
 await page.evaluate(async () => { if (!sfReady) await sfInit(); });
 await page.waitForFunction(() => sfReady, { timeout: 60000 });
 
-process.stdout.write('Downloading Maia3 (~44 MB, once per browser profile)... ');
+process.stdout.write('Downloading Maia3 (~23 MB, once per browser profile)... ');
 await page.evaluate(async () => { if (!_maiaReady) await maiaDownloadModel(); });
 await page.waitForFunction(() => typeof _maiaReady !== 'undefined' && _maiaReady,
   { timeout: 600000 });

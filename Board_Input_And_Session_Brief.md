@@ -99,7 +99,7 @@ The point of a premove is committing to a move the position does not allow *yet*
 
 ### Motivation
 
-Android discards a backgrounded WebView under memory pressure, and this app is an unusually fat target: a 44MB Maia net plus Stockfish WASM resident. When the user came back, the page had **reloaded** — and because nothing about a live game was ever persisted, they landed on the home screen with the game gone.
+Android discards a backgrounded WebView under memory pressure, and this app is an unusually fat target: a 23MB Maia net plus Stockfish WASM resident. When the user came back, the page had **reloaded** — and because nothing about a live game was ever persisted, they landed on the home screen with the game gone.
 
 `beforeunload` does not fire on an OS kill, so the snapshot is written **eagerly** — after every move and on `visibilitychange` — rather than on the way out.
 

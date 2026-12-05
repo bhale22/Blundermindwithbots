@@ -4926,7 +4926,7 @@ const QUICK_FLOUNDER_DEFAULT = 600;
 // builder) still runs — quickBotSync just shows it under the bot's name.
 const QUICK_FLOUNDER_ELOS = [600, 800, 1000, 1200, 1400];
 
-// Maia3 is one 44MB network that answers "what would a human of rating R play
+// Maia3 is one 23MB network that answers "what would a human of rating R play
 // here", so a rating is the whole choice — there is no separate strength dial
 // to get wrong. Only the bottom of its range is offered here: this block is on
 // the training board, and someone who wants a 2400 opponent is already in the
@@ -4966,7 +4966,7 @@ function quickBotFillLevels(){
   });
 }
 
-// Maia's entry depends on whether the 44MB model is on this device, so unlike
+// Maia's entry depends on whether the 23MB model is on this device, so unlike
 // the Flounder list it is rebuilt on every sync rather than filled once. The
 // download states are options too: a dropdown that simply omits Maia until
 // some other screen has been visited never tells anyone Maia exists.
@@ -4991,7 +4991,7 @@ function _quickBotFillMaia(){
       const pct = (typeof _maiaProgress !== 'undefined') ? _maiaProgress : 0;
       add('maia-busy', 'Maia — downloading… ' + pct + '%');
     } else {
-      add('maia-get', 'Maia — download 44 MB, once');
+      add('maia-get', 'Maia — download 23 MB, once');
     }
     if(sel && held && sel.value !== held){
       const still = sel.querySelector('option[value="' + held + '"]');

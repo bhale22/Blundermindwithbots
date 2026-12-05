@@ -177,14 +177,14 @@ class Host {
 
   async launch() {
     this.dead = null;
-    const dir = path.join(PROFILES_DIR, this.name);   // keeps Maia's 44 MB download
+    const dir = path.join(PROFILES_DIR, this.name);   // keeps Maia's 23 MB download
     fs.mkdirSync(dir, { recursive: true });
     // No service worker. The site's worker serves its cached copy of the page
     // whenever the network takes over 3 s (sw.js NAV_TIMEOUT_MS), which is
     // right for a phone on a train and wrong here: a bot restarted to pick up
     // a deploy could come up on the old page and keep it until its next
     // refresh. Offline play is no use to a bot; Maia's model is cached by its
-    // own worker, not this one, so the 44 MB still survives restarts.
+    // own worker, not this one, so the 23 MB still survives restarts.
     this.ctx = await chromium.launchPersistentContext(dir, {
       headless: true, viewport: { width: 1280, height: 800 },
       serviceWorkers: 'block',

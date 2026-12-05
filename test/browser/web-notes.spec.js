@@ -136,7 +136,7 @@ describe('web cross-links', { concurrency: 1 }, () => {
   });
 
   test('the Maia model is NOT prefetched on the open web', async () => {
-    // 44MB pushed at every visitor who lands on the page would be rude to them
+    // 23MB pushed at every visitor who lands on the page would be rude to them
     // and expensive to serve, and most never open a Maia bot.
     const { ctx, page } = await openPage();
     const r = await page.evaluate(() => {
@@ -233,7 +233,7 @@ describe('web cross-links', { concurrency: 1 }, () => {
       maiaInit = real;
       return c;
     });
-    assert.strictEqual(called, false, 'Save-Data means do not pull 44MB unasked');
+    assert.strictEqual(called, false, 'Save-Data means do not pull 23MB unasked');
     await ctx.close();
   });
 
@@ -268,7 +268,7 @@ describe('web cross-links', { concurrency: 1 }, () => {
       maiaInit = real; _maiaWorker = realW;
       return { onCell, onNone, onWifi, after: n };
     }, '(' + fakeConnection.toString() + ')');
-    assert.strictEqual(r.onCell, 0, 'no 44MB on mobile data');
+    assert.strictEqual(r.onCell, 0, 'no 23MB on mobile data');
     assert.strictEqual(r.onNone, 0, 'offline is not Wi-Fi');
     assert.strictEqual(r.onWifi, 1, 'Wi-Fi should start the parked prefetch');
     assert.strictEqual(r.after, 1, 'and only once');

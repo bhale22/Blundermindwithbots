@@ -1373,7 +1373,7 @@ body.rs-highvis [style*="font-size:10px"]{font-size:14px !important;}
 .speedo-brand{font-family:var(--font-d);font-size:13px;font-style:italic;font-weight:300;color:var(--amber-dim);text-align:center;margin-top:-4px;letter-spacing:0.06em;}
 
 /* ── Maia model: "not downloaded" is an ALERT, not another settings row ──────
-   Until the 44 MB net is in this browser's local storage every Maia option on
+   Until the 23 MB net is in this browser's local storage every Maia option on
    the panel is inert, so the block that says so has to read as a blocker. It
    used to be styled exactly like the neutral surrounding rows — same carbon
    ground, same hairline border, same 8px caps — and the download button was a
@@ -3677,7 +3677,7 @@ body.fj .picon{font-weight:500;}
           <div class="mcard sel" data-engine="maia3" onclick="selEngineCard(this)">
             <div class="mdot"></div>
             <div class="mname">Maia 3 <span class="mrec">recommended</span></div>
-            <div class="mdesc">Human-like neural net, ELO 600–2600. One-time 44MB download.</div>
+            <div class="mdesc">Human-like neural net, ELO 600–2600. One-time 23MB download.</div>
           </div>
           <div class="mcard" data-engine="stockfish" onclick="selEngineCard(this)">
             <div class="mdot"></div>
@@ -11060,7 +11060,7 @@ function bcpMaiaSetStatus(status, ready, progress){
     el.classList.toggle('needs-dl', needsDl);
   });
   document.querySelectorAll('.bcp-maia-dl-btn').forEach(function(btn){
-    btn.textContent   = ready ? '✓ Model ready' : (checking ? 'Checking…' : 'Download (~44 MB)');
+    btn.textContent   = ready ? '✓ Model ready' : (checking ? 'Checking…' : 'Download (~23 MB)');
     btn.disabled      = done;
     btn.classList.toggle('needs-dl', needsDl);
     // Both download buttons carry their resting look in a style="" attribute,
@@ -11090,7 +11090,7 @@ function bcpMaiaSetStatus(status, ready, progress){
     var card = document.querySelector('#engine-mode-grid .mcard[data-engine="' + eng + '"]');
     if(card){
       card.style.opacity = ready ? '' : '0.6';
-      card.title = ready ? '' : 'Maia 3 model not downloaded — select to download (~44 MB)';
+      card.title = ready ? '' : 'Maia 3 model not downloaded — select to download (~23 MB)';
     }
   });
 }
@@ -11341,7 +11341,7 @@ const BOT_TOUR = [
     body: function(){
       const lead = _bcpMaiaReady
         ? 'The <b>Maia 3</b> model is already stored in this browser, so both engines are available. Here is what each one is for:'
-        : 'Two engines, and only one of them asks for anything. <b>Flounder</b> is ready now; <b>Maia 3</b> is a neural net trained on millions of human games and needs a <b>one-time ~44 MB download</b> into this browser’s storage, from the <b>Download</b> button on the dial below.';
+        : 'Two engines, and only one of them asks for anything. <b>Flounder</b> is ready now; <b>Maia 3</b> is a neural net trained on millions of human games and needs a <b>one-time ~23 MB download</b> into this browser’s storage, from the <b>Download</b> button on the dial below.';
       return lead +
         '<br><br><b>Flounder</b> — Stockfish scoring every legal move, with a layer on top that decides how much the turn should cost and plays accordingly. Its ratings were <i>measured</i>, by playing each rung against Maia at the same rating. Nothing to download.' +
         '<br><br><b>Maia 3</b> — predicts the move a human of a given rating would actually play, so it reproduces human habits rather than human error rates. It is the better opponent when you want the moves to feel familiar rather than merely fallible.' +

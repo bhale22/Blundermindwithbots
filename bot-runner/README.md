@@ -112,7 +112,7 @@ node bot-runner/runner.mjs
 ```
 
 Wait for `Plays as … on @…` and `Engines ready — accepting challenges`. The
-first start of a Maia bot downloads the 44 MB model, which takes a minute.
+first start of a Maia bot downloads the 23 MB model, which takes a minute.
 Then challenge the bot from your own account (casual; it declines rated
 games). Press Ctrl+C to stop.
 

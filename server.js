@@ -89,7 +89,7 @@ loadHtml();
 // transfers of one file, not people.
 // ── Model download tally ─────────────────────────────────────────────────────
 // Aggregate counts only. There is deliberately nothing per-visitor here: the
-// request for the 44 MB model happens anyway, so counting it adds no tracking
+// request for the 23 MB model happens anyway, so counting it adds no tracking
 // that the download itself did not already involve.
 //
 // These used to live only in memory, which meant every deploy reset them — so
@@ -544,7 +544,7 @@ app.get('/api/explorer-health', (req, res) => {
 // per-visitor to expose here, which is the point.
 app.get('/api/model-stats', (req, res) => {
   let modelBytes = null;
-  try { modelBytes = fs.statSync(path.join(__dirname, 'models', 'maia3_simplified.onnx')).size; } catch (_) {}
+  try { modelBytes = fs.statSync(path.join(__dirname, 'models', 'maia3-int8.onnx')).size; } catch (_) {}
   // `persisted` answers "will these numbers survive the next deploy?" — the
   // difference between a real tally and a reading of the last few hours.
   res.json({ ...modelStats, modelBytes, persisted: STATS_DURABLE });

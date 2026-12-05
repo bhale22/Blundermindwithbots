@@ -176,7 +176,7 @@ Install the APK on a real phone and verify:
 
 - [ ] **no address bar** — that is domain verification passing
 - [ ] airplane mode → the app still opens and plays a game
-- [ ] the 44MB Maia model survives a force-quit and relaunch
+- [ ] the 23MB Maia model survives a force-quit and relaunch
 - [ ] back gesture behaves: with a panel, the Bot Builder, Home or a tour open,
       back closes that one layer and stays in the app; with nothing open, back
       leaves the app (one press, not two). See `bmBackInit()` in

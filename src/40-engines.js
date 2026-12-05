@@ -1748,13 +1748,13 @@ async function maiaEloTest() {
 }
 
 // ── Model prefetch ───────────────────────────────────────────────────────────
-// The 44MB Maia download was a manual button the user had to find before any
+// The 23MB Maia download was a manual button the user had to find before any
 // Maia bot would work — so a fresh install could not play one at all until it
 // went looking. Installing the app IS the commitment, so fetch it in the
 // background on first launch and let Stockfish bots cover the wait.
 //
 // Deliberately NOT done on the open web: most visitors never open a Maia bot,
-// and pushing 44MB at everyone who lands on the page is both rude to them and
+// and pushing 23MB at everyone who lands on the page is both rude to them and
 // expensive to serve.
 var _maiaPrefetchArmed = false;
 var _maiaPrefetchTried = false;
@@ -1769,7 +1769,7 @@ function maiaMaybePrefetch() {
     if (c && (c.saveData || /^(slow-)?2g$/.test(c.effectiveType || ''))) return;
     // effectiveType is a SPEED estimate, so LTE reads '4g' exactly like Wi-Fi
     // and the test above waves it through. `type` is the bearer, and Chrome on
-    // Android reports it. 44MB of someone's data plan on first launch is not
+    // Android reports it. 23MB of someone's data plan on first launch is not
     // ours to spend: park until the connection changes to something that is
     // not cellular and is actually up. An explicit download from the bot panel
     // is still the user's call and is not affected.
@@ -1802,15 +1802,28 @@ function maiaMaybePrefetch() {
   maiaInit();
 }
 
+// Maia 3's network file. Since Dec 2026 it is the 8-bit copy: the same
+// weights at 8 bits instead of float16, 23.4 MB instead of 45.7, rebuilt to
+// the same network when the session loads (maia-worker.js has the numbers).
+// A browser that already stored the float16 original keeps using that one
+// (MAIA3_LEGACY), so nobody downloads Maia twice. The worker URL carries the
+// version so a worker the browser cached under the old page cannot answer
+// this page (the server lets browsers keep /maia-worker.js for a day).
+var MAIA3_MODEL_URL = '/models/maia3-int8.onnx';
+var MAIA3_MODEL_VERSION = '3-int8';
+var MAIA3_LEGACY = [{ url: '/models/maia3_simplified.onnx', version: '3' }];
+var _maiaRunningVersion = null;   // which stored copy the worker loaded
+
 // Initialize the Maia worker
 function maiaInit() {
   if (_maiaWorker) return;
   try {
-    _maiaWorker = new Worker('/maia-worker.js');
+    _maiaWorker = new Worker('/maia-worker.js?model=' + MAIA3_MODEL_VERSION);
     _maiaWorker.onmessage = function(e) {
       var msg = e.data;
       if (msg.type === 'status') {
         _maiaStatus = msg.status;
+        if (msg.version) _maiaRunningVersion = msg.version;
         // Set the ready flag BEFORE pushing status to the UI/iframe — the push
         // includes `ready: _maiaReady`, and sending {status:'ready', ready:false}
         // left the panel's download overlay stuck on top of the Elometer until
@@ -1825,7 +1838,7 @@ function maiaInit() {
         _maiaUpdateStatusUI();
         if (msg.status === 'ready') {
           // After a successful download (not just a cache hit on reload) request
-          // persistent storage so the browser won't evict the 44 MB model.
+          // persistent storage so the browser won't evict the 23 MB model.
           // Only call persist() once — it's a no-op if already granted.
           if (navigator.storage && navigator.storage.persist) {
             navigator.storage.persist().catch(function(){});
@@ -1856,7 +1869,8 @@ function maiaInit() {
       _maiaStatus = 'error'; _maiaReady = false;
       _maiaUpdateStatusUI();
     };
-    _maiaWorker.postMessage({ type: 'init', modelUrl: '/models/maia3_simplified.onnx', modelVersion: '3' });
+    _maiaWorker.postMessage({ type: 'init', modelUrl: MAIA3_MODEL_URL, modelVersion: MAIA3_MODEL_VERSION,
+                              legacy: MAIA3_LEGACY });
   } catch(err) {
     console.warn('Could not start Maia worker:', err);
     _maiaStatus = 'error';
@@ -1911,7 +1925,7 @@ function _maiaUpdateStatusUI() {
   if (statusEl)  { statusEl.textContent  = txt; statusEl.style.color  = clr; }
   if (statusEl3) { statusEl3.textContent = txt; statusEl3.style.color = clr; }
   var disabled = (_maiaStatus === 'downloading' || _maiaStatus === 'ready');
-  var btnTxt = _maiaStatus === 'ready' ? '✓ Model ready' : 'Download Maia3 (~44MB)';
+  var btnTxt = _maiaStatus === 'ready' ? '✓ Model ready' : 'Download Maia3 (~23MB)';
   if (btn)  { btn.disabled  = disabled; btn.textContent  = btnTxt; }
   if (btn3) { btn3.disabled = disabled; btn3.textContent = btnTxt; }
   // Enable/dim Maia row tabs based on model readiness

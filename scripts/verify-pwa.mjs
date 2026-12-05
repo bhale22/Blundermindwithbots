@@ -6,7 +6,7 @@
 //   · icons are the sizes they claim to be
 //   · the service worker registers, activates and precaches the shell
 //   · heavy static assets are cached on first use, not on install
-//   · /models/ is NOT cached by the SW — maia-worker.js owns that 44MB, and a
+//   · /models/ is NOT cached by the SW — maia-worker.js owns that 23MB, and a
 //     second copy would double it on disk. This is the check that matters most
 //   · /api/ (Lichess + masters proxies) is never cached
 //   · with the network cut, the app still loads and renders
@@ -157,8 +157,8 @@ const browser = await chromium.launch();
   ok('static assets cache on first use', runtime.includes('/stockfish.js'), runtime.join(','));
 
   // ── The one that matters: the model must not be duplicated ──
-  // Ranged so this costs 1KB, not 44MB.
-  await page.evaluate(() => fetch('/models/maia3_simplified.onnx', { headers: { Range: 'bytes=0-1023' } })
+  // Ranged so this costs 1KB, not 23MB.
+  await page.evaluate(() => fetch('/models/maia3-int8.onnx', { headers: { Range: 'bytes=0-1023' } })
     .then(r => r.arrayBuffer()).catch(() => {}));
   await page.waitForTimeout(700);
   const modelCached = await page.evaluate(async () => {

@@ -2,7 +2,7 @@
 // it does in standard chess?
 //
 // Maia 3 was trained on standard blitz games only, so the opening of a 960 game
-// is new to it. This scores the shipped model (models/maia3_simplified.onnx,
+// is new to it. This scores the shipped model (models/maia3-int8.onnx,
 // through the same encoding, legal mask and 960 castle mapping the site uses,
 // copied out of src/40-engines.js) on the first 20 moves of human blitz games:
 // N Chess960 games and N standard games as the control, the control matched to
@@ -146,7 +146,7 @@ async function evaluate(dir) {
   ORT.env.wasm.wasmPaths = { mjs: pathToFileURL(path.join(ROOT, 'ort', 'ort-wasm-simd-threaded.mjs')).href };
   ORT.env.wasm.wasmBinary = fs.readFileSync(path.join(ROOT, 'ort', 'ort-wasm-simd-threaded.wasm'));
   ORT.env.wasm.numThreads = 1;              // the threaded path fetches its worker script, which Node's fetch cannot do from disk
-  const session = await ORT.InferenceSession.create(fs.readFileSync(path.join(ROOT, 'models', 'maia3_simplified.onnx')));
+  const session = await ORT.InferenceSession.create(fs.readFileSync(path.join(ROOT, 'models', 'maia3-int8.onnx')));
 
   const B = 64, t0 = Date.now();
   let missing = 0;

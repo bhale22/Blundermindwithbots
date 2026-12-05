@@ -2620,7 +2620,7 @@ function _panelPushConfig(cfg) {
 // SESSION PERSISTENCE — surviving a backgrounded phone
 // ═══════════════════════════════════════════════════════════════════════════
 // Android discards a backgrounded WebView under memory pressure, and this app
-// is an unusually fat target: a 44MB Maia net plus Stockfish WASM resident.
+// is an unusually fat target: a 23MB Maia net plus Stockfish WASM resident.
 // When it comes back the page has RELOADED, and because nothing about a live
 // game was ever persisted the user landed on the home screen with the game
 // gone. beforeunload does not fire on an OS kill, so the snapshot is written
