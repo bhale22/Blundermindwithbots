@@ -117,11 +117,12 @@ let botOpeningConfig = {
   //   'sample' — a move drawn in proportion to its games (temperature 1)
   // Played on the Main Line's path (botGetOpeningMove), so Min games ends it.
   book960: 'off',
-  // ...from Lichess games in this band of the explorer's rating groups: each
-  // end a group's floor (0, 1000 … 2500), or null for the group the engine's
-  // rating is in (lcRatingBandParam). Both null: that one group.
-  book960From: null,
-  book960To: null,
+  // The Main Line's Database (source above) 'band', "Lichess DB, custom band":
+  // Lichess games in this band of the explorer's rating groups, in standard
+  // and Chess960 games alike. Each end a group's floor (0, 1000 … 2500), or
+  // null for the group the engine's rating is in (lcRatingBandParam).
+  ratingFrom: null,
+  ratingTo: null,
   strictness: 0.8,
 };
 // Configs and sessions saved before the stages were separate carry one mode per
@@ -4925,7 +4926,7 @@ const QUICK_FLOUNDER_DEFAULT = 600;
 // builder) still runs — quickBotSync just shows it under the bot's name.
 const QUICK_FLOUNDER_ELOS = [600, 800, 1000, 1200, 1400];
 
-// Maia3 is one 44MB network that answers "what would a human of rating R play
+// Maia3 is one 23MB network that answers "what would a human of rating R play
 // here", so a rating is the whole choice — there is no separate strength dial
 // to get wrong. Only the bottom of its range is offered here: this block is on
 // the training board, and someone who wants a 2400 opponent is already in the
@@ -4965,7 +4966,7 @@ function quickBotFillLevels(){
   });
 }
 
-// Maia's entry depends on whether the 44MB model is on this device, so unlike
+// Maia's entry depends on whether the 23MB model is on this device, so unlike
 // the Flounder list it is rebuilt on every sync rather than filled once. The
 // download states are options too: a dropdown that simply omits Maia until
 // some other screen has been visited never tells anyone Maia exists.
@@ -4990,7 +4991,7 @@ function _quickBotFillMaia(){
       const pct = (typeof _maiaProgress !== 'undefined') ? _maiaProgress : 0;
       add('maia-busy', 'Maia — downloading… ' + pct + '%');
     } else {
-      add('maia-get', 'Maia — download 44 MB, once');
+      add('maia-get', 'Maia — download 23 MB, once');
     }
     if(sel && held && sel.value !== held){
       const still = sel.querySelector('option[value="' + held + '"]');
@@ -5845,6 +5846,18 @@ function rebuildToReplayIdx(targetIdx){
   atkMap=buildAtk(board);
   const pins=computePins(board);
   pinnedWSquares=pins.w;pinnedBSquares=pins.b;
+  // Anything the pointer had started belongs to the position being left. The
+  // board stays clickable in a review, and a piece picked up there (a click or
+  // tap, then the hover that follows it) is previewed on a COPY of the board,
+  // which render() draws instead of the real one. Left standing, every later
+  // step redrew that copy: the move counter and Maia's odds moved on while the
+  // pieces stood still (Dec 2026, Ben). A premove still queued from the game
+  // would hide pieces the same way.
+  promotionPending=null;premoveQueue=[];
+  selSq=-1;legalMoves=[];dragFrom=-1;dragMoved=false;hoverSq=-1;
+  if(typeof setAwaitingConfirm==='function') setAwaitingConfirm(false);
+  clearPreview();
+  if(typeof clearGhostPieces==='function') clearGhostPieces();
   updateReplayInfo();indApply();
   if(typeof distSetReplayPos==='function') distSetReplayPos(_distSnap,_distUci);
   if(typeof render==='function') render();

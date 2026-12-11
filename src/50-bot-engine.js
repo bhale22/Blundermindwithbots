@@ -4632,7 +4632,7 @@ async function _botMakeMoveRun() {
         console.log('[Maia3 FULL] chose:', uciMove, '| temp:', adjTemp.toFixed(2), '(base:', m3EffTemp.toFixed(2), ')| inf:', inferenceMs, 'ms | extra wait:', delay, 'ms');
       } else {
         // Maia3 not downloaded — Flounder at the rating Maia was asked for.
-        // This is the case Flounder was built for: the same rating, no 44MB
+        // This is the case Flounder was built for: the same rating, no 23MB
         // model. The old code dropped to Stockfish at rating/200 as a "rough
         // mapping", which is the exact substitution the ladder work disproved.
         uciMove = await botFlounderTurn(fen, clockMs, _botMoveStartMs, maia3SelectedRating);
@@ -5006,7 +5006,7 @@ function ghostTopMoves(probs) {
 }
 
 // Dropdown onchange — when Maia is picked, start the worker (cache check only;
-// the 44MB download stays an explicit user action in the bot panel) and show
+// the 23MB download stays an explicit user action in the bot panel) and show
 // a hint if the model isn't available yet.
 function ghostModeChanged() {
   clearGhostPieces();

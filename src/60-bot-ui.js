@@ -925,7 +925,7 @@ async function botStart() {
     mainLineActive = botChatBook;
     if (!preferredOpeningActive) botOpeningMode = mainLineActive ? 'mainline' : 'none';
     if (mainLineActive) console.log('[Opening] Book from the Lichess chat: Lichess games at ' +
-      lcRatingParam(botBookRatingElo()) + ', each move as often as played, until fewer than ' + bookMinGames() + ' games');
+      _openingBookQuery().ratings + ', each move as often as played, until fewer than ' + bookMinGames() + ' games');
   }
   // The engine's book is part of the engine, not of Opening Behavior: the
   // lcsf / maia tabs are "explorer, then engine" by definition, and a blend
@@ -2437,15 +2437,17 @@ function botApplyPanelConfig(cfg, applyOnly, opts) {
   botOpeningConfig.black        = _repList('black').filter(function(s) { return !(s && s.none); }).map(mapSlot);
   botOpeningConfig.noneWhite    = botOpeningNoneShare(_repList('white'));
   botOpeningConfig.noneBlack    = botOpeningNoneShare(_repList('black'));
-  botOpeningConfig.source       = cfg.openingSource || 'masters';
+  // 'masters' | 'lichess' (at the engine's rating) | 'band' (Lichess, custom band).
+  botOpeningConfig.source       = (cfg.openingSource === 'lichess' || cfg.openingSource === 'band') ? cfg.openingSource : 'masters';
   botOpeningConfig.maxBookDepth = cfg.openingDepth  || 20;
   botOpeningConfig.minGames     = cfg.openingMinGames || 4;
   // Chess960 opening: a bot saved before the setting plays 960 from move 1, as it did.
   botOpeningConfig.book960      = (cfg.opening960 === 'top' || cfg.opening960 === 'sample') ? cfg.opening960 : 'off';
-  // Its rating band: a bot saved before the setting asks for its own group, as it did.
-  const _b960 = v => (v != null && v !== '' && LC_RATING_BUCKETS.includes(+v)) ? +v : null;
-  botOpeningConfig.book960From  = _b960(cfg.opening960RatingFrom);
-  botOpeningConfig.book960To    = _b960(cfg.opening960RatingTo);
+  // The custom band's ends (read only under source 'band'). Bots saved on dev
+  // for a few hours on Nov 26 kept them as the Chess960 row's own.
+  const _band = v => (v != null && v !== '' && LC_RATING_BUCKETS.includes(+v)) ? +v : null;
+  botOpeningConfig.ratingFrom   = _band(cfg.openingRatingFrom !== undefined ? cfg.openingRatingFrom : cfg.opening960RatingFrom);
+  botOpeningConfig.ratingTo     = _band(cfg.openingRatingTo !== undefined ? cfg.openingRatingTo : cfg.opening960RatingTo);
   botOpeningConfig.strictness   = 0.8;
   if (cfg.modernOnly) botOpeningConfig.since = '2020-01'; else delete botOpeningConfig.since;
   botOpeningConfig.repWhite      = _stW.rep;
@@ -2618,7 +2620,7 @@ function _panelPushConfig(cfg) {
 // SESSION PERSISTENCE — surviving a backgrounded phone
 // ═══════════════════════════════════════════════════════════════════════════
 // Android discards a backgrounded WebView under memory pressure, and this app
-// is an unusually fat target: a 44MB Maia net plus Stockfish WASM resident.
+// is an unusually fat target: a 23MB Maia net plus Stockfish WASM resident.
 // When it comes back the page has RELOADED, and because nothing about a live
 // game was ever persisted the user landed on the home screen with the game
 // gone. beforeunload does not fire on an OS kill, so the snapshot is written

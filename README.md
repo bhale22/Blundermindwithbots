@@ -55,7 +55,7 @@ npm run test:all
 | [`server.js`](server.js) | Express + `ws`: page assembly, Lichess explorer proxy, multiplayer rooms |
 | [`maia-worker.js`](maia-worker.js) | Web Worker running the Maia 3 network via ONNX Runtime |
 | [`vendor/`](vendor/) | Stockfish 18 WASM, served directly |
-| [`models/`](models/) | The ~44 MB Maia 3 ONNX network, fetched on demand and cached client-side |
+| [`models/`](models/) | The ~23 MB Maia 3 ONNX network, fetched on demand and cached client-side |
 | [`android/`](android/) | Bubblewrap TWA wrapper. Not deployed — see [`ANDROID.md`](ANDROID.md) |
 | [`test/`](test/) | Unit tests and Playwright browser specs |
 

@@ -119,9 +119,9 @@ console.log('\nPHONE 390×844');
   const toolsClosed = await frame.evaluate(() => getComputedStyle(document.getElementById('hdr-tools')).display);
   ok('tools menu starts closed', toolsClosed === 'none', toolsClosed);
   const pills = await frame.evaluate(() =>
-    ['qs-engine-pill','qs-time-btn','qs-color-btn','qs-ttime-btn','qs-pers-btn','qs-cpb-btn','qs-bots-btn']
+    ['qs-engine-pill','qs-time-btn','qs-color-btn','qs-variant-btn','qs-ttime-btn','qs-pers-btn','qs-cpb-btn','qs-bots-btn']
       .filter(id => { const e = document.getElementById(id); return e && e.getBoundingClientRect().height > 0; }).length);
-  ok('all 7 quick-start pills visible without a fold', pills === 7, pills + '/7');
+  ok('all 8 quick-start pills visible without a fold', pills === 8, pills + '/8');
   const start = await frame.evaluate(() => {
     const e = document.querySelector('.start-btn'); const cs = getComputedStyle(e);
     const b = e.getBoundingClientRect();

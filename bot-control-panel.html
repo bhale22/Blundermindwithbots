@@ -407,7 +407,6 @@ table.tg td.tg-inc-lbl{
 .pa-btn:last-child{border-bottom:none;}
 .pa-btn:hover{background:var(--carbon-raise);color:var(--text-secondary);}
 .pa-btn.sel{color:var(--amber);background:var(--amber-glow);}
-.pa-head{padding:7px 20px 5px;font-family:var(--font-m);font-size:8px;letter-spacing:0.14em;text-transform:uppercase;color:var(--text-dim);border-bottom:0.5px solid var(--border);border-top:0.5px solid var(--border);}
 .pa-piece{font-size:14px;flex-shrink:0;}
 
 /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -1051,6 +1050,11 @@ body.rs-highvis:not(.fj) .ru-val,body.rs-highvis:not(.fj) .ru-chip,body.rs-highv
 .ml-depth input:focus{border-color:var(--amber);}
 .ml-depth-lbl{font-size:7.5px;text-transform:uppercase;letter-spacing:0.08em;}
 .ml-src{margin-bottom:8px;}
+/* The custom band's two lists, under the Database switch. */
+.ml-band{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;font-family:var(--font-m);color:var(--text-dim);}
+.ml-src .tog-desc{margin-top:4px;}
+.ml-band .ml-depth-lbl{margin-bottom:0;}
+.ml-band .cc-select{padding-right:26px;}   /* the phone's .cc-field padding hid the arrow over the text */
 .ml-src .ml-depth-lbl{font-family:var(--font-m);color:var(--text-dim);margin-bottom:4px;}
 
 /* ── Bot-controls guided tour (spotlight; click-through) ──────────────────── */
@@ -1369,7 +1373,7 @@ body.rs-highvis [style*="font-size:10px"]{font-size:14px !important;}
 .speedo-brand{font-family:var(--font-d);font-size:13px;font-style:italic;font-weight:300;color:var(--amber-dim);text-align:center;margin-top:-4px;letter-spacing:0.06em;}
 
 /* ── Maia model: "not downloaded" is an ALERT, not another settings row ──────
-   Until the 44 MB net is in this browser's local storage every Maia option on
+   Until the 23 MB net is in this browser's local storage every Maia option on
    the panel is inert, so the block that says so has to read as a blocker. It
    used to be styled exactly like the neutral surrounding rows — same carbon
    ground, same hairline border, same 8px caps — and the download button was a
@@ -2560,8 +2564,8 @@ body.fj .picon{font-weight:500;}
      screen. Their pill wraps stand down as containing blocks, so each picker
      spans the bar (left/right against .quickstart) while top:auto keeps it
      directly under the pill that opened it. */
-  #qs-engine-wrap,#qs-ttime-wrap,#qs-cpb-wrap{position:static;}
-  .qs-sub-drop{top:auto;left:8px;right:8px;}
+  #qs-engine-wrap,#qs-ttime-wrap,#qs-cpb-wrap,#qs-bots-wrap{position:static;}
+  .qs-sub-drop,#qs-drop-bots{top:auto;left:8px;right:8px;}
   .qsd-opt{min-height:48px;}
   .qsd-name{font-size:13px;}
   .qsd-desc{font-size:11px;}
@@ -3500,7 +3504,7 @@ body.fj .picon{font-weight:500;}
       </div>
     </div>
 
-    <!-- 3. PLAY AS — expands in-place vertically -->
+    <!-- 4. PLAY AS — expands in-place vertically -->
     <div class="qs-pill-wrap" id="qs-color-wrap">
       <button class="qs-pill-btn" id="qs-color-btn" onclick="toggleQsDropdown('color')" aria-label="Set play color">
         <span class="qs-label">Play as</span>
@@ -3511,15 +3515,24 @@ body.fj .picon{font-weight:500;}
         <div class="pa-btn sel" data-color="random" onclick="selColor(this)">&#9684; Random</div>
         <div class="pa-btn" data-color="white" onclick="selColor(this)">&#9812; White</div>
         <div class="pa-btn" data-color="black" onclick="selColor(this)">&#9818; Black</div>
-        <!-- Standard chess or Chess960: a game setting like the colour, and
-             Chess960 deals a new shuffled start each game. -->
-        <div class="pa-head">Variant</div>
+      </div>
+    </div>
+
+    <!-- 5. VARIANT — Standard chess or Chess960, which deals a new shuffled
+         start each game. It shared the Play as pill until Dec 2026 (Ben: two
+         pills are clearer); a dropdown like Play as's, not a toggle. -->
+    <div class="qs-pill-wrap" id="qs-variant-wrap">
+      <button class="qs-pill-btn" id="qs-variant-btn" onclick="toggleQsDropdown('variant')" aria-label="Set variant">
+        <span class="qs-label">Variant</span>
+        <span class="qs-pill-value" id="qs-variant-value">Standard</span>
+      </button>
+      <div class="qs-inplace-drop" id="qs-drop-variant">
         <div class="pa-btn sel" data-variant="standard" onclick="selVariant(this)">Standard</div>
         <div class="pa-btn" data-variant="chess960" onclick="selVariant(this)">Chess960</div>
       </div>
     </div>
 
-    <!-- 5. THINK TIME — quick picker over the Move Timing mode cards -->
+    <!-- 6. THINK TIME — quick picker over the Move Timing mode cards -->
     <div class="qs-pill-wrap" id="qs-ttime-wrap">
       <button class="qs-pill-btn" id="qs-ttime-btn" onclick="toggleQsDropdown('ttime')" aria-label="Think time" aria-haspopup="true" aria-expanded="false">
         <span class="qs-label">Think Time</span>
@@ -3548,7 +3561,7 @@ body.fj .picon{font-weight:500;}
       </div>
     </div>
 
-    <!-- 6. PERSONALITY — active preset name, bot name, Custom, or None.
+    <!-- 7. PERSONALITY — active preset name, bot name, Custom, or None.
          Opens a popup of everything the personality is set to (persOpen) -->
     <div class="qs-pill-wrap" id="qs-pers-wrap">
       <button class="qs-pill-btn" id="qs-pers-btn" onclick="persOpen()" aria-label="Bot personality" aria-haspopup="dialog">
@@ -3557,7 +3570,7 @@ body.fj .picon{font-weight:500;}
       </button>
     </div>
 
-    <!-- 7. CP BUDGET — current centipawn budget; quick slider over r-style -->
+    <!-- 8. CP BUDGET — current centipawn budget; quick slider over r-style -->
     <div class="qs-pill-wrap" id="qs-cpb-wrap">
       <button class="qs-pill-btn" id="qs-cpb-btn" onclick="toggleQsDropdown('cpb')" aria-label="Centipawn budget" aria-haspopup="true" aria-expanded="false">
         <span class="qs-label">CP Budget</span>
@@ -3577,7 +3590,7 @@ body.fj .picon{font-weight:500;}
       </div>
     </div>
 
-    <!-- 8. MY BOTS — named configurations saved in localStorage -->
+    <!-- 9. MY BOTS — named configurations saved in localStorage -->
     <div class="qs-pill-wrap" id="qs-bots-wrap">
       <button class="qs-pill-btn" id="qs-bots-btn" onclick="toggleQsDropdown('bots')" aria-label="Saved bots">
         <span class="qs-label">My Bots</span>
@@ -3664,7 +3677,7 @@ body.fj .picon{font-weight:500;}
           <div class="mcard sel" data-engine="maia3" onclick="selEngineCard(this)">
             <div class="mdot"></div>
             <div class="mname">Maia 3 <span class="mrec">recommended</span></div>
-            <div class="mdesc">Human-like neural net, ELO 600–2600. One-time 44MB download.</div>
+            <div class="mdesc">Human-like neural net, ELO 600–2600. One-time 23MB download.</div>
           </div>
           <div class="mcard" data-engine="stockfish" onclick="selEngineCard(this)">
             <div class="mdot"></div>
@@ -4312,21 +4325,14 @@ body.fj .picon{font-weight:500;}
             <input type="number" inputmode="numeric" min="1" max="10000" step="1" value="4" class="book-min-input"
                    oninput="onBookMinGamesInput(this)" onchange="onBookMinGamesCommit(this)" aria-label="Fewest games a Chess960 position needs to stay in book">
           </span>
-          <!-- Ratings (Nov 26 2026, a tester): one rating group alone ran out
-               within a move or two. Each end is a Lichess explorer group, or
-               the engine's own group (blank value); lcRatingBandParam in
-               src/40-engines.js reads them the same way. -->
-          <span class="ml-depth b960-band" title="The Lichess rating groups the Chess960 book asks for, lowest to highest. The engine's group is the one the rating it plays at falls in.">
-            <span class="ml-depth-lbl">Ratings</span>
-            <select id="b960-from" class="cc-field cc-select" style="width:auto;" onchange="onBook960BandChange()" aria-label="Lowest rating group the Chess960 book asks for"></select>
-            <span class="ml-depth-lbl">to</span>
-            <select id="b960-to" class="cc-field cc-select" style="width:auto;" onchange="onBook960BandChange()" aria-label="Highest rating group the Chess960 book asks for"></select>
-          </span>
         </div>
-        <div class="tog-desc" id="b960-band-note" style="margin-top:6px;"></div>
-        <div class="tog-desc">A Chess960 game skips the repertoire and main line above, which are standard chess. This is its opening instead, as White and as Black: Lichess Chess960 games from the same start position, at the rating the engine plays at, or the ratings set beside Min games.</div>
+        <!-- Which ratings: the Main Line's Database decides, for this book too
+             (Nov 26 2026, Ben: one setting, not a 960-only one). Filled by
+             _syncBandNotes. -->
+        <div class="tog-desc" id="b960-db-note" style="margin-top:6px;"></div>
+        <div class="tog-desc">A Chess960 game skips the repertoire and main line above, which are standard chess. This is its opening instead, as White and as Black: Lichess Chess960 games from the same start position.</div>
         <div class="tog-desc"><strong>Most common move</strong> plays what those players chose most. <strong>Follow the distribution</strong> plays each move as often as they chose it. Either way a personality has no say until the book ends.</div>
-        <div class="tog-desc">It ends at the first position with fewer games than Min games. Each start position has about 30,000 Lichess games across all ratings, and far fewer at any one, so that usually comes within a few moves. Widen <strong>Ratings</strong> to stay in book longer. A group you pick stays where it is; the engine's group moves with the rating it plays at (on Lichess, each challenger's, when it matches them).</div>
+        <div class="tog-desc">It ends at the first position with fewer games than Min games. Each start position has about 30,000 Lichess games across all ratings, and far fewer at any one, so that usually comes within a few moves. A wider band of ratings stays in book longer.</div>
       </div>
 
     </div>
@@ -5273,7 +5279,9 @@ let _activeBotName      = null;  // name of the loaded/saved bot; clears on any 
 const repOn    = { white:false, black:false };
 const mainLine = { white:false, black:false };
 // Shared Main Line book settings (one set, mirrored in both colours' bars)
-let bookSource = 'masters'; // 'masters' | 'lichess'
+// 'masters' | 'lichess' (at the engine's rating) | 'band' (Lichess, the custom
+// band below). Also the Chess960 book's, which has no Masters games.
+let bookSource = 'masters';
 let bookModern = false;
 let bookDepth  = 20;
 // Fewest games a position needs to stay in book. One number for both books: the
@@ -5283,10 +5291,10 @@ const BOOK_MIN_GAMES_MAX = 10000;
 // Chess960 opening, both colours: 'off' | 'top' (most common move) | 'sample'
 // (follow the distribution). Saved as opening960; see the Opening Behavior row.
 let book960 = 'off';
-// ...and the band of Lichess rating groups it asks for: each end a group's
-// floor, or null for the group the engine's rating is in. Saved as
-// opening960RatingFrom / opening960RatingTo; both null asks for that one group.
-let book960From = null, book960To = null;
+// The custom band (Database "Lichess DB, custom band"): Lichess rating groups
+// from one end to the other, each a group's floor or null for the group the
+// engine's rating is in. Saved as openingRatingFrom / openingRatingTo.
+let bookRatingFrom = null, bookRatingTo = null;
 let selectedTempPresetId = 'neutral'; // tracks active temperature preset
 
 // Initialize attractor state
@@ -9829,7 +9837,7 @@ document.addEventListener('click', function(e){
   toggleHdrTools(false);
 });
 
-const QS_DROPS = ['engine','time','color','ttime','cpb','bots'];
+const QS_DROPS = ['engine','time','color','variant','ttime','cpb','bots'];
 
 function toggleQsDropdown(which){
   const alreadyOpen = _openDrop === which;
@@ -10249,22 +10257,17 @@ function openEngineSection(){
 function selColor(btn){
   document.querySelectorAll('.pa-btn[data-color]').forEach(b => b.classList.remove('sel'));
   btn.classList.add('sel');
-  _paintPlayAsPill();
+  const labels = { random:'Random', white:'White', black:'Black' };
+  document.getElementById('qs-color-value').textContent = labels[btn.dataset.color] || 'Random';
   setTimeout(() => closeAllQsDropdowns(), 240);
 }
+// Standard chess or Chess960, on the Variant pill (its own since Dec 2026).
 function selVariant(btn){
   document.querySelectorAll('.pa-btn[data-variant]').forEach(b => b.classList.remove('sel'));
   btn.classList.add('sel');
-  _paintPlayAsPill();
+  document.getElementById('qs-variant-value').textContent =
+    btn.dataset.variant === 'chess960' ? 'Chess960' : 'Standard';
   setTimeout(() => closeAllQsDropdowns(), 240);
-}
-// The pill names both choices it holds: "Random", or "Random · 960".
-function _paintPlayAsPill(){
-  const c = document.querySelector('.pa-btn.sel[data-color]');
-  const v = document.querySelector('.pa-btn.sel[data-variant]');
-  const labels = { random:'Random', white:'White', black:'Black' };
-  document.getElementById('qs-color-value').textContent =
-    (labels[c && c.dataset.color] || 'Random') + (v && v.dataset.variant === 'chess960' ? ' · 960' : '');
 }
 
 // Read the mode off the SELECTED CARD, which is the single source of truth.
@@ -10338,8 +10341,8 @@ function getBotConfig(){
     openingMinGames: bookMinGames,
     modernOnly:      bookModern,
     opening960:      book960,
-    opening960RatingFrom: book960From,
-    opening960RatingTo:   book960To,
+    openingRatingFrom: bookRatingFrom,
+    openingRatingTo:   bookRatingTo,
     repSlots:        { white: _repSlotsForConfig('white'), black: _repSlotsForConfig('black') },
     dayLower:        dayLower,
     dayUpper:        dayUpper,
@@ -10724,15 +10727,17 @@ function applyBotConfig(cfg){
   // stages were separate has one mode per colour, or one global openingMode,
   // and each maps to exactly the stage it used to run)
   grp(() => {
-    bookSource = cfg.openingSource || 'masters';
+    bookSource = (cfg.openingSource === 'lichess' || cfg.openingSource === 'band') ? cfg.openingSource : 'masters';
+    // The custom band's ends. A bot saved on dev for a few hours on Nov 26
+    // kept them as the Chess960 row's own (opening960RatingFrom / To).
+    bookRatingFrom = _bandPick(cfg.openingRatingFrom !== undefined ? cfg.openingRatingFrom : cfg.opening960RatingFrom);
+    bookRatingTo   = _bandPick(cfg.openingRatingTo !== undefined ? cfg.openingRatingTo : cfg.opening960RatingTo);
     bookDepth  = cfg.openingDepth || 20;
     bookMinGames = cfg.openingMinGames || 4;
     _syncBookMinGames();
     bookModern = !!cfg.modernOnly;
-    // A bot saved before the setting plays Chess960 from move 1, as it did,
-    // and one saved before Ratings asks for its own group.
+    // A bot saved before the setting plays Chess960 from move 1, as it did.
     setBook960(cfg.opening960);
-    setBook960Band(cfg.opening960RatingFrom, cfg.opening960RatingTo);
     repSlots.white.length = 0;
     repSlots.black.length = 0;
     // Older configs carry one ECO code + name per slot; _repNormalizeSlots
@@ -10754,6 +10759,7 @@ function applyBotConfig(cfg){
       renderOpColumn(c);
     });
     updateOpStatus();
+    _syncBandNotes();
   });
 
   // Hybrid slots
@@ -11054,7 +11060,7 @@ function bcpMaiaSetStatus(status, ready, progress){
     el.classList.toggle('needs-dl', needsDl);
   });
   document.querySelectorAll('.bcp-maia-dl-btn').forEach(function(btn){
-    btn.textContent   = ready ? '✓ Model ready' : (checking ? 'Checking…' : 'Download (~44 MB)');
+    btn.textContent   = ready ? '✓ Model ready' : (checking ? 'Checking…' : 'Download (~23 MB)');
     btn.disabled      = done;
     btn.classList.toggle('needs-dl', needsDl);
     // Both download buttons carry their resting look in a style="" attribute,
@@ -11084,7 +11090,7 @@ function bcpMaiaSetStatus(status, ready, progress){
     var card = document.querySelector('#engine-mode-grid .mcard[data-engine="' + eng + '"]');
     if(card){
       card.style.opacity = ready ? '' : '0.6';
-      card.title = ready ? '' : 'Maia 3 model not downloaded — select to download (~44 MB)';
+      card.title = ready ? '' : 'Maia 3 model not downloaded — select to download (~23 MB)';
     }
   });
 }
@@ -11335,7 +11341,7 @@ const BOT_TOUR = [
     body: function(){
       const lead = _bcpMaiaReady
         ? 'The <b>Maia 3</b> model is already stored in this browser, so both engines are available. Here is what each one is for:'
-        : 'Two engines, and only one of them asks for anything. <b>Flounder</b> is ready now; <b>Maia 3</b> is a neural net trained on millions of human games and needs a <b>one-time ~44 MB download</b> into this browser’s storage, from the <b>Download</b> button on the dial below.';
+        : 'Two engines, and only one of them asks for anything. <b>Flounder</b> is ready now; <b>Maia 3</b> is a neural net trained on millions of human games and needs a <b>one-time ~23 MB download</b> into this browser’s storage, from the <b>Download</b> button on the dial below.';
       return lead +
         '<br><br><b>Flounder</b> — Stockfish scoring every legal move, with a layer on top that decides how much the turn should cost and plays accordingly. Its ratings were <i>measured</i>, by playing each rung against Maia at the same rating. Nothing to download.' +
         '<br><br><b>Maia 3</b> — predicts the move a human of a given rating would actually play, so it reproduces human habits rather than human error rates. It is the better opponent when you want the moves to feel familiar rather than merely fallible.' +
@@ -11683,6 +11689,7 @@ let _lbcState = null;           // the page's lichessBuilderState()
 let _lbcView = '';              // connect | upgrade | connected
 let _lbcNewToken = false;       // "use a different token" was pressed
 let _lbcBusy = false;           // a check or upgrade is in flight
+let _lbcPendingTakeback = null; // { token, settings, username }
 let _lbcPendingUpgrade = null;  // { token, username, games, settings }
 // Part of the bot's config. var, because getBotConfig above can run first.
 var lbcMatchOn = false;         // play each game at the challenger's rating
@@ -11743,6 +11750,7 @@ function lbcOpen(opts){
   lbcRefresh();
   _lbcNewToken = false;
   _lbcPendingUpgrade = null;
+  _lbcPendingTakeback = null;
   _lbcStatus('');
   _lbcRender();
   document.getElementById('lbc-overlay').classList.add('show');
@@ -11752,6 +11760,7 @@ function lbcClose(){
   if(_lbcBusy || !ov || !ov.classList.contains('show')) return;
   ov.classList.remove('show');
   _lbcPendingUpgrade = null;
+  _lbcPendingTakeback = null;
   if(_lbcFromBoard){
     _lbcFromBoard = false;
     try{ _lbcHost()?.closeBotModal(); }catch(e){}
@@ -11835,8 +11844,12 @@ function _lbcMatchHtml(){
   const help = 'Each game is played at the challenger’s Lichess rating for that speed, plus the offset ' +
     '(−100 plays a little below them). Anyone with no rating gets the rating set in this builder. ' +
     'The bot says so in the game chat, and they can type a rating such as ELO1500 there to change it, ' +
-    'for that game and any rematch. The ticks below say what else they can change the same way: its CP Budget ' +
-    '(cp100, or ELO1500 cp100, from 0 to 300, without changing the rating it gives); its think time (think5s, ' +
+    'for that game and any rematch. They can type help for the list and settings for what it is set to now. ' +
+    'It answers every line but small talk (gg, good luck), and says so in its greeting, so silence means Lichess never ' +
+    'passed the line on: its spam filter drops a line within one character of either of the player’s last two ' +
+    '(ELO1300 straight after ELO1200), which the bot explains after a player’s first command, and nothing from a muted ' +
+    'account ever reaches a bot. The ticks below say what else they can change the same way: its CP Budget ' +
+    '(cp100, or ELO1500 cp100, from 0 to 300, without changing the rating it gives); its think time (think5s, or time or speed, ' +
     'think mirror for their own pace, think auto for this bot’s own — only its own timing blinks on forced moves); ' +
     'its temp (on a bot with no personality, Maia’s own temperature: temp0 is her top move, temp1 her odds, ' +
     'temp2 wild; with a personality, how far it picks over popularity, 0 to 10); and time-pressure degradation ' +
@@ -11993,12 +12006,12 @@ function lbcMatchChange(){
 // step that happens on Lichess has its link; the token link ticks the one
 // permission the bot needs (bot:play — playing, and reading and answering
 // challenges), and the upgrade happens in this popup once the token is in.
-const LBC_TOKEN_URL = 'https://lichess.org/account/oauth/token/create?scopes[]=bot:play&description=Blundermind+bot';
+const LBC_TOKEN_URL = 'https://lichess.org/account/oauth/token/create?scopes[]=bot:play&scopes[]=preference:read&scopes[]=preference:write&description=Blundermind+bot';
 // Folded until asked for, whether or not a token is saved.
 function _lbcGuide(){
   const a = (href, text) => '<a href="' + href.replace(/&/g, '&amp;') + '" target="_blank" rel="noopener">' + text + ' ↗</a>';
   return '<details class="lbc-guide">' +
-    '<summary>New to this? Make a Lichess bot account in 6 steps</summary>' +
+    '<summary>New to this? Make a Lichess bot account in 7 steps</summary>' +
     '<ol class="lbc-steps">' +
     '<li><b>Get an email address for the bot.</b> Lichess allows one account per email address, and it counts ' +
       'you+bot@gmail.com as the same address as you@gmail.com — so use a different one. A new free Gmail or Outlook address is fine.</li>' +
@@ -12007,8 +12020,18 @@ function _lbcGuide(){
       ' with the bot’s email. <b>Don’t play any games on it</b> — Lichess only makes bots of accounts that have never played.</li>' +
     '<li><b>Confirm the email.</b> Lichess sends a message to the bot’s address. Open it and click the confirm button. ' +
       'If it hasn’t arrived after a few minutes, look in the spam folder.</li>' +
+    // A tester's bot had this set to Never (Nov 30): Lichess then greys the
+    // takeback button out for everyone who plays it (lila Takebacker
+    // isAllowedByPrefs needs both players' prefs to allow it), and nothing on
+    // this page can tell. Lichess's default is Always.
+    '<li><b>Check that Lichess allows takebacks.</b> Still signed in as the bot, open ' +
+      a('https://lichess.org/account/preferences/game-behavior', 'Preferences → Game behavior') +
+      ' and check that <b>Takebacks (with opponent approval)</b> says <b>Always</b>. That is Lichess’s default. ' +
+      'If it says Never, nobody playing your bot can ask for a takeback, whatever its Takebacks setting here says — ' +
+      'Connect checks this too, and can set it for you ' +
+      '(In casual games only: not in rated ones). The player needs it on in their own preferences too.</li>' +
     '<li><b>Make a token</b> — the key that lets this page play as your bot. Check that Lichess shows the bot’s name at ' +
-      'the top right, not yours, then ' + a(LBC_TOKEN_URL, 'make a token') + '. The bot permission is already ticked: ' +
+      'the top right, not yours, then ' + a(LBC_TOKEN_URL, 'make a token') + '. The bot permission (and permission to read and set its takeback preference) is already ticked: ' +
       'scroll down, press <b>Create</b>, and copy the token (it starts with lip_). Lichess shows it only once. Keep it ' +
       'private — anyone who has it can play as your bot.</li>' +
     '<li><b>Upgrade to a bot account: paste the token below and press Connect.</b> The new account isn’t a bot account ' +
@@ -12047,6 +12070,24 @@ function _lbcRender(){
     _lbcButtons([
       ['Disconnect', () => { try{ host.lichessDisconnect(); }catch(e){} lbcRefresh(); }],
       ['Go to the board', () => { _lbcFromBoard = true; lbcClose(); }, true],
+    ]);
+    return;
+  }
+
+  if(_lbcPendingTakeback){
+    _lbcView = 'takeback';
+    const t = _lbcPendingTakeback;
+    title.textContent = 'Lichess has takebacks off for @' + t.username;
+    body.innerHTML =
+      '<p><b>@' + _ccEsc(t.username) + '</b> is set to <b>Never</b> allow takebacks in its Lichess preferences. ' +
+      'While it is, Lichess greys the takeback button out for everyone who plays this bot, whatever the ' +
+      'Takebacks setting here says.</p>' +
+      '<p>Set it to <b>Always</b> (Lichess’s default)? This changes the bot account’s own preference on Lichess, nothing else. ' +
+      'You can change it back at <a href="https://lichess.org/account/preferences/game-behavior" target="_blank" rel="noopener">' +
+      'Preferences → Game behavior ↗</a>.</p>';
+    _lbcButtons([
+      ['Connect anyway', lbcTakebackSkip],
+      ['Set to Always and connect', lbcTakebackSet, true, 'lbc-takeback-btn'],
     ]);
     return;
   }
@@ -12178,7 +12219,38 @@ async function lbcConnect(){
     _lbcRender();
     return;
   }
+  if(r.takeback === 1){
+    _lbcPendingTakeback = { token: typed || null, settings, username: r.username };
+    _lbcStatus('');
+    _lbcRender();
+    return;
+  }
   _lbcFinish(typed || null, settings);
+}
+
+function lbcTakebackSkip(){
+  const t = _lbcPendingTakeback;
+  if(!t) return;
+  _lbcPendingTakeback = null;
+  _lbcFinish(t.token, t.settings);
+}
+
+async function lbcTakebackSet(){
+  const host = _lbcHost(), t = _lbcPendingTakeback;
+  if(!host || !t || _lbcBusy) return;
+  _lbcBusy = true;
+  _lbcStatus('Setting takebacks to Always on Lichess…');
+  let r;
+  try{ r = await host.lichessSetTakeback(t.token); }catch(e){ r = { ok: false, error: 'Could not reach Lichess.' }; }
+  _lbcBusy = false;
+  if(!r.ok){
+    _lbcStatus(r.scope
+      ? 'This token can’t change preferences (it was made without that permission). Change it at Preferences → Game behavior while signed in as the bot, or make a new token with the link in step 5, then Connect again.'
+      : 'Lichess did not change it: ' + r.error + '. You can set it at Preferences → Game behavior.', true);
+    return;
+  }
+  _lbcPendingTakeback = null;
+  _lbcFinish(t.token, t.settings);
 }
 
 async function lbcUpgrade(){
@@ -13169,7 +13241,7 @@ function setElo(elo){
   currentElo = elo;
   updateSpeedo(elo);
   syncBookEloFromElometer(elo);
-  _syncB960Note();   // the Chess960 Ratings note names the engine's group
+  _syncBandNotes();   // the rating notes name the engine's group
   if(!_eloTyping) document.getElementById('elo-input').value = elo;   // see onEloInputChange
   const _nm = (typeof engineStatusName === 'function') ? engineStatusName() : `Maia 3 · ${elo}`;
   document.getElementById('st-engine').textContent = _nm;
@@ -16281,23 +16353,45 @@ function _syncOpStages(color){
     const box = document.getElementById('op-stage-' + stage + '-' + color);
     if(box) box.classList.toggle('on', on);
     const inner = document.getElementById('op-' + stage + '-' + color);
-    if(inner) inner.classList.toggle('op-rep-disabled', !on);
+    if(!inner) return;
+    if(stage === 'ml'){
+      // The Database row stays live with the Main Line off: the Chess960
+      // book takes its games from it too, Main Line or not.
+      inner.classList.remove('op-rep-disabled');
+      [...inner.children].forEach(ch => ch.classList.toggle('op-rep-disabled', !on && !ch.classList.contains('ml-src')));
+    } else inner.classList.toggle('op-rep-disabled', !on);
   });
 }
 
 // Main Line controls (shared state, identical in both columns). Which database
-// is a two-way switch that shows both choices — a single pill naming the
-// current one did not read as something you could change.
+// is a switch that shows every choice — a single pill naming the current one
+// did not read as something you could change. The third, a custom band of
+// Lichess ratings (Nov 26 2026: a tester's 960 book ran out at one rating
+// group), shows its two ends under the switch.
 function _mainLineBarHTML(){
   const src = (v, label, title) =>
     '<button type="button" class="seg-btn' + (bookSource === v ? ' sel' : '') + '" role="radio" ' +
       'aria-checked="' + (bookSource === v) + '" onclick="setBookSource(\'' + v + '\')" title="' + title + '">' + label + '</button>';
+  const opts = sel => '<option value=""' + (sel == null ? ' selected' : '') + '>The engine’s group</option>' +
+    BAND_GROUPS.map(g => '<option value="' + g + '"' + (sel === g ? ' selected' : '') + '>' + _bandGroupText(g) + '</option>').join('');
   return '<div class="ml-src">' +
     '<div class="ml-depth-lbl">Database</div>' +
     '<div class="seg-row" role="radiogroup" aria-label="Main line database">' +
       src('masters', 'Masters DB', 'Lichess Masters database — master-level, titled-player games') +
       src('lichess', 'Lichess DB at engine strength', 'Lichess online games at the rating the engine plays at') +
-    '</div></div>' +
+      src('band', 'Lichess DB, custom band', 'Lichess online games from the rating groups you choose') +
+    '</div>' +
+    (bookSource === 'band'
+      ? '<div class="ml-band" title="The Lichess rating groups asked for, lowest to highest. The engine’s group is the one the rating it plays at falls in, and moves with it.">' +
+          '<span class="ml-depth-lbl">Ratings</span>' +
+          '<select class="cc-field cc-select ml-band-from" style="width:auto;" onchange="onBookBandChange(this)" aria-label="Lowest Lichess rating group">' + opts(bookRatingFrom) + '</select>' +
+          '<span class="ml-depth-lbl">to</span>' +
+          '<select class="cc-field cc-select ml-band-to" style="width:auto;" onchange="onBookBandChange(this)" aria-label="Highest Lichess rating group">' + opts(bookRatingTo) + '</select>' +
+        '</div>' +
+        '<div class="tog-desc ml-band-note">' + _bandNoteText() + '</div>'
+      : '') +
+    '<div class="tog-desc">Also where the Chess960 book’s games come from.</div>' +
+    '</div>' +
     '<div class="ml-bar">' +
     '<button type="button" class="ml-pill" onclick="toggleBookModern()" title="Modern theory only — restrict the book to games from 2020 to the present.">' +
       'Modern: ' + (bookModern ? '2020+' : 'Off') + '</button>' +
@@ -16322,11 +16416,16 @@ function _refreshMainLineBars(){
   ['white','black'].forEach(c => {
     const el = document.getElementById('op-ml-' + c);
     if(el) el.innerHTML = _mainLineBarHTML();
+    _syncOpStages(c);   // the greying is on the bar's own rows, which were just redrawn
   });
 }
 function setBookSource(v){
-  bookSource = v === 'lichess' ? 'lichess' : 'masters';
+  bookSource = (v === 'lichess' || v === 'band') ? v : 'masters';
+  // Picked with no ends chosen: the engine's group and up, so the choice
+  // widens the book at once (the lists and the note show it).
+  if(bookSource === 'band' && bookRatingFrom == null && bookRatingTo == null) bookRatingTo = 2500;
   _refreshMainLineBars();
+  _syncBandNotes();
   if(typeof qsSyncEngine === 'function') qsSyncEngine();   // the quick pill's Masters switch
 }
 function toggleBookModern(){ bookModern = !bookModern; _refreshMainLineBars(); }
@@ -16375,68 +16474,68 @@ function setBook960(v){
   updateOpStatus();
 }
 
-// The Chess960 row's Ratings: two ends, each a Lichess explorer rating group
+// The Database's custom band: two ends, each a Lichess explorer rating group
 // (a floor: 1400 is 1400–1599) or the engine's own group (null). The app reads
-// them in lcRatingBandParam (src/40-engines.js); _b960Band below is the same
-// rule, for the note under the row.
-const B960_GROUPS = [0, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2500];
-const _b960GroupText = g => g === 2500 ? '2500+' : g + '–' + (B960_GROUPS[B960_GROUPS.indexOf(g) + 1] - 1);
-const _b960Pick = v => (v != null && v !== '' && B960_GROUPS.includes(+v)) ? +v : null;
-// The groups asked for at this engine rating, lowest first.
-function _b960Band(elo, from, to){
-  let own = B960_GROUPS[0];
-  B960_GROUPS.forEach(g => { if(elo >= g) own = g; });
+// them in lcRatingBandParam (src/40-engines.js); _bandGroups below is the same
+// rule, for the notes that say what is asked for.
+const BAND_GROUPS = [0, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2500];
+function _bandGroupText(g){ return g === 2500 ? '2500+' : g + '–' + (BAND_GROUPS[BAND_GROUPS.indexOf(g) + 1] - 1); }
+function _bandPick(v){ return (v != null && v !== '' && BAND_GROUPS.includes(+v)) ? +v : null; }
+// The groups asked for at this engine rating, lowest first. Both ends null is
+// the engine's group alone, which is what "at engine strength" asks for.
+function _bandGroups(elo, from, to){
+  let own = BAND_GROUPS[0];
+  BAND_GROUPS.forEach(g => { if(elo >= g) own = g; });
   const ownHi = own === 2200 ? 2500 : own;   // the top group is 2200+ (lcRatingParam)
   let lo = from != null ? from : own, hi = to != null ? to : ownHi;
   if(from != null && to == null) hi = Math.max(hi, lo);
   if(to != null && from == null) lo = Math.min(lo, hi);
   if(lo > hi){ const x = lo; lo = hi; hi = x; }
-  return B960_GROUPS.filter(g => g >= lo && g <= hi);
+  return BAND_GROUPS.filter(g => g >= lo && g <= hi);
 }
 // "1400–1599", "1400 and up", "under 1600", "every rating".
-function _b960RangeText(groups){
+function _bandRangeText(groups){
   const lo = groups[0], hi = groups[groups.length - 1];
   if(hi === 2500) return lo === 0 ? 'every rating' : lo === 2500 ? '2500+' : lo + ' and up';
-  const top = B960_GROUPS[B960_GROUPS.indexOf(hi) + 1] - 1;
+  const top = BAND_GROUPS[BAND_GROUPS.indexOf(hi) + 1] - 1;
   return lo === 0 ? 'under ' + (top + 1) : lo + '–' + top;
 }
-function setBook960Band(from, to){
-  book960From = _b960Pick(from);
-  book960To = _b960Pick(to);
-  [['b960-from', book960From], ['b960-to', book960To]].forEach(([id, v]) => {
-    const sel = document.getElementById(id);
-    if(!sel) return;
-    if(!sel.options.length){
-      sel.innerHTML = '<option value="">The engine’s group</option>' +
-        B960_GROUPS.map(g => '<option value="' + g + '">' + _b960GroupText(g) + '</option>').join('');
-    }
-    sel.value = v == null ? '' : String(v);
-  });
-  _syncB960Note();
+// One end changed in either column's lists: both columns show it, and every
+// note says what is asked for now. Not redrawn, so the list keeps its focus.
+function onBookBandChange(sel){
+  const v = _bandPick(sel.value);
+  const end = sel.classList.contains('ml-band-from') ? 'from' : 'to';
+  if(end === 'from') bookRatingFrom = v; else bookRatingTo = v;
+  document.querySelectorAll('.ml-band-' + end).forEach(s => { if(s !== sel) s.value = v == null ? '' : String(v); });
+  _syncBandNotes();
 }
-function onBook960BandChange(){
-  setBook960Band(document.getElementById('b960-from')?.value, document.getElementById('b960-to')?.value);
-}
-// What the row asks for now, at the Elometer's rating. A blend asks at its
+// What the Lichess database is asked for, at the Elometer's rating, in words:
+// the custom band, or (band false) the engine's group. A blend asks at its
 // slots' average, which the builder doesn't show, so it says so instead.
-function _syncB960Note(){
-  const el = document.getElementById('b960-band-note');
-  if(!el || !el.isConnected) return;
-  // setElo can run before the script has reached book960From's declaration.
-  try { book960From; } catch(e) { return; }
-  const blend = typeof baseEngine !== 'undefined' && baseEngine === 'hybrid';
-  const own = book960From == null || book960To == null;
-  if(blend && own){
-    el.textContent = 'A blend asks at its slots’ average rating' +
-      (book960From != null ? ', from ' + _b960GroupText(book960From) + ' up.'
-        : book960To != null ? ', up to ' + _b960GroupText(book960To) + '.' : ': its group alone.');
-    return;
+function _bandDescribe(band){
+  const from = band ? bookRatingFrom : null, to = band ? bookRatingTo : null;
+  const own = from == null || to == null;
+  if(typeof baseEngine !== 'undefined' && baseEngine === 'hybrid' && own){
+    return 'Lichess games at the blend’s average rating' +
+      (from != null ? ', from ' + _bandGroupText(from) + ' up' : to != null ? ', up to ' + _bandGroupText(to) : ', its group alone');
   }
   const elo = typeof currentElo !== 'undefined' ? currentElo : 1500;
-  const band = _b960Band(elo, book960From, book960To);
-  el.textContent = 'Asks for Lichess games rated ' + _b960RangeText(band) +
-    (book960From == null && book960To == null ? ': the group the engine’s ' + elo + ' is in.'
-      : own ? ' (the engine plays at ' + elo + ').' : '.');
+  return 'Lichess games rated ' + _bandRangeText(_bandGroups(elo, from, to)) +
+    (from == null && to == null ? ', the group the engine’s ' + elo + ' is in' : own ? ' (the engine plays at ' + elo + ')' : '');
+}
+function _bandNoteText(){ return 'Asks for ' + _bandDescribe(true) + '.'; }
+// The Main Line bars' notes, and the Chess960 row's: its games come from the
+// same Database, and Masters has no Chess960 games.
+function _syncBandNotes(){
+  // setElo can run before the script has reached bookRatingFrom's declaration.
+  try { bookRatingFrom; } catch(e) { return; }
+  document.querySelectorAll('.ml-band-note').forEach(el => { el.textContent = _bandNoteText(); });
+  const n = document.getElementById('b960-db-note');
+  if(!n) return;
+  n.textContent = bookSource === 'band'
+    ? 'Its games: ' + _bandDescribe(true) + ', the custom band in the Main Line’s Database above.'
+    : 'Its games: ' + _bandDescribe(false) + (bookSource === 'masters' ? ' (Masters has no Chess960 games)' : '') +
+      '. For more, choose Lichess DB, custom band in the Main Line’s Database above.';
 }
 
 /* ── Opening Repertoire: ticked lines under each opening ─────────────────────
@@ -18268,7 +18367,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
   onDaySlider(); // init dual-range fill
   _updateEnginePanelHeader();
   _initBookEloPin();         // restore the book pin, then seed the box from the Elometer
-  setBook960Band(book960From, book960To);   // the Chess960 row's Ratings lists, and its note
+  _syncBandNotes();          // the Database's rating notes, the Chess960 row's among them
   _syncPressureOffUi();      // grey the curves out if the restored clock is Untimed
   _syncCplxBaseUi();         // Complexity: clock-plan example for the selected time control
   updatePersonalityGating(); // reflect the initial engine in the personality section

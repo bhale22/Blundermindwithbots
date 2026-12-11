@@ -123,7 +123,7 @@ console.log('\n5   Maia is offered only when the model is here');
   }));
   ok('with no model, the group offers a download rather than a rating',
     cold.opts.length === 1 && cold.opts[0] === 'maia-get', JSON.stringify(cold.opts));
-  ok('and says what it costs', /44 MB/.test(cold.text[0]), cold.text[0]);
+  ok('and says what it costs', /23 MB/.test(cold.text[0]), cold.text[0]);
 
   // Pretend the model arrived; the ratings must appear off the status alone.
   const warm = await page.evaluate(() => {

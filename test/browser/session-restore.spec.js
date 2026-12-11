@@ -1,7 +1,7 @@
 // A game must survive the phone backgrounding the app.
 //
 // Android discards a backgrounded WebView under memory pressure — and this app
-// is a fat target, with a 44MB Maia net and Stockfish WASM resident. When it
+// is a fat target, with a 23MB Maia net and Stockfish WASM resident. When it
 // comes back the page has RELOADED. Before the session snapshot existed, that
 // dropped the user on the landing screen with the game gone, because nothing
 // about a live game was ever persisted.

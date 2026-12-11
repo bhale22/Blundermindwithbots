@@ -6,9 +6,9 @@
 
    Three deliberate decisions:
 
-   1. /models/ IS NEVER TOUCHED HERE. maia-worker.js already stores the 44MB
+   1. /models/ IS NEVER TOUCHED HERE. maia-worker.js already stores the 23MB
       Maia net in the Cache API under 'maia-model-<version>' and reads it back
-      itself. Caching it again here would double it to 88MB on disk and the two
+      itself. Caching it again here would double it on disk and the two
       copies would expire independently. If you ever change the model caching,
       change it there, not here.
 

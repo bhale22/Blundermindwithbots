@@ -131,13 +131,18 @@ const cfgRead = await P.page.evaluate(base => {
 }, CFG);
 ok('opening960 reaches the app (top, sample)', cfgRead.top === 'top' && cfgRead.sample === 'sample', cfgRead);
 ok('a config without it, or with nonsense, reads Off', cfgRead.none === 'off' && cfgRead.junk === 'off', cfgRead);
-// Ratings (Nov 26): each end a Lichess group, or the engine's own (null).
+// The Database's custom band (Nov 26): source 'band', each end a Lichess group
+// or the engine's own (null). Bots saved on dev for a few hours that day kept
+// the ends as the 960 row's own (opening960RatingFrom / To): still read.
 const bandRead = await P.page.evaluate(base => {
-  const read = extra => { botApplyPanelConfig(Object.assign({}, base, extra), true); return [botOpeningConfig.book960From, botOpeningConfig.book960To]; };
-  return { set: read({ opening960RatingFrom: 1000, opening960RatingTo: 2500 }), none: read({}), junk: read({ opening960RatingFrom: 1500, opening960RatingTo: 'high' }) };
+  const read = extra => { botApplyPanelConfig(Object.assign({}, base, extra), true);
+    return [botOpeningConfig.source, botOpeningConfig.ratingFrom, botOpeningConfig.ratingTo].join(); };
+  return { set: read({ openingSource: 'band', openingRatingFrom: 1000, openingRatingTo: 2500 }), none: read({}),
+    junk: read({ openingSource: 'everything', openingRatingFrom: 1500, openingRatingTo: 'high' }),
+    dev: read({ openingSource: 'band', opening960RatingFrom: 1200, opening960RatingTo: 2000 }) };
 }, CFG);
-ok('Ratings reach the app; a config without them, or with ratings that are not groups, asks for the engine\'s group',
-  bandRead.set.join() === '1000,2500' && bandRead.none.join() === ',' && bandRead.junk.join() === ',', bandRead);
+ok('the custom band reaches the app; a config without it, or with nonsense, is Masters at the engine\'s group',
+  bandRead.set === 'band,1000,2500' && bandRead.none === 'masters,,' && bandRead.junk === 'masters,,' && bandRead.dev === 'band,1200,2000', bandRead);
 
 console.log('\n3. Off');
 let r = await botFirstMove(P.page, { opening960: 'off' });
@@ -155,12 +160,16 @@ ok('at the bot\'s rating, 20 moves, no Modern date cut', q && q.searchParams.get
 ok('played the most common move (b3, 90 of 100)', r.hist[0] === 'b2b3' && r.src === 'Book', r);
 ok('the move log names the 960 book', /^Chess960 book \(most common move\)/.test(r.detail), r.detail);
 P.reqs.length = 0;
-r = await botFirstMove(P.page, { opening960: 'top', opening960RatingFrom: 1000, opening960RatingTo: 2500 });
-ok('Ratings 1000 to 2500+: every group between asked for', P.reqs[0] && P.reqs[0].searchParams.get('ratings') === '1000,1200,1400,1600,1800,2000,2200,2500' && r.src === 'Book',
+r = await botFirstMove(P.page, { opening960: 'top', openingSource: 'band', openingRatingFrom: 1000, openingRatingTo: 2500 });
+ok('the Database\'s custom band, 1000 to 2500+: every group between asked for', P.reqs[0] && P.reqs[0].searchParams.get('ratings') === '1000,1200,1400,1600,1800,2000,2200,2500' && r.src === 'Book',
   P.reqs[0] && String(P.reqs[0]));
 P.reqs.length = 0;
-r = await botFirstMove(P.page, { opening960: 'top', opening960RatingTo: 1600 });
+r = await botFirstMove(P.page, { opening960: 'top', openingSource: 'band', openingRatingTo: 1600 });
 ok('only a highest end (1600): from the engine\'s group (1200) up to it', P.reqs[0] && P.reqs[0].searchParams.get('ratings') === '1200,1400,1600',
+  P.reqs[0] && String(P.reqs[0]));
+P.reqs.length = 0;
+r = await botFirstMove(P.page, { opening960: 'top', openingSource: 'lichess', openingRatingFrom: 1000, openingRatingTo: 2500 });
+ok('"at engine strength" keeps the band\'s ends but asks for the engine\'s group', P.reqs[0] && P.reqs[0].searchParams.get('ratings') === '1200',
   P.reqs[0] && String(P.reqs[0]));
 
 console.log('\n5. Follow the distribution');
@@ -200,6 +209,13 @@ P.reqs.length = 0;
 r = await botFirstMove(P.page, { variant: 'standard', opening960: 'sample', openingRepWhite: false, openingMainLineWhite: true, modernOnly: false, openingSource: 'lichess' });
 const sq = P.reqs[0];
 ok('Main Line on: asked as before (no variant, 10 moves) and plays the top move', sq && !sq.searchParams.has('variant') && sq.searchParams.get('moves') === '10' && r.hist[0] === 'e2e4' && /^Book/.test(r.detail), { url: sq && String(sq), r });
+P.reqs.length = 0;
+r = await botFirstMove(P.page, { variant: 'standard', openingRepWhite: false, openingMainLineWhite: true, modernOnly: false,
+  openingSource: 'band', openingRatingFrom: 1000, openingRatingTo: 1600 });
+const bq = P.reqs[0];
+ok('the custom band in a standard game: Lichess only, 1000 to 1600, and the Main Line plays from it',
+  bq && P.reqs.every(u => u.pathname === '/api/lichess') && bq.searchParams.get('ratings') === '1000,1200,1400,1600' && !bq.searchParams.has('variant') && r.hist[0] === 'e2e4',
+  { url: bq && String(bq), r });
 
 console.log('\n8. The builder');
 await P.page.evaluate(() => { openBotModal(); });
@@ -237,35 +253,85 @@ const ui3 = await f.evaluate(() => ({
 ok('loading a bot with "top" selects Most common move, its Min games in the row (7)', ui3.v === 'top' && ui3.sel === 'top' && ui3.min === '7' && /960: Most common$/.test(ui3.st), ui3);
 await f.evaluate(() => { const i = document.querySelector('#op-ml-white .book-min-input'); i.value = '9'; onBookMinGamesInput(i); });
 ok('Min games is one setting: typed in the Main Line, the 960 row shows it', await f.evaluate(() => document.querySelector('#op-960 .book-min-input').value === '9' && getBotConfig().openingMinGames === 9));
-// Ratings: two lists of the Lichess groups, the engine's own first; the note
-// says what is asked for; saved and loaded with the bot.
-const band0 = await f.evaluate(() => ({
-  opts: [...document.querySelectorAll('#b960-from option')].map(o => o.value + ':' + o.textContent).join(' | '),
-  toN: document.querySelectorAll('#b960-to option').length,
-  v: [getBotConfig().opening960RatingFrom, getBotConfig().opening960RatingTo], note: document.getElementById('b960-band-note').textContent,
-}));
-ok('the Ratings lists: the engine\'s group, then 0–999 to 2500+', /^:The engine’s group \| 0:0–999 \| 1000:1000–1199 .*\| 2200:2200–2499 \| 2500:2500\+$/.test(band0.opts) && band0.toN === 10, band0.opts);
-ok('to start, the engine\'s group alone, and the note names it', band0.v[0] === null && band0.v[1] === null && /^Asks for Lichess games rated (\d+–\d+|under 1000|2500\+): the group the engine’s \d+ is in\.$/.test(band0.note), band0);
-const band1 = await f.evaluate(() => {
+// The Database's third choice, "Lichess DB, custom band" (Nov 26, Ben): beside
+// Masters and "at engine strength" in both Main Line bars, for standard and
+// Chess960 games alike. The Database row stays clickable with the Main Line
+// off, as the 960 book reads it too; the rest of the bar greys out.
+const db0 = await f.evaluate(() => {
+  applyBotConfig({ type: 'botConfig', opening960: 'top' });   // Masters, the Main Line off
   setElo(1500);
-  document.getElementById('b960-from').value = '1000';
-  document.getElementById('b960-to').value = '2500';
-  onBook960BandChange();
-  const a = { v: [getBotConfig().opening960RatingFrom, getBotConfig().opening960RatingTo], note: document.getElementById('b960-band-note').textContent };
-  document.getElementById('b960-from').value = '';
-  onBook960BandChange();
-  a.oneEnd = document.getElementById('b960-band-note').textContent;
-  applyBotConfig({ type: 'botConfig', opening960: 'top', opening960RatingFrom: 1800, opening960RatingTo: 2200 });
-  a.loaded = [document.getElementById('b960-from').value, document.getElementById('b960-to').value, document.getElementById('b960-band-note').textContent];
-  applyBotConfig({ type: 'botConfig', opening960: 'top' });
-  a.old = [document.getElementById('b960-from').value, document.getElementById('b960-to').value];
+  const col = c => document.getElementById('op-ml-' + c);
+  const greyed = el => !!el.closest('.op-rep-disabled');
+  return {
+    btns: ['white', 'black'].map(c => [...col(c).querySelectorAll('.ml-src .seg-btn')].map(b => b.textContent).join(' / ')),
+    sel: col('white').querySelector('.ml-src .seg-btn.sel').textContent,
+    lists: document.querySelectorAll('.ml-band').length,
+    srcGreyed: greyed(col('white').querySelector('.ml-src .seg-btn')), barGreyed: greyed(col('white').querySelector('.ml-bar')),
+    note960: document.getElementById('b960-db-note').textContent,
+  };
+});
+ok('Database: three choices in each colour\'s Main Line, Masters chosen, no rating lists',
+  db0.btns.every(t => t === 'Masters DB / Lichess DB at engine strength / Lichess DB, custom band') && db0.sel === 'Masters DB' && db0.lists === 0, db0);
+ok('with the Main Line off, the Database row is still live and the rest of the bar greys out', !db0.srcGreyed && db0.barGreyed, db0);
+ok('the 960 row says where its games come from, and that Masters has none',
+  db0.note960 === 'Its games: Lichess games rated 1400–1599, the group the engine’s 1500 is in (Masters has no Chess960 games). For more, choose Lichess DB, custom band in the Main Line’s Database above.', db0.note960);
+// Clicked where a person would click it, with the Main Line still off. What is
+// under the button's centre is reported if it never becomes the button.
+let clickAt = null;
+// Centred in the modal it can sit under the sticky section header (as the
+// comment above found), so each try scrolls it somewhere else.
+const SPOTS = ['center', 'end', 'nearest', 'start'];
+for (let t0 = Date.now(), i = 0; Date.now() - t0 < 5000 && !(clickAt && clickAt.same); await sleep(150), i++) {
+  clickAt = await f.evaluate(spot => {
+    const b = [...document.querySelectorAll('#op-ml-white .ml-src .seg-btn')].find(x => x.textContent === 'Lichess DB, custom band');
+    b.scrollIntoView({ block: spot });
+    const r = b.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    if (hit === b) b.click();
+    return { same: hit === b, rect: [r.left, r.top, r.width, r.height].map(Math.round),
+      hit: hit ? hit.tagName + '#' + hit.id + '.' + String(hit.className).slice(0, 60) + ' «' + (hit.textContent || '').trim().slice(0, 40) + '»' : null };
+  }, SPOTS[i % SPOTS.length]);
+}
+ok('the custom band button is clickable with the Main Line off', clickAt && clickAt.same, clickAt);
+const db1 = await f.evaluate(() => {
+  const cfg = getBotConfig();
+  const a = {
+    cfg: [cfg.openingSource, cfg.openingRatingFrom, cfg.openingRatingTo].join(),
+    lists: document.querySelectorAll('.ml-band').length,
+    opts: [...document.querySelectorAll('#op-ml-white .ml-band-from option')].map(o => o.value + ':' + o.textContent).join(' | '),
+    to: [...document.querySelectorAll('.ml-band-to')].map(s => s.value).join(),
+    notes: [...document.querySelectorAll('.ml-band-note')].map(n => n.textContent),
+    note960: document.getElementById('b960-db-note').textContent,
+  };
+  const from = document.querySelector('#op-ml-white .ml-band-from');
+  from.value = '1000';
+  onBookBandChange(from);
+  a.after = { cfg: getBotConfig().openingRatingFrom, black: document.querySelector('#op-ml-black .ml-band-from').value,
+              note: document.querySelector('#op-ml-black .ml-band-note').textContent };
   return a;
 });
-ok('picking 1000 to 2500+ saves the two groups, and the note says 1000 and up (both ends set: the engine\'s rating has no say)',
-  band1.v.join() === '1000,2500' && band1.note === 'Asks for Lichess games rated 1000 and up.', band1);
-ok('with only the highest end set, the engine\'s group is the lowest', band1.oneEnd === 'Asks for Lichess games rated 1400 and up (the engine plays at 1500).', band1.oneEnd);
-ok('a bot saved with Ratings loads them; one saved before them shows the engine\'s group', band1.loaded[0] === '1800' && band1.loaded[1] === '2200' &&
-  band1.loaded[2] === 'Asks for Lichess games rated 1800–2499.' && band1.old.join() === ',', band1);
+ok('picking it shows the rating lists in both colours, starting at the engine\'s group and up',
+  db1.cfg === 'band,,2500' && db1.lists === 2 && db1.to === '2500,2500', db1);
+ok('the lists: the engine\'s group, then 0–999 to 2500+', /^:The engine’s group \| 0:0–999 \| 1000:1000–1199 .*\| 2200:2200–2499 \| 2500:2500\+$/.test(db1.opts), db1.opts);
+ok('the note says what is asked for', db1.notes.length === 2 && db1.notes.every(n => n === 'Asks for Lichess games rated 1400 and up (the engine plays at 1500).'), db1.notes);
+ok('and the 960 row takes the same band', db1.note960 === 'Its games: Lichess games rated 1400 and up (the engine plays at 1500), the custom band in the Main Line’s Database above.', db1.note960);
+ok('an end changed in one colour\'s list is the other\'s too, and saved', db1.after.cfg === 1000 && db1.after.black === '1000' &&
+  db1.after.note === 'Asks for Lichess games rated 1000 and up.', db1.after);
+const db2 = await f.evaluate(() => {
+  const lists = () => [...document.querySelectorAll('#op-ml-white .ml-band select')].map(s => s.value).join('-');
+  applyBotConfig({ type: 'botConfig', opening960: 'top', openingSource: 'band', openingRatingFrom: 1800, openingRatingTo: 2200 });
+  const a = { loaded: lists(), note: document.querySelector('#op-ml-white .ml-band-note').textContent };
+  applyBotConfig({ type: 'botConfig', opening960: 'top', openingSource: 'band', opening960RatingFrom: 1200 });
+  a.dev = lists();
+  applyBotConfig({ type: 'botConfig', opening960: 'top', openingSource: 'lichess' });
+  a.lichess = [document.querySelector('#op-ml-white .ml-src .seg-btn.sel').textContent, document.querySelectorAll('.ml-band').length,
+    document.getElementById('b960-db-note').textContent];
+  return a;
+});
+ok('a bot saved with the custom band loads it', db2.loaded === '1800-2200' && db2.note === 'Asks for Lichess games rated 1800–2499.', db2);
+ok('one saved on dev with the 960 row\'s own ends still reads them', db2.dev === '1200-', db2.dev);
+ok('at engine strength: no lists, and the 960 row says it is the engine\'s group', db2.lichess[0] === 'Lichess DB at engine strength' && db2.lichess[1] === 0 &&
+  db2.lichess[2] === 'Its games: Lichess games rated 1400–1599, the group the engine’s 1500 is in. For more, choose Lichess DB, custom band in the Main Line’s Database above.', db2.lichess);
 const vis = await f.evaluate(() => { const b = document.getElementById('op-960').getBoundingClientRect(); return b.width > 0 && b.height > 0; });
 ok('the row is on screen in the open section', vis);
 ok('no page errors', P.errs.length === 0, P.errs);

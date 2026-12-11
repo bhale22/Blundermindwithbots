@@ -256,14 +256,14 @@ ok('a king one step from its castled square is asked as king takes rook (f1g1)',
 ok('Black\'s castle too (d8c8)', mm.has3, mm.map3);
 
 // ── 6. The builder ─────────────────────────────────────────────────────────
-console.log('\n6. The builder\'s Play as picker');
+console.log('\n6. The builder\'s Variant pill');
 await page.evaluate(() => { quickBotPick('1200'); botSetVariant('standard'); openBotModal(); });
 const f = await (await page.waitForSelector('#botModalFrame')).contentFrame();
 await f.waitForFunction(() => typeof selVariant === 'function');
-await f.evaluate(() => toggleQsDropdown('color'));
-await f.click('.pa-btn[data-variant="chess960"]');
-const bcp = await f.evaluate(() => ({ pill: document.getElementById('qs-color-value').textContent, v: getBotConfig().variant, color: getBotConfig().color }));
-ok('picking Chess960 shows on the pill ("' + bcp.pill + '") and goes in the config', bcp.pill.endsWith('· 960') && bcp.v === 'chess960' && bcp.color === 'random', bcp);
+await f.evaluate(() => toggleQsDropdown('variant'));
+await f.click('#qs-drop-variant .pa-btn[data-variant="chess960"]');
+const bcp = await f.evaluate(() => ({ pill: document.getElementById('qs-variant-value').textContent, colorPill: document.getElementById('qs-color-value').textContent, v: getBotConfig().variant, color: getBotConfig().color }));
+ok('picking Chess960 shows on the Variant pill ("' + bcp.pill + '"), leaves Play as alone and goes in the config', bcp.pill === 'Chess960' && bcp.colorPill === 'Random' && bcp.v === 'chess960' && bcp.color === 'random', bcp);
 await f.evaluate(() => { toggleQsDropdown('color'); selColor(document.querySelector('.pa-btn[data-color="white"]')); });
 ok('the colour can still be picked beside it', await f.evaluate(() => getBotConfig().color === 'white' && getBotConfig().variant === 'chess960'));
 await f.evaluate(() => startGame());

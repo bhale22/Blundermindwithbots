@@ -10,7 +10,7 @@ COPY package.json package-lock.json ./
 # package-lock's ever move past it, the install fetches the matching one.
 RUN npm ci --no-audit --no-fund && npx playwright install --only-shell chromium
 COPY bot-runner/runner.mjs bot-runner/
-# Browser profiles keep Maia's 44 MB download. A volume mounted at /data keeps
+# Browser profiles keep Maia's 23 MB download. A volume mounted at /data keeps
 # them across deploys; without one, every deploy starts them fresh.
 ENV BM_PROFILES_DIR=/data/profiles
 CMD ["node", "bot-runner/runner.mjs"]
