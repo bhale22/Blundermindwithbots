@@ -2408,7 +2408,34 @@ async function lichessCheckToken(tok) {
   try { a = await r.json(); } catch (e) {}
   if (!r.ok || !a || !a.id) return { ok: false, reason: 'http', status: r.status };
   const games = a.count && typeof a.count.all === 'number' ? a.count.all : null;
-  return { ok: true, username: a.username || a.id, bot: a.title === 'BOT', games };
+  // The bot's takeback preference (1 Never, 2 casual only, 3 Always), or null
+  // when the token has no preference:read scope (tokens made before Dec 11) or
+  // Lichess won't say. Lichess greys the takeback button out for everyone who
+  // plays the bot when it is Never. Never blocks connecting.
+  let takeback = null;
+  try {
+    const pr = await fetch(_lbApiBase() + '/api/account/preferences', { headers: { Authorization: 'Bearer ' + tok } });
+    if (pr.ok) { const pj = await pr.json(); const t = pj && pj.prefs && +pj.prefs.takeback; if (t >= 1 && t <= 3) takeback = t; }
+  } catch (e) {}
+  return { ok: true, username: a.username || a.id, bot: a.title === 'BOT', games, takeback };
+}
+
+// Sets the account's takeback preference to Always. Lichess's own default, so
+// this only undoes a change. The endpoint is undocumented (lila
+// PrefSingleChange) and needs the preference:write scope, so a refusal says
+// where to do it by hand.
+async function lichessSetTakeback(tok) {
+  tok = String(tok || (lbSettings && lbSettings.token) || '').trim();
+  let r;
+  try {
+    r = await fetch(_lbApiBase() + '/api/account/preferences/takeback', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'takeback=3',
+    });
+  } catch (e) { return { ok: false, error: 'Could not reach Lichess.' }; }
+  if (r.ok) return { ok: true };
+  return { ok: false, scope: r.status === 401 || r.status === 403, error: 'Lichess answered ' + r.status };
 }
 
 // Permanent, and Lichess's own rules apply (no games played). The builder

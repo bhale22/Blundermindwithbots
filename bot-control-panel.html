@@ -11689,6 +11689,7 @@ let _lbcState = null;           // the page's lichessBuilderState()
 let _lbcView = '';              // connect | upgrade | connected
 let _lbcNewToken = false;       // "use a different token" was pressed
 let _lbcBusy = false;           // a check or upgrade is in flight
+let _lbcPendingTakeback = null; // { token, settings, username }
 let _lbcPendingUpgrade = null;  // { token, username, games, settings }
 // Part of the bot's config. var, because getBotConfig above can run first.
 var lbcMatchOn = false;         // play each game at the challenger's rating
@@ -11749,6 +11750,7 @@ function lbcOpen(opts){
   lbcRefresh();
   _lbcNewToken = false;
   _lbcPendingUpgrade = null;
+  _lbcPendingTakeback = null;
   _lbcStatus('');
   _lbcRender();
   document.getElementById('lbc-overlay').classList.add('show');
@@ -11758,6 +11760,7 @@ function lbcClose(){
   if(_lbcBusy || !ov || !ov.classList.contains('show')) return;
   ov.classList.remove('show');
   _lbcPendingUpgrade = null;
+  _lbcPendingTakeback = null;
   if(_lbcFromBoard){
     _lbcFromBoard = false;
     try{ _lbcHost()?.closeBotModal(); }catch(e){}
@@ -12003,7 +12006,7 @@ function lbcMatchChange(){
 // step that happens on Lichess has its link; the token link ticks the one
 // permission the bot needs (bot:play — playing, and reading and answering
 // challenges), and the upgrade happens in this popup once the token is in.
-const LBC_TOKEN_URL = 'https://lichess.org/account/oauth/token/create?scopes[]=bot:play&description=Blundermind+bot';
+const LBC_TOKEN_URL = 'https://lichess.org/account/oauth/token/create?scopes[]=bot:play&scopes[]=preference:read&scopes[]=preference:write&description=Blundermind+bot';
 // Folded until asked for, whether or not a token is saved.
 function _lbcGuide(){
   const a = (href, text) => '<a href="' + href.replace(/&/g, '&amp;') + '" target="_blank" rel="noopener">' + text + ' ↗</a>';
@@ -12024,10 +12027,11 @@ function _lbcGuide(){
     '<li><b>Check that Lichess allows takebacks.</b> Still signed in as the bot, open ' +
       a('https://lichess.org/account/preferences/game-behavior', 'Preferences → Game behavior') +
       ' and check that <b>Takebacks (with opponent approval)</b> says <b>Always</b>. That is Lichess’s default. ' +
-      'If it says Never, nobody playing your bot can ask for a takeback, whatever its Takebacks setting here says ' +
+      'If it says Never, nobody playing your bot can ask for a takeback, whatever its Takebacks setting here says — ' +
+      'Connect checks this too, and can set it for you ' +
       '(In casual games only: not in rated ones). The player needs it on in their own preferences too.</li>' +
     '<li><b>Make a token</b> — the key that lets this page play as your bot. Check that Lichess shows the bot’s name at ' +
-      'the top right, not yours, then ' + a(LBC_TOKEN_URL, 'make a token') + '. The bot permission is already ticked: ' +
+      'the top right, not yours, then ' + a(LBC_TOKEN_URL, 'make a token') + '. The bot permission (and permission to read and set its takeback preference) is already ticked: ' +
       'scroll down, press <b>Create</b>, and copy the token (it starts with lip_). Lichess shows it only once. Keep it ' +
       'private — anyone who has it can play as your bot.</li>' +
     '<li><b>Upgrade to a bot account: paste the token below and press Connect.</b> The new account isn’t a bot account ' +
@@ -12066,6 +12070,24 @@ function _lbcRender(){
     _lbcButtons([
       ['Disconnect', () => { try{ host.lichessDisconnect(); }catch(e){} lbcRefresh(); }],
       ['Go to the board', () => { _lbcFromBoard = true; lbcClose(); }, true],
+    ]);
+    return;
+  }
+
+  if(_lbcPendingTakeback){
+    _lbcView = 'takeback';
+    const t = _lbcPendingTakeback;
+    title.textContent = 'Lichess has takebacks off for @' + t.username;
+    body.innerHTML =
+      '<p><b>@' + _ccEsc(t.username) + '</b> is set to <b>Never</b> allow takebacks in its Lichess preferences. ' +
+      'While it is, Lichess greys the takeback button out for everyone who plays this bot, whatever the ' +
+      'Takebacks setting here says.</p>' +
+      '<p>Set it to <b>Always</b> (Lichess’s default)? This changes the bot account’s own preference on Lichess, nothing else. ' +
+      'You can change it back at <a href="https://lichess.org/account/preferences/game-behavior" target="_blank" rel="noopener">' +
+      'Preferences → Game behavior ↗</a>.</p>';
+    _lbcButtons([
+      ['Connect anyway', lbcTakebackSkip],
+      ['Set to Always and connect', lbcTakebackSet, true, 'lbc-takeback-btn'],
     ]);
     return;
   }
@@ -12197,7 +12219,38 @@ async function lbcConnect(){
     _lbcRender();
     return;
   }
+  if(r.takeback === 1){
+    _lbcPendingTakeback = { token: typed || null, settings, username: r.username };
+    _lbcStatus('');
+    _lbcRender();
+    return;
+  }
   _lbcFinish(typed || null, settings);
+}
+
+function lbcTakebackSkip(){
+  const t = _lbcPendingTakeback;
+  if(!t) return;
+  _lbcPendingTakeback = null;
+  _lbcFinish(t.token, t.settings);
+}
+
+async function lbcTakebackSet(){
+  const host = _lbcHost(), t = _lbcPendingTakeback;
+  if(!host || !t || _lbcBusy) return;
+  _lbcBusy = true;
+  _lbcStatus('Setting takebacks to Always on Lichess…');
+  let r;
+  try{ r = await host.lichessSetTakeback(t.token); }catch(e){ r = { ok: false, error: 'Could not reach Lichess.' }; }
+  _lbcBusy = false;
+  if(!r.ok){
+    _lbcStatus(r.scope
+      ? 'This token can’t change preferences (it was made without that permission). Change it at Preferences → Game behavior while signed in as the bot, or make a new token with the link in step 5, then Connect again.'
+      : 'Lichess did not change it: ' + r.error + '. You can set it at Preferences → Game behavior.', true);
+    return;
+  }
+  _lbcPendingTakeback = null;
+  _lbcFinish(t.token, t.settings);
 }
 
 async function lbcUpgrade(){
