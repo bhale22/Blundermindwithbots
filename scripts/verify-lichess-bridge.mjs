@@ -493,8 +493,10 @@ const server = http.createServer(async (req, res) => {
     }
     if (act === 'takeback/no') { g.takebacks++; g.tbAnswers.push('no'); g.wtakeback = g.btakeback = false; json(res, 200, { ok: true }); broadcast(g); return; }
     if (act === 'takeback/yes') {
-      g.tbAnswers.push('yes');
       const oc = g.botWhite ? 'b' : 'w';
+      // With no request standing, "yes" proposes one (only where a test sets g.offers).
+      if (g.offers && !(oc === 'w' ? g.wtakeback : g.btakeback)) { g.botOffered = (g.botOffered || 0) + 1; json(res, 200, { ok: true }); return; }
+      g.tbAnswers.push('yes');
       if (g.status !== 'started' || !(oc === 'w' ? g.wtakeback : g.btakeback)) { json(res, 400, { error: 'No takeback request' }); return; }
       // Lichess: the requester's last move, and the reply to it if there is one.
       const k = g.turn === oc ? 2 : 1;
@@ -2091,6 +2093,32 @@ await pastCooldown();
 await command(vg, 'temp auto');
 check(lastSaid(vg) === "Temp back to the bot's own pick" && await tempNow() === null, 'temp auto: as built', lastSaid(vg));
 await endGame(vg);
+// A rating changed just after the bot moved: it offers to play that move again.
+const rg = await openGame({ id: 'replayuser', name: 'ReplayUser', rating: 1600 }, 8000);
+rg.offers = true;
+await greeted(rg);
+await until(() => rg.moves.length >= 3, 60000, 'the bot\'s second move');
+const rn = rg.moves.length;
+await sleep(600);
+await command(rg, 'ELO1200');
+await until(() => rg.chat.some(c => /Want me to replay my last move/.test(c.text)), 5000, 'the offer');
+check(rg.botOffered === 1 && rg.chat.some(c => /replay my last move at ELO 1,\d{3}/.test(c.text)),
+  'a new rating just after its move: the bot offers to replay it', rg.chat.map(c => c.text));
+rebuildTo(rg, rg.moves.slice(0, -1));   // the opponent accepts
+broadcast(rg);
+await until(() => rg.moves.length === rn, 60000, 'the move chosen again');
+await sleep(500);
+const replay = await p2.evaluate(() => ({ used: lbGame.takebacksUsed, expect: lbGame.replayExpect,
+  log: lbLogLines.slice(-40) }));
+check(replay.log.some(l => /Took back 1 move \(the bot's own offer\)/.test(l)) && !replay.log.some(l => /rebuilding/.test(l)) &&
+  rg.refused.length === 0 && await p2.evaluate(() => lbGame.local.join(' ')) === rg.moves.join(' '),
+  'accepted: the board rewinds in place and the bot moves again', { replay, moves: rg.moves });
+check(replay.used === 0 && replay.expect === -1, 'and it is not one of the opponent\'s takebacks', replay);
+await pastCooldown();
+await command(rg, 'think 2s');
+await sleep(800);
+check(rg.botOffered === 1, 'think time is only pace: no offer', rg.botOffered);
+await endGame(rg);
 await p2.evaluate(b => { botBlindConviction = b; }, builtBlind);
 await p2.evaluate(() => { window._lastAppliedBotConfig.lichessStrength = null; });
 
