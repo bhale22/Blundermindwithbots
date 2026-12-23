@@ -2448,6 +2448,9 @@ function botApplyPanelConfig(cfg, applyOnly, opts) {
   const _band = v => (v != null && v !== '' && LC_RATING_BUCKETS.includes(+v)) ? +v : null;
   botOpeningConfig.ratingFrom   = _band(cfg.openingRatingFrom !== undefined ? cfg.openingRatingFrom : cfg.opening960RatingFrom);
   botOpeningConfig.ratingTo     = _band(cfg.openingRatingTo !== undefined ? cfg.openingRatingTo : cfg.opening960RatingTo);
+  // The Chess960 book's own band; both null keeps it on the Database's.
+  botOpeningConfig.ratingFrom960 = _band(cfg.opening960From);
+  botOpeningConfig.ratingTo960   = _band(cfg.opening960To);
   botOpeningConfig.strictness   = 0.8;
   if (cfg.modernOnly) botOpeningConfig.since = '2020-01'; else delete botOpeningConfig.since;
   botOpeningConfig.repWhite      = _stW.rep;

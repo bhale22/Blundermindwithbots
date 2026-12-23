@@ -66,6 +66,11 @@ let lbState = 'off';          // off | connecting | waiting | playing | error
 let lbStateNote = '';         // detail for the error state
 let lbWantConnected = false;  // the user asked to be connected (streams reopen)
 let lbEventAbort = null;      // aborts the event stream
+// The Rematch button's offer, for a short while after a game: { id, name, secs,
+// inc, chess960, color, until } or null. Sending it needs the challenge:write
+// permission on the token (tokens made before Dec 2026 lack it).
+let lbRematch = null, lbRematchTimer = null;
+const LB_REMATCH_MS = 90000;
 let lbGame = null;            // the game this tab is playing, see _lbNewGame
 // Opponent id → the rating they asked for in the game chat. Kept for their
 // rematches; goes when this page reloads.
@@ -2166,11 +2171,49 @@ function _lbFinishGame(g, st) {
     if (typeof updateActionBtn === 'function') updateActionBtn();
   }
   lbLog('Game over: ' + msg);
+  _lbOfferRematch(g, st);
   if (g.chatTimer) { clearTimeout(g.chatTimer); g.chatTimer = null; g.chatHeld = null; }
   if (g.abort) { try { g.abort.abort(); } catch (e) {} }
   if (lbGame === g) lbGame = null;
   if (lbWantConnected) _lbSetState('waiting');
   else lbRender();
+}
+
+// After a finished game, Rematch is on offer for LB_REMATCH_MS: the same person,
+// the same clock, casual, and the other colour. Not after an abort, against
+// the Lichess AI or an anonymous player (nobody to challenge), or from a set
+// position (a plain rematch would not be the same game).
+function _lbOfferRematch(g, st) {
+  _lbClearRematch();
+  const o = g.opponent, c = g.clock;
+  if (!o || !o.id || !c || !c.initial) return;
+  if (st && (st.status === 'aborted' || st.status === 'noStart')) return;
+  if (g.startFen && !g.chess960) return;
+  lbRematch = {
+    id: o.id, name: o.name, secs: Math.round(c.initial / 1000), inc: Math.round((c.increment || 0) / 1000),
+    chess960: !!g.chess960, color: g.color === 'white' ? 'black' : 'white', until: Date.now() + LB_REMATCH_MS,
+  };
+  lbRematchTimer = setTimeout(() => { lbRematch = null; lbRematchTimer = null; lbRender(); }, LB_REMATCH_MS);
+}
+function _lbClearRematch() {
+  lbRematch = null;
+  if (lbRematchTimer) { clearTimeout(lbRematchTimer); lbRematchTimer = null; }
+}
+async function lichessRematch() {
+  const r = lbRematch;
+  if (!r || lbGame) return;
+  _lbClearRematch();
+  lbRender();
+  lbLog('Offering ' + r.name + ' a rematch (' + _lbTcText(r.secs, r.inc) + ', casual' + (r.chess960 ? ', Chess960' : '') + ')…');
+  const body = new URLSearchParams({
+    rated: 'false', 'clock.limit': String(r.secs), 'clock.increment': String(r.inc),
+    color: r.color, variant: r.chess960 ? 'chess960' : 'standard',
+  }).toString();
+  const res = await _lbPost('/api/challenge/' + encodeURIComponent(r.id), body, true);
+  if (res.ok) lbLog('Rematch sent — the game starts if ' + r.name + ' accepts');
+  else if (res.status === 401 || res.status === 403) {
+    lbLog('Lichess refused the rematch: this token cannot send challenges. Make a new token from the Bot Builder link (it now includes the challenge permission) and connect with it.');
+  } else lbLog('Lichess refused the rematch: ' + _lbErr(res));
 }
 
 function _lbResultText(g, st) {
@@ -2287,6 +2330,7 @@ function _lbBuildPanel() {
   <div class="lb-row">
     <button class="lb-go" id="lbConnect" onclick="lichessOpenSetup()">Connect…</button>
     <button id="lbClose" onclick="lichessClosePanel()">Close</button>
+    <button class="lb-go" id="lbRematch" onclick="lichessRematch()" style="display:none">Rematch</button>
     <button class="lb-stop" id="lbDisconnect" onclick="lichessDisconnect()" style="display:none">Disconnect</button>
     <span id="lbGameBtns" style="display:none">
       <button onclick="lichessResignGame()">Resign</button>
@@ -2370,6 +2414,8 @@ function lbRender() {
   $('lbDisconnect').style.display = on ? '' : 'none';
   $('lbForget').style.display = (!on && lbSettings.token) ? '' : 'none';
   $('lbGameBtns').style.display = g && !g.ended ? '' : 'none';
+  $('lbRematch').style.display = (lbRematch && !lbGame && on) ? '' : 'none';
+  if (lbRematch) $('lbRematch').title = 'Challenge ' + lbRematch.name + ' to another ' + _lbTcText(lbRematch.secs, lbRematch.inc) + ' casual game, as ' + lbRematch.color;
   // The whole log, scrollable. It follows new lines only while it is scrolled
   // to the bottom, so scrolling back to read a move is not yanked away by the
   // next one.

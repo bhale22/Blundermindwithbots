@@ -2443,10 +2443,13 @@ function _openingBookQuery() {
   const is960 = typeof chess960 !== 'undefined' && !!chess960;
   const chat = typeof botChatBookStandard === 'function' && botChatBookStandard();
   const band = cfgBook.source === 'band';
+  // A 960 game with its own band set uses it, whatever the Database is.
+  const own960 = is960 && (cfgBook.ratingFrom960 != null || cfgBook.ratingTo960 != null);
   return {
     src:     (is960 || chat || band || cfgBook.source === 'lichess') ? 'lichess' : 'masters',
     since:   (is960 || chat) ? null : (cfgBook.since || null),   // 'YYYY-MM'
-    ratings: band ? lcRatingBandParam(botBookRatingElo(), cfgBook.ratingFrom, cfgBook.ratingTo)
+    ratings: own960 ? lcRatingBandParam(botBookRatingElo(), cfgBook.ratingFrom960, cfgBook.ratingTo960)
+           : band ? lcRatingBandParam(botBookRatingElo(), cfgBook.ratingFrom, cfgBook.ratingTo)
                   : lcRatingParam(botBookRatingElo()),
     minGames: bookMinGames(),
     startFen: _gameStartFen || EXPLORER_START_FEN,

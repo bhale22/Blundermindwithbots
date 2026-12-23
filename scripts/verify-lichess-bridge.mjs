@@ -402,6 +402,13 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  // The bot's own challenge (the Rematch button): recorded, answered like Lichess.
+  if (req.method === 'POST' && (m = p.match(/^\/api\/challenge\/(\w+)$/))) {
+    M.sentChallenges = M.sentChallenges || [];
+    M.sentChallenges.push({ to: m[1], body: await readBody(req) });
+    json(res, 200, { challenge: { id: 'rematch1', status: 'created' } });
+    return;
+  }
   if (req.method === 'POST' && (m = p.match(/^\/api\/challenge\/(\w+)\/(accept|decline)$/))) {
     const ch = M.challenges[m[1]];
     if (!ch) { json(res, 404, { error: 'Not found' }); return; }
@@ -2170,6 +2177,39 @@ await p3.click('#lbClose');
 check(!(await panelShown(p3)) && await p3.evaluate(() => !/(^|[?&])lichess(&|$)/.test(location.search)),
   'Close puts it away, and the tab is an ordinary one');
 check(errs3.length === 0, 'no page errors (failed reconnect)', errs3.slice(0, 5));
+
+// ── Rematch (Dec 2026): offered for a short while after a finished game ─────
+{
+  // The button shows only while the tab hosts the bot: connect again if an earlier test left it off.
+  if (!(await page.evaluate(() => lbWantConnected))) {
+    await page.evaluate(() => { lbSettings.token = 'lip_test'; return lichessConnect(); });
+    await until(() => page.evaluate(() => lbState === 'waiting'), 20000, 'the host to connect for the Rematch test');
+  }
+  const offer = await page.evaluate(() => {
+    _lbOfferRematch({ opponent: { id: 'testhuman', name: 'TestHuman' }, clock: { initial: 180000, increment: 2000 },
+      chess960: false, color: 'white', startFen: null }, { status: 'mate', winner: 'white' });
+    lbRender();
+    return { shown: document.getElementById('lbRematch').style.display !== 'none', r: lbRematch };
+  });
+  check(offer.shown && offer.r && offer.r.secs === 180 && offer.r.inc === 2 && offer.r.color === 'black',
+    'a finished game offers Rematch: same clock, the other colour', offer);
+  await page.click('#lbRematch');
+  await until(() => M.sentChallenges && M.sentChallenges.length > 0, 5000, 'the rematch challenge');
+  const sent = M.sentChallenges && M.sentChallenges[0];
+  const q = sent ? new URLSearchParams(sent.body) : null;
+  check(sent && sent.to === 'testhuman' && q.get('clock.limit') === '180' && q.get('clock.increment') === '2' &&
+    q.get('rated') === 'false' && q.get('color') === 'black' && q.get('variant') === 'standard',
+    'pressing it challenges the same player, casual, same clock', sent);
+  check(await page.evaluate(() => document.getElementById('lbRematch').style.display === 'none' && lbRematch === null),
+    'and the button goes away');
+  const none = await page.evaluate(() => {
+    _lbOfferRematch({ opponent: { id: 'testhuman', name: 'T' }, clock: { initial: 180000, increment: 0 }, chess960: false, startFen: null }, { status: 'aborted' });
+    const a = lbRematch;
+    _lbOfferRematch({ opponent: { id: '', name: 'Anonymous' }, clock: { initial: 180000, increment: 0 }, chess960: false, startFen: null }, { status: 'mate' });
+    return [a, lbRematch];
+  });
+  check(none[0] === null && none[1] === null, 'no Rematch after an abort, or against an anonymous player', none);
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 await browser.close();

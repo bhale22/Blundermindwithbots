@@ -546,7 +546,7 @@ table.tg td.tg-inc-lbl{
    verify-typefloor asserts every section's content clears the cap at both
    widths, which turns a silent truncation into a failing check. */
 .panel-shell{max-height:0;overflow:hidden;transition:max-height 0.45s cubic-bezier(0.4,0,0.2,1);}
-.section.open .panel-shell{max-height:3600px;}
+.section.open .panel-shell{max-height:5200px;}   /* was 3600: the Opening section (with the Chess960 band row) grew past it and clipped its bottom */
 .panel{background:var(--carbon-mid);border:0.5px solid var(--border-amber);border-top:none;border-radius:0 0 var(--r) var(--r);padding:14px 18px 18px;}
 
 /* ── Staggered row animations ── */
@@ -1054,6 +1054,9 @@ body.rs-highvis:not(.fj) .ru-val,body.rs-highvis:not(.fj) .ru-chip,body.rs-highv
 .ml-band{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;font-family:var(--font-m);color:var(--text-dim);}
 .ml-src .tog-desc{margin-top:4px;}
 .ml-band .ml-depth-lbl{margin-bottom:0;}
+.b960-band{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;font-family:var(--font-m);color:var(--text-dim);}
+.b960-band .ml-depth-lbl{margin-bottom:0;}
+.b960-band .cc-select{padding-right:26px;}
 .ml-band .cc-select{padding-right:26px;}   /* the phone's .cc-field padding hid the arrow over the text */
 .ml-src .ml-depth-lbl{font-family:var(--font-m);color:var(--text-dim);margin-bottom:4px;}
 
@@ -4326,9 +4329,16 @@ body.fj .picon{font-weight:500;}
                    oninput="onBookMinGamesInput(this)" onchange="onBookMinGamesCommit(this)" aria-label="Fewest games a Chess960 position needs to stay in book">
           </span>
         </div>
-        <!-- Which ratings: the Main Line's Database decides, for this book too
-             (Nov 26 2026, Ben: one setting, not a 960-only one). Filled by
-             _syncBandNotes. -->
+        <!-- Which ratings: this row's own band (Dec 2026, a tester: the book had
+             followed the Main Line's Database, so Masters left a 2400 bot with
+             2200+ only). Both ends "Follow the Database" = the old behaviour.
+             Filled by _sync960Band and _syncBandNotes. -->
+        <div class="b960-band" id="b960-band" title="The Lichess rating groups the Chess960 book asks for, lowest to highest. Leave both on the Database to use the Main Line's setting.">
+          <span class="ml-depth-lbl">Ratings</span>
+          <select class="cc-field cc-select" id="b960-from" style="width:auto;" onchange="onBook960BandChange()" aria-label="Lowest Lichess rating group for the Chess960 book"></select>
+          <span class="ml-depth-lbl">to</span>
+          <select class="cc-field cc-select" id="b960-to" style="width:auto;" onchange="onBook960BandChange()" aria-label="Highest Lichess rating group for the Chess960 book"></select>
+        </div>
         <div class="tog-desc" id="b960-db-note" style="margin-top:6px;"></div>
         <div class="tog-desc">A Chess960 game skips the repertoire and main line above, which are standard chess. This is its opening instead, as White and as Black: Lichess Chess960 games from the same start position.</div>
         <div class="tog-desc"><strong>Most common move</strong> plays what those players chose most. <strong>Follow the distribution</strong> plays each move as often as they chose it. Either way a personality has no say until the book ends.</div>
@@ -5295,6 +5305,9 @@ let book960 = 'off';
 // from one end to the other, each a group's floor or null for the group the
 // engine's rating is in. Saved as openingRatingFrom / openingRatingTo.
 let bookRatingFrom = null, bookRatingTo = null;
+// The Chess960 book's own band (Dec 2026). Both null: it follows the Database
+// above, as before. Saved as opening960From / opening960To.
+let book960From = null, book960To = null;
 let selectedTempPresetId = 'neutral'; // tracks active temperature preset
 
 // Initialize attractor state
@@ -10341,6 +10354,8 @@ function getBotConfig(){
     openingMinGames: bookMinGames,
     modernOnly:      bookModern,
     opening960:      book960,
+    opening960From:  book960From,
+    opening960To:    book960To,
     openingRatingFrom: bookRatingFrom,
     openingRatingTo:   bookRatingTo,
     repSlots:        { white: _repSlotsForConfig('white'), black: _repSlotsForConfig('black') },
@@ -10737,6 +10752,9 @@ function applyBotConfig(cfg){
     _syncBookMinGames();
     bookModern = !!cfg.modernOnly;
     // A bot saved before the setting plays Chess960 from move 1, as it did.
+    book960From = _bandPick(cfg.opening960From);
+    book960To   = _bandPick(cfg.opening960To);
+    _sync960Band();
     setBook960(cfg.opening960);
     repSlots.white.length = 0;
     repSlots.black.length = 0;
@@ -12006,7 +12024,7 @@ function lbcMatchChange(){
 // step that happens on Lichess has its link; the token link ticks the one
 // permission the bot needs (bot:play — playing, and reading and answering
 // challenges), and the upgrade happens in this popup once the token is in.
-const LBC_TOKEN_URL = 'https://lichess.org/account/oauth/token/create?scopes[]=bot:play&scopes[]=preference:read&scopes[]=preference:write&description=Blundermind+bot';
+const LBC_TOKEN_URL = 'https://lichess.org/account/oauth/token/create?scopes[]=bot:play&scopes[]=preference:read&scopes[]=preference:write&scopes[]=challenge:write&description=Blundermind+bot';
 // Folded until asked for, whether or not a token is saved.
 function _lbcGuide(){
   const a = (href, text) => '<a href="' + href.replace(/&/g, '&amp;') + '" target="_blank" rel="noopener">' + text + ' ↗</a>';
@@ -12031,7 +12049,7 @@ function _lbcGuide(){
       'Connect checks this too, and can set it for you ' +
       '(In casual games only: not in rated ones). The player needs it on in their own preferences too.</li>' +
     '<li><b>Make a token</b> — the key that lets this page play as your bot. Check that Lichess shows the bot’s name at ' +
-      'the top right, not yours, then ' + a(LBC_TOKEN_URL, 'make a token') + '. The bot permission (and permission to read and set its takeback preference) is already ticked: ' +
+      'the top right, not yours, then ' + a(LBC_TOKEN_URL, 'make a token') + '. The bot permission (and permission to read and set its takeback preference, and to send a rematch challenge) is already ticked: ' +
       'scroll down, press <b>Create</b>, and copy the token (it starts with lip_). Lichess shows it only once. Keep it ' +
       'private — anyone who has it can play as your bot.</li>' +
     '<li><b>Upgrade to a bot account: paste the token below and press Connect.</b> The new account isn’t a bot account ' +
@@ -16530,12 +16548,32 @@ function _syncBandNotes(){
   // setElo can run before the script has reached bookRatingFrom's declaration.
   try { bookRatingFrom; } catch(e) { return; }
   document.querySelectorAll('.ml-band-note').forEach(el => { el.textContent = _bandNoteText(); });
+  _sync960Band();
+}
+// The Chess960 row's own rating lists: filled once, kept in step with the state.
+function _sync960Band(){
+  const f = document.getElementById('b960-from'), t = document.getElementById('b960-to');
+  if(!f || !t) return;
+  const opts = sel => '<option value=""' + (sel == null ? ' selected' : '') + '>' + (book960From == null && book960To == null ? 'Follow the Database' : 'The engine’s group') + '</option>' +
+    BAND_GROUPS.map(g => '<option value="' + g + '"' + (sel === g ? ' selected' : '') + '>' + _bandGroupText(g) + '</option>').join('');
+  f.innerHTML = opts(book960From); t.innerHTML = opts(book960To);
   const n = document.getElementById('b960-db-note');
   if(!n) return;
-  n.textContent = bookSource === 'band'
-    ? 'Its games: ' + _bandDescribe(true) + ', the custom band in the Main Line’s Database above.'
-    : 'Its games: ' + _bandDescribe(false) + (bookSource === 'masters' ? ' (Masters has no Chess960 games)' : '') +
-      '. For more, choose Lichess DB, custom band in the Main Line’s Database above.';
+  if(book960From != null || book960To != null){
+    const elo = typeof currentElo !== 'undefined' ? currentElo : 1500;
+    n.textContent = 'Its games: Lichess games rated ' + _bandRangeText(_bandGroups(elo, book960From, book960To)) +
+      ', set here, whatever the Main Line’s Database is (Masters has no Chess960 games).';
+  } else {
+    n.textContent = bookSource === 'band'
+      ? 'Its games: ' + _bandDescribe(true) + ', the custom band in the Main Line’s Database above.'
+      : 'Its games: ' + _bandDescribe(false) + (bookSource === 'masters' ? ' (Masters has no Chess960 games)' : '') +
+        '. Choose a range above to widen or narrow it without touching the Main Line.';
+  }
+}
+function onBook960BandChange(){
+  book960From = _bandPick(document.getElementById('b960-from').value);
+  book960To   = _bandPick(document.getElementById('b960-to').value);
+  _sync960Band();
 }
 
 /* ── Opening Repertoire: ticked lines under each opening ─────────────────────
