@@ -15,12 +15,29 @@ const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1100, height: 1000 } });
 const errors = [];
 page.on('pageerror', e => errors.push(String(e)));
-await page.route('https://lichess.org/api/games/user/**', r => r.fulfill({ status: 200, contentType: 'application/x-ndjson', body }));
+// Lichess stand-in: newest first, honours until= and max=, but never sends more than 20 games a request
+const all = body.split('\n').filter(Boolean).map(l => JSON.parse(l));
+let requests = 0;
+await page.route('https://lichess.org/api/games/user/**', r => {
+  requests++;
+  const u = new URL(r.request().url()), until = +u.searchParams.get('until') || Infinity, max = +u.searchParams.get('max');
+  const part = all.filter(g => g.createdAt <= until).slice(0, Math.min(20, max));
+  r.fulfill({ status: 200, contentType: 'application/x-ndjson', body: part.map(g => JSON.stringify(g)).join('\n') + '\n' });
+});
 await page.goto(APP);
 await page.waitForSelector('#sfUser', { timeout: 30000 });
 await page.fill('#sfUser', 'TestUser');
 await page.selectOption('#sfGames', '150');
 await page.click('#sfRun');
+// the file holds fewer games than asked for: Lichess runs dry and the person is asked
+await page.waitForSelector('[role=alertdialog]', { timeout: 120000 });
+const ask = await page.textContent('[role=alertdialog]');
+check(new RegExp('Only able to download ' + all.length + ' games').test(ask), 'the short count is announced', ask.slice(0, 80));
+check(requests >= 3, 'it asked again for older games until Lichess ran dry', requests);
+await page.click('[role=alertdialog] [data-a=retry]');
+await page.waitForSelector('[role=alertdialog]', { timeout: 120000 });
+check(true, 'Try again asks Lichess once more and the question comes back');
+await page.click('[role=alertdialog] [data-a=proceed]');
 await page.waitForSelector('#sfChart svg', { timeout: 20 * 60 * 1000 });
 const res = await page.evaluate(() => {
   const r = window._styleFitResult;
@@ -56,6 +73,21 @@ const vals = Object.assign({}, cfg && cfg.attractorValues, cfg && cfg.pieceValue
 const sumAbs = Object.values(vals).reduce((a, v) => a + Math.abs(v), 0);
 console.log('builder:', JSON.stringify({ elo: cfg && cfg.elo, temp: cfg && cfg.maia3Temp, budget: cfg && cfg.cpBudget, floor: cfg && cfg.hardFloorCp, nonzero: Object.entries(vals).filter(e => e[1]) }));
 check(from ? sumAbs > 0 && cfg.cpBudget > 0 && cfg.cpBudget <= 300 : true, 'controls and a budget arrived', [sumAbs, cfg && cfg.cpBudget]);
+// openings: the repertoire the player's games gave, with a depth for each opening
+const rep = await page.evaluate(() => {
+  const f = document.getElementById('botModalFrame').contentWindow, c = f.getBotConfig();
+  const ops = side => (c.repSlots[side] || []).filter(s => !s.none).map(s => ({ fam: s.fam, pct: s.pct, lines: s.lines.length, depth: s.depth, forks: Object.keys(s.fork || {}).length }));
+  const tot = side => (c.repSlots[side] || []).reduce((a, s) => a + (+s.pct || 0), 0);
+  botApplyPanelConfig(c, true);   // the page reads the builder's config the way Start would
+  return { white: ops('white'), black: ops('black'), totW: tot('white'), totB: tot('black'), repW: c.openingRepWhite, mainW: c.openingMainLineWhite,
+    page: (botOpeningConfig.white || []).map(s => !!s.depth) };
+});
+console.log(JSON.stringify(rep));
+check(rep.white.length > 0 && rep.black.length > 0, 'both colours got openings', [rep.white.length, rep.black.length]);
+check(rep.totW === 100 && rep.totB === 100, 'shares add up to 100 per colour', [rep.totW, rep.totB]);
+check(rep.white.every(s => s.depth && s.depth.dist && Object.keys(s.depth.dist).length), 'every opening has a depth distribution');
+check(rep.repW === true && rep.mainW === false, 'repertoire on, Main Line off');
+check(rep.page.length > 0 && rep.page.every(Boolean), 'the page passes the depth on to the engine');
 await page.screenshot({ path: process.env.SHOT || 'stylefit.png', fullPage: false });
 check(errors.length === 0, 'no page errors', errors.slice(0, 3));
 await browser.close();

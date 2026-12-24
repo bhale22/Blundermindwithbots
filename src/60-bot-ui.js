@@ -2427,6 +2427,7 @@ function botApplyPanelConfig(cfg, applyOnly, opts) {
       out.lines = s.lines.map(function(L) { return { code: L.code || '', name: L.name || '', moves: String(L.moves || '') }; });
       out.fork = JSON.parse(JSON.stringify(s.fork || {}));
     }
+    if (s.depth && typeof s.depth === 'object') out.depth = JSON.parse(JSON.stringify(s.depth));
     return out;
   };
   // "No opening sequence" is a slot in the builder's list, with a percentage

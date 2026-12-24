@@ -1327,13 +1327,21 @@ body.rs-highvis [style*="font-size:10px"]{font-size:14px !important;}
 .rep-dlbl{font-family:var(--font-m);font-size:8px;letter-spacing:0.12em;text-transform:uppercase;color:var(--text-dim);}
 .rep-hint{font-family:var(--font-m);font-size:9px;line-height:1.5;color:var(--text-dim);}
 .rep-tlist{list-style:none;margin:0;padding:0;display:grid;gap:5px;}
-.rep-tlist li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:start;
+.rep-tlist li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:start;
   font-family:var(--font-m);font-size:9px;color:var(--text-primary);}
 .rep-tname{min-width:0;overflow-wrap:anywhere;}
 .rep-fork{display:grid;gap:4px;padding:6px 8px;border:0.5px solid var(--border);border-radius:var(--r);background:var(--carbon-surface);}
 .rep-fafter{font-family:var(--font-m);font-size:9px;color:var(--text-secondary);overflow-wrap:anywhere;}
 .rep-fopt{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:8px;align-items:center;font-family:var(--font-m);font-size:9px;}
 .rep-fpct{white-space:nowrap;color:var(--text-dim);}
+.rep-lpct{white-space:nowrap;color:var(--text-dim);font-size:10px;text-align:right;}
+.rep-lpct input{width:42px;padding:2px 4px;font-family:var(--font-m);font-size:10px;color:var(--amber-bright);background:var(--carbon-raise);
+  border:0.5px solid var(--border);border-radius:var(--r);}
+.rep-lpct .rep-lfixed{font-size:9px;opacity:.75;}
+.rep-depth{display:grid;gap:5px;padding:6px 8px;border:0.5px solid var(--border);border-radius:var(--r);background:var(--carbon-surface);font-size:10px;color:var(--text-dim);}
+.rep-depth select,.rep-depth input{font-family:var(--font-m);font-size:10px;color:var(--amber-bright);background:var(--carbon-raise);
+  border:0.5px solid var(--border);border-radius:var(--r);padding:2px 4px;}
+.rep-depth input{width:46px;}
 .rep-fpct input{width:42px;padding:2px 4px;font-family:var(--font-m);font-size:10px;color:var(--amber-bright);background:var(--carbon-raise);
   border:0.5px solid var(--border-amber);border-radius:2px;text-align:center;outline:none;}
 .rep-san{color:var(--text-primary);}
@@ -1346,7 +1354,7 @@ body.rs-highvis [style*="font-size:10px"]{font-size:14px !important;}
   .rep-lrow input{width:18px;height:18px;margin-top:0;}
   .rep-lrow label{font-size:12px;}
   .rep-open{min-height:44px;align-content:center;}
-  .rep-slot .rep-pct input,.rep-fpct input{min-height:44px;width:56px;font-size:12px;}
+  .rep-slot .rep-pct input,.rep-fpct input,.rep-lpct input{min-height:44px;width:56px;font-size:12px;}
   .rep-lock{width:44px;height:44px;}
   .rep-lock svg{width:16px;height:16px;}
   .rep-xpad{width:22px;}
@@ -17068,20 +17076,86 @@ function _repSlotHTML(s, i, color){
       pctBox + x +
     '</div>' + (act ? _repDetailHTML(s, i, forks, color) : '');
 }
+// What share of the opening's games a ticked line gets, if the opponent walks
+// into it: the product of the splits at the bot's own moves along it. A line
+// with no such move on it is the opponent's to reach, so there is nothing to
+// set. adj = the last own-move split on the line, which is the one an edit
+// here changes.
+function _repLineShare(s, L, color){
+  const toks = String(L.moves).split(' '), side = color === 'white' ? 0 : 1, forks = _repSlotForks(s, color);
+  let r = 1, adj = null;
+  for(let n = 0; n < toks.length; n++){
+    if(n % 2 !== side) continue;
+    const par = toks.slice(0, n).join(' '), fi = forks.findIndex(f => f.path === par);
+    if(fi < 0) continue;
+    const w = (_repForkWeights(s, par, forks[fi].kids)[toks[n]] || 0) / 100;
+    adj = { fi, san: toks[n], w, before: r };
+    r *= w;
+  }
+  return { share: r, adj };
+}
+function _repDepthHTML(s, i, color){
+  const d = s.depth, side = color === 'white' ? 0 : 1;
+  const longest = Math.max(0, ...s.lines.map(L => String(L.moves).split(' ').length));
+  const ownMoves = Math.floor((longest + (side === 0 ? 1 : 0)) / 2);
+  const mode = d && d.dist ? 'dist' : d ? 'range' : 'end';
+  let h = '<div class="rep-dlbl">How deep it plays this opening</div><div class="rep-depth">' +
+    '<div><select aria-label="How deep the bot plays ' + _repEsc(s.fam) + '" onchange="onRepDepthMode(\'' + color + '\',' + i + ',this.value)">' +
+      '<option value="end"' + (mode === 'end' ? ' selected' : '') + '>To the end of the ticked lines</option>' +
+      '<option value="range"' + (mode === 'range' ? ' selected' : '') + '>Leaves the book after a set number of its own moves</option>' +
+      (mode === 'dist' ? '<option value="dist" selected>As fitted from a player\u2019s games</option>' : '') +
+    '</select></div>';
+  if(mode === 'range'){
+    h += '<div>after <input type="number" min="0" max="40" step="1" value="' + d.min + '" data-color="' + color + '" data-slot="' + i + '" data-end="min"' +
+         ' oninput="onRepDepthNum(this)" aria-label="Fewest own moves"> to <input type="number" min="0" max="40" step="1" value="' + d.max + '"' +
+         ' data-color="' + color + '" data-slot="' + i + '" data-end="max" oninput="onRepDepthNum(this)" aria-label="Most own moves"> of its own moves' +
+         ' (drawn once a game; the same number twice means always)</div>';
+  } else if(mode === 'dist'){
+    const tot = Object.values(d.dist).reduce((a, v) => a + (+v || 0), 0) || 1;
+    const parts = Object.keys(d.dist).filter(k => +d.dist[k] > 0).sort((a, b) => (a === 'end') - (b === 'end') || (+a - +b))
+      .map(k => Math.round(100 * d.dist[k] / tot) + '% ' + (k === 'end' ? 'to the end' : 'after ' + k));
+    h += '<div>' + _repEsc(parts.join(' \u00b7 ')) + '. Change it to a set number to edit it by hand.</div>';
+  }
+  return h + '<div>Ticked lines run to ' + (ownMoves ? 'its move ' + ownMoves : 'its first move') + '. Once the book is left, no other book plays: Maia or the engine does.</div></div>';
+}
+function onRepDepthMode(color, i, v){
+  const s = repSlots[color][i];
+  if(!s || s.none) return;
+  if(v === 'end') delete s.depth;
+  else if(v === 'range') s.depth = { min: 3, max: 6 };
+  renderRepSlots(color);
+}
+function onRepDepthNum(el){
+  const s = repSlots[el.dataset.color] && repSlots[el.dataset.color][+el.dataset.slot];
+  if(!s || s.none || !s.depth || s.depth.dist) return;
+  const v = Math.max(0, Math.min(40, Math.round(+el.value || 0)));
+  s.depth[el.dataset.end] = v;
+  if(s.depth.min > s.depth.max){
+    if(el.dataset.end === 'min') s.depth.max = v; else s.depth.min = v;
+    const row = el.parentNode; row.querySelectorAll('input').forEach(inp => { inp.value = s.depth[inp.dataset.end]; });
+  }
+}
 function _repDetailHTML(s, i, forks, color){
   const order = s.lines.map((L, li) => ({ L, li }))
     .sort((a, b) => String(a.L.code).localeCompare(String(b.L.code)) || a.L.moves.length - b.L.moves.length);
-  let h = '<div class="rep-detail"><div class="rep-dlbl">Ticked lines</div><ul class="rep-tlist">' +
-    order.map(({ L, li }) =>
-      '<li><div class="rep-tname"><span class="eco-code">' + _repEsc(L.code) + '</span> ' + _repEsc(_repShortName(L.name)) +
+  let h = '<div class="rep-detail"><div class="rep-dlbl">Ticked lines \u00b7 share of this opening\u2019s games</div><ul class="rep-tlist">' +
+    order.map(({ L, li }) => {
+      const sh = _repLineShare(s, L, color);
+      const cell = sh.adj
+        ? '<span class="rep-lpct"><input type="number" min="0" max="100" step="5" value="' + Math.round(sh.share * 100) + '"' +
+          ' data-color="' + color + '" data-slot="' + i + '" data-line="' + li + '" onchange="onRepLinePct(this)"' +
+          ' aria-label="Share of games for ' + _repEsc(_repShortName(L.name)) + '"> %</span>'
+        : '<span class="rep-lpct"><span class="rep-lfixed">' + (s.lines.some(o => o !== L && o.moves.indexOf(L.moves + ' ') === 0) ? 'continues in the lines below' : 'follows the opponent') + '</span></span>';
+      return '<li><div class="rep-tname"><span class="eco-code">' + _repEsc(L.code) + '</span> ' + _repEsc(_repShortName(L.name)) +
         '<div class="rep-lmv">' + _repEsc(_repFmtPath(L.moves)) + '</div></div>' +
-        '<span class="hybrid-remove" onclick="repUntickLine(\'' + color + '\',' + i + ',' + li + ')" title="Untick this line">✕</span></li>'
-    ).join('') + '</ul>';
+        cell +
+        '<span class="hybrid-remove" onclick="repUntickLine(\'' + color + '\',' + i + ',' + li + ')" title="Untick this line">\u2715</span></li>';
+    }).join('') + '</ul>';
   if(forks.length){
     h += '<div class="rep-dlbl">Where the bot chooses</div>' +
       forks.map((f, fi) => _repForkHTML(s, i, f, fi, color)).join('');
   }
-  return h + '</div>';
+  return h + _repDepthHTML(s, i, color) + '</div>';
 }
 function _repForkHTML(s, i, f, fi, color){
   const w = _repForkWeights(s, f.path, f.kids);
@@ -17135,15 +17209,11 @@ function repUntickLine(color, i, li){
   _repRefreshRows(color);
 }
 // A split's other moves keep their proportions and fill what is left.
-function onRepForkPct(el){
-  const color = el.dataset.color, s = repSlots[color] && repSlots[color][+el.dataset.slot];
-  if(!s || s.none) return;
-  const f = _repSlotForks(s, color)[+el.dataset.fork];
-  if(!f) return;
+function _repSetForkShare(s, f, san, val){
   const w = Object.assign({}, _repForkWeights(s, f.path, f.kids));
-  const keys = f.kids.map(k => k.san), idx = keys.indexOf(el.dataset.san);
-  if(idx < 0) return;
-  const val = Math.max(0, Math.min(100, Math.round(+el.value || 0)));
+  const keys = f.kids.map(k => k.san), idx = keys.indexOf(san);
+  if(idx < 0) return null;
+  val = Math.max(0, Math.min(100, Math.round(+val || 0)));
   const others = keys.filter((_, j) => j !== idx), rest = 100 - val;
   const ot = others.reduce((a, k) => a + (+w[k] || 0), 0);
   w[keys[idx]] = val;
@@ -17154,8 +17224,42 @@ function onRepForkPct(el){
     acc += w[k];
   });
   s.fork[f.path] = w;
+  return w;
+}
+// The share boxes beside the ticked lines follow the splits.
+function _repRefreshLineShares(color, slot, root){
+  const s = repSlots[color][slot];
+  if(!s || !root) return;
+  root.querySelectorAll('.rep-lpct input[data-line]').forEach(inp => {
+    const L = s.lines[+inp.dataset.line];
+    if(L && inp !== document.activeElement) inp.value = Math.round(_repLineShare(s, L, color).share * 100);
+  });
+}
+function onRepForkPct(el){
+  const color = el.dataset.color, s = repSlots[color] && repSlots[color][+el.dataset.slot];
+  if(!s || s.none) return;
+  const f = _repSlotForks(s, color)[+el.dataset.fork];
+  if(!f) return;
+  const w = _repSetForkShare(s, f, el.dataset.san, el.value);
+  if(!w) return;
   const box = el.closest('.rep-fork');
   if(box) box.querySelectorAll('input').forEach(inp => { if(inp !== el) inp.value = w[inp.dataset.san]; });
+  _repRefreshLineShares(color, +el.dataset.slot, el.closest('.rep-detail'));
+}
+// Typing a share for a ticked line sets the split at the bot's own last choice
+// on the way to it, so that line gets that share of the opening's games (when
+// the opponent walks into it). The other moves there keep their proportions.
+function onRepLinePct(el){
+  const color = el.dataset.color, s = repSlots[color] && repSlots[color][+el.dataset.slot];
+  const L = s && s.lines[+el.dataset.line];
+  if(!L) return;
+  const sh = _repLineShare(s, L, color);
+  if(!sh.adj) return;
+  const f = _repSlotForks(s, color)[sh.adj.fi];
+  const target = Math.max(0, Math.min(100, Math.round(+el.value || 0))) / 100;
+  const w = sh.adj.before > 0 ? Math.min(1, target / sh.adj.before) : 0;
+  _repSetForkShare(s, f, sh.adj.san, Math.round(w * 100));
+  renderRepSlots(color);
 }
 // Removing an opening hands its share to the other unlocked openings in
 // proportion, so a 60/30/10 that loses the 10 reads 67/33. "No opening
@@ -17222,8 +17326,9 @@ function _repSlotsForConfig(color){
     const keep = _repLineSet(s), fork = {};
     Object.keys(s.fork || {}).forEach(p => { if(keep.has(p)) fork[p] = Object.assign({}, s.fork[p]); });
     _repSlotForks(s, color).forEach(f => { fork[f.path] = Object.assign({}, _repForkWeights(s, f.path, f.kids)); });
+    const depth = s.depth ? { depth: JSON.parse(JSON.stringify(s.depth)) } : {};
     return Object.assign({ fam: s.fam, code: _repSlotCode(s), name: s.fam, pct: +s.pct || 0,
-             lines: s.lines.map(L => ({ code: L.code, name: L.name, moves: L.moves })), fork }, lock);
+             lines: s.lines.map(L => ({ code: L.code, name: L.name, moves: L.moves })), fork }, depth, lock);
   });
 }
 // A config's slots in this list's form. A slot saved before ticking existed is
@@ -17254,6 +17359,7 @@ function _repNormalizeSlots(list, color){
     }
     slot.pct += (+s.pct || 0);
     if(s.locked) slot.locked = true;
+    if(s.depth && typeof s.depth === 'object' && !slot.depth) slot.depth = JSON.parse(JSON.stringify(s.depth));
     if(s.fork && typeof s.fork === 'object') Object.assign(slot.fork, JSON.parse(JSON.stringify(s.fork)));
     lines.forEach(L => { if(!slot.lines.some(x => _repLineKey(x) === _repLineKey(L))) slot.lines.push(L); });
     slot._src.push({ pct: +s.pct || 0, lines, had: has });

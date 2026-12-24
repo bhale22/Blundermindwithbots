@@ -11,7 +11,7 @@
 // way to know which move the Main Line should play.
 import { chromium } from 'playwright';
 
-const BASE = 'http://localhost:3100';
+const BASE = process.env.BASE || 'http://localhost:3100';
 let pass = 0, fail = 0;
 const ok = (name, cond, detail) => {
   if (cond) { pass++; console.log('  ok   ' + name); }
@@ -153,6 +153,18 @@ console.log('\n2   Repertoire alone plays its ticked line, then hands to the eng
   ok('move 4 from the engine: the ticked line ended at 3.Bc4', log[3] && log[3][1] !== 'ECO' && log[3][0] !== '(no move)',
     fmt(log.slice(3)));
   ok('the Main Line book was never asked', asked.play.length === 0, asked.play.join(' | '));
+}
+
+console.log('\n2b  Depth: the Italian is known to two of its own moves, then every book stage is off');
+{
+  const cfg = await buildConfig({ italian: true, rep: true, ml: true });
+  cfg.repSlots.white.find(x => !x.none).depth = { min: 2, max: 2 };
+  const log = await play(cfg, ['e7e5', 'b8c6']);
+  console.log('      ' + fmt(log));
+  ok('1.e4 2.Nf3 from the repertoire', log.slice(0, 2).every(x => x[1] === 'ECO'), fmt(log.slice(0, 2)));
+  ok('3rd move: left the book, so not the line\'s 3.Bc4 as "ECO" and not the Main Line',
+    log[2] && log[2][1] !== 'ECO' && log[2][1] !== 'Book' && log[2][0] !== '(no move)', fmt(log.slice(2)));
+  ok('the Main Line book was not asked after the exit', asked.play.length === 0, asked.play.join(' | '));
 }
 
 console.log('\n3   Main Line alone');

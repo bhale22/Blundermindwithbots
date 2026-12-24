@@ -46,7 +46,7 @@ const STYLEFIT_BENCH_FENS = [
 ];
 const STYLEFIT_SIGNAL_MS = 120;        // per position, see above
 const STYLEFIT_POSITIONS_PER_GAME = 30;
-const STYLEFIT_GAME_COUNTS = [150, 250, 500];
+const STYLEFIT_GAME_COUNTS = [150, 250, 500, 750, 1000];
 
 // Times Maia 3 on the bench positions. Resolves { maiaMs, perPositionMs,
 // runs } and calls onProgress(done, total). Throws if Maia cannot be loaded.
@@ -129,7 +129,7 @@ function openStyleFitSpeedTest() {
       body.innerHTML = 'This computer takes about <b>' + Math.round(t.perPositionMs) + ' ms</b> per move (Maia ' +
         Math.round(t.maiaMs) + ' ms, plus the control signals). Estimated time to analyse:' +
         '<table style="margin:8px 0;">' + rows + '</table>' +
-        '<div style="opacity:.75;">150 games gives a usable profile and 500 a stable one. Keep this tab open and the computer awake while it runs.</div>';
+        '<div style="opacity:.75;">150 games gives a usable profile, 500 a stable one, and 750 or 1000 lets the phase and time-pressure parts fit too. Keep this tab open and the computer awake while it runs.</div>';
       window._styleFitSpeed = t;
     } catch (e) {
       body.textContent = 'Could not time Maia: ' + (e && e.message ? e.message : e);
@@ -191,10 +191,13 @@ async function styleFitBook() {
     const bd = parseFen('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
     return keyOf(bd, 'w', { wK: true, wQ: true, bK: true, bQ: true }, -1);
   };
-  const touch = function (k, fam, cont) {
+  const famPlies = {};   // family -> plies in its longest named line
+  const touch = function (k, fam, cont, eco, name, isEnd) {
     let e = idx.get(k);
-    if (!e) { e = { fams: new Set(), cont: false }; idx.set(k, e); }
+    if (!e) { e = { fams: new Set(), cont: false, eco: null, name: null, endEco: null, endName: null }; idx.set(k, e); }
     e.fams.add(fam); if (cont) e.cont = true;
+    if (isEnd && !e.endName) { e.endEco = eco; e.endName = name; }
+    if (!e.name) { e.eco = eco; e.name = name; }
   };
   let n = 0;
   for (const ln of lines) {
@@ -203,63 +206,94 @@ async function styleFitBook() {
     const sans = f[2].replace(/\d+\./g, ' ').split(/\s+/).filter(Boolean);
     let bd = parseFen('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'), tn = 'w', ep = -1,
         cst = { wK: true, wQ: true, bK: true, bQ: true };
-    touch(startKey(), fam, sans.length > 0);
+    famPlies[fam] = Math.max(famPlies[fam] || 0, sans.length);
+    touch(startKey(), fam, sans.length > 0, f[0], f[1], sans.length === 0);
     for (let i = 0; i < sans.length; i++) {
       const mv = algebraicToMove(sans[i], bd, tn, ep, cst);
       if (!mv) break;
       const ne = computeEP(mv.from, mv.to, bd); cst = updateCastling(mv.from, mv.to, bd[mv.from], cst);
       bd = applyMove(mv.from, mv.to, bd, ep, mv.promo || 'Q'); ep = ne; tn = tn === 'w' ? 'b' : 'w';
-      touch(keyOf(bd, tn, cst, ep), fam, i < sans.length - 1);
+      touch(keyOf(bd, tn, cst, ep), fam, i < sans.length - 1, f[0], f[1], i === sans.length - 1);
     }
     if (++n % 400 === 0) await new Promise(function (r) { setTimeout(r, 0); });
   }
-  _sfBook = { idx: idx, keyOf: keyOf };
+  _sfBook = { idx: idx, keyOf: keyOf, famPlies: famPlies };
   return _sfBook;
 }
 
 // The player's standard games from Lichess, newest first, as
-// { id, uci[], side, elo:{w,b}, initial, clocks, judg }. A token is optional
-// (it raises the rate limit). clocks and Lichess's own analysis come along
-// when the game has them: they let the report split out time trouble and
-// mistakes.
-async function styleFitFetchGames(user, max, speed, token, onProgress, signal) {
-  const url = 'https://lichess.org/api/games/user/' + encodeURIComponent(user) +
-    '?max=' + max + '&rated=true&perfType=' + encodeURIComponent(speed) +
-    '&moves=true&tags=false&opening=false&clocks=true&evals=true&sort=dateDesc';
+// { id, createdAt, uci[], san[], side, elo:{w,b}, initial, clocks, judg }. A
+// token is optional (it raises Lichess's rate limit). clocks and Lichess's own
+// analysis come along when the game has them: they let the report split out
+// time trouble and mistakes.
+//
+// Lichess may end the stream before `max` games (rate limiting, a dropped
+// connection), so this asks again for the games OLDER than the oldest one it
+// has (`until`), skipping any it already holds, until it has `max` or Lichess
+// has no more to give. `have` lets a later call carry on from an earlier one.
+// Resolves { games, short } — short = fewer than asked for.
+async function styleFitFetchGames(user, max, speed, token, onProgress, signal, have) {
+  const games = have ? have.slice() : [], seen = new Set(games.map(function (g) { return g.id; }));
+  let until = games.length ? Math.min.apply(null, games.map(function (g) { return g.createdAt; })) - 1 : null;
+  let empty = 0, waits = 0, lastErr = null;
   const headers = { Accept: 'application/x-ndjson' };
   if (token) headers.Authorization = 'Bearer ' + token;
-  const res = await fetch(url, { headers: headers, signal: signal });
-  if (res.status === 404) throw new Error('Lichess has no player called ' + user);
-  if (res.status === 429) throw new Error('Lichess asked for a pause (too many requests). Try again in a minute.');
-  if (!res.ok) throw new Error('Lichess answered ' + res.status);
-  const reader = res.body.getReader(), dec = new TextDecoder();
-  let buf = '', games = [];
-  const take = function (line) {
+  const take = function (line, st) {
     if (!line.trim()) return;
     const g = JSON.parse(line);
-    if (g.variant && g.variant !== 'standard') return;
+    if (g.createdAt != null && (st.oldest == null || g.createdAt < st.oldest)) st.oldest = g.createdAt;
+    st.seen++;
+    if (seen.has(g.id)) return;
+    seen.add(g.id); st.fresh++;
+    if ((g.variant && g.variant !== 'standard') || g.initialFen) return;   // a game from a set-up position is not a normal opening
     const wn = g.players && g.players.white && g.players.white.user && g.players.white.user.name;
     const side = wn && wn.toLowerCase() === user.toLowerCase() ? 'w' : 'b';
-    const uci = styleFitSanToUci((g.moves || '').split(' ').filter(Boolean));
+    const san = (g.moves || '').split(' ').filter(Boolean);
+    const uci = styleFitSanToUci(san);
     if (!uci) return;
     let judg = null;
     if (g.analysis && g.analysis.length) {
       judg = g.analysis.map(function (a) { return a && a.judgment ? a.judgment.name : null; });
     }
-    games.push({ id: g.id, uci: uci, side: side,
+    games.push({ id: g.id, createdAt: g.createdAt || 0, uci: uci, san: san, side: side,
       elo: { w: (g.players.white.rating || 1500), b: (g.players.black.rating || 1500) },
       initial: g.clock ? g.clock.initial : null, clocks: g.clocks || null, judg: judg });
     if (onProgress) onProgress(games.length);
   };
-  for (;;) {
-    const r = await reader.read();
-    if (r.done) break;
-    buf += dec.decode(r.value, { stream: true });
-    let k;
-    while ((k = buf.indexOf('\n')) >= 0) { take(buf.slice(0, k)); buf = buf.slice(k + 1); }
+  for (let round = 0; games.length < max && round < 40; round++) {
+    const url = 'https://lichess.org/api/games/user/' + encodeURIComponent(user) +
+      '?max=' + Math.max(20, max - games.length + 5) + '&rated=true&perfType=' + encodeURIComponent(speed) +
+      '&moves=true&tags=false&opening=false&clocks=true&evals=true&sort=dateDesc' + (until != null ? '&until=' + until : '');
+    const st = { oldest: null, seen: 0, fresh: 0 };
+    let res;
+    try { res = await fetch(url, { headers: headers, signal: signal }); } catch (e) { lastErr = e; break; }
+    if (res.status === 404) throw new Error('Lichess has no player called ' + user);
+    if (res.status === 429) {
+      // Asked to slow down: wait a minute and go on, three times at most.
+      if (++waits > 3) { lastErr = new Error('Lichess asked for a pause (too many requests).'); break; }
+      if (onProgress) onProgress(games.length, 'Lichess asked for a pause; waiting a minute\u2026');
+      await new Promise(function (r) { setTimeout(r, 60000); });
+      round--; continue;
+    }
+    if (!res.ok) { if (!games.length) throw new Error('Lichess answered ' + res.status); lastErr = new Error('Lichess answered ' + res.status); break; }
+    try {
+      const reader = res.body.getReader(), dec = new TextDecoder();
+      let buf = '';
+      for (;;) {
+        const r = await reader.read();
+        if (r.done) break;
+        buf += dec.decode(r.value, { stream: true });
+        let k;
+        while ((k = buf.indexOf('\n')) >= 0) { take(buf.slice(0, k), st); buf = buf.slice(k + 1); }
+      }
+      take(buf, st);
+    } catch (e) { lastErr = e; }   // a dropped stream: what arrived counts, and the next round goes on from it
+    if (st.fresh === 0) { if (++empty >= 2) break; } else empty = 0;
+    if (st.oldest == null) break;
+    until = st.oldest - 1;
+    if (games.length < max) await new Promise(function (r) { setTimeout(r, 1500); });
   }
-  take(buf);
-  return games;
+  return { games: games.slice(0, max), short: games.length < max, error: lastErr };
 }
 
 // SAN moves → UCI by replaying them on the page's own rules; null if one fails.
@@ -296,7 +330,7 @@ async function styleFitRowsForGame(G, book) {
   const idx = book.idx, par = G.side === 'w' ? 0 : 1;
   let bd = parseFen('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'), tn = 'w', ep = -1,
       cst = { wK: true, wQ: true, bK: true, bQ: true };
-  let inBook = true, cls = 'ended', pm = 0, lastFams = null;
+  let inBook = true, cls = 'ended', pm = 0, lastFams = null, bookPlies = G.uci.length, lastE = null;
   const famScore = {};
   const see = function () {
     const e = idx.get(book.keyOf(bd, tn, cst, ep));
@@ -304,11 +338,11 @@ async function styleFitRowsForGame(G, book) {
     e.fams.forEach(function (f) { famScore[f] = (famScore[f] || 0) + 1; });
     return e;
   };
-  let here = see(); if (here) lastFams = here.fams;
+  let here = see(); if (here) { lastFams = here.fams; lastE = here; }
   for (let ply = 0; ply < G.uci.length; ply++) {
     const played = G.uci[ply], mover = tn;
     // A book position that no named line goes on from: the book has run out.
-    if (inBook && here && !here.cont) { inBook = false; cls = 'ran_out'; }
+    if (inBook && here && !here.cont) { inBook = false; cls = 'ran_out'; bookPlies = ply; }
     if (!inBook && mover === G.side) {
       const fen = boardToFen(bd, tn, cst, ep);
       const p = await maia3GetMoveProbs(fen, Math.max(600, Math.min(2600, G.elo[mover])));
@@ -344,9 +378,9 @@ async function styleFitRowsForGame(G, book) {
     bd = applyMove(mv.from, mv.to, bd, ep, mv.promo || 'Q'); ep = ne; tn = tn === 'w' ? 'b' : 'w';
     if (inBook) {
       here = see();
-      if (here) lastFams = here.fams;
+      if (here) { lastFams = here.fams; lastE = here; }
       else {   // this move left the book; if it was the player's, it does not count as a move made in book
-        inBook = false;
+        inBook = false; bookPlies = ply;
         if (mover === G.side) { cls = 'player_left'; pm--; } else cls = 'opp_left';
       }
     }
@@ -360,14 +394,19 @@ async function styleFitRowsForGame(G, book) {
     });
     if (tie) fam = '(shared early moves)';
   }
-  return { rows: rows, rec: { side: G.side, fam: fam, cls: cls, m: pm } };
+  // path = the moves played while still in the book; eco/name = the table's name for where it ended
+  return { rows: rows, rec: { side: G.side, fam: fam, cls: cls, m: pm, path: (G.san || []).slice(0, bookPlies),
+    eco: lastE ? (lastE.endEco || lastE.eco) : '', name: lastE ? (lastE.endName || lastE.name) : fam } };
 }
 
 // Life-table estimate of how many of their own moves a player makes in a line
 // before leaving it. Games where the opponent left first, or the line ran out,
 // count only up to that point (they are censored, not departures).
-function styleFitDepth(recs, maxk) {
-  maxk = maxk || 14;
+// Returns the hazard h[k] (left at their k-th move / had a named move there),
+// the survival S, and the median departure move. prior = hazards to shrink
+// toward (the player's overall figure for that colour); c = games' worth of it.
+function styleFitDepth(recs, maxk, prior, c) {
+  maxk = maxk || 14; c = c == null ? 10 : c;
   const at = new Array(maxk + 2).fill(0), left = new Array(maxk + 2).fill(0);
   recs.forEach(function (r) {
     const top = r.cls === 'player_left' ? r.m + 1 : r.m;
@@ -375,29 +414,106 @@ function styleFitDepth(recs, maxk) {
     if (r.cls === 'player_left' && r.m + 1 <= maxk) left[r.m + 1]++;
   });
   let S = 1, median = null;
+  const h = [0], Sk = [1];
   for (let k = 1; k <= maxk; k++) {
-    if (at[k]) S *= 1 - left[k] / at[k];
+    const pr = prior ? prior[k] || 0 : 0;
+    const hk = (at[k] + (prior ? c : 0)) > 0 ? (left[k] + (prior ? c * pr : 0)) / (at[k] + (prior ? c : 0)) : 0;
+    h.push(hk); S *= 1 - hk; Sk.push(S);
     if (median == null && S < 0.5) median = k;
   }
-  return { median: median, S: S };
+  return { median: median, S: S, h: h, Sk: Sk };
 }
 
-// The opening part of the report: per colour, the families played and how far
-// into each the player usually stays.
-function styleFitOpenings(recs) {
+// A depth distribution for a bot slot, in the builder's form: the number of its
+// own moves it plays from the book before leaving ("4" = leaves on its 5th),
+// or "end" = follows the ticked lines to their end.
+function styleFitDepthDist(d) {
+  const out = {};
+  for (let k = 1; k < d.Sk.length; k++) {
+    const p = d.Sk[k - 1] - d.Sk[k];
+    if (p > 0.004) out[String(k - 1)] = +p.toFixed(3);
+  }
+  const end = d.Sk[d.Sk.length - 1];
+  if (end > 0.004) out.end = +end.toFixed(3);
+  return out;
+}
+
+// The opening part of the report: per colour, the families played, how far
+// into each the player usually stays, and where the table's names run out
+// (a line's depth is only readable next to that).
+function styleFitOpenings(recs, book) {
   const out = {};
   ['w', 'b'].forEach(function (side) {
     const mine = recs.filter(function (r) { return r.side === side; });
     const by = {};
     mine.forEach(function (r) { (by[r.fam] = by[r.fam] || []).push(r); });
-    out[side] = { n: mine.length, overall: styleFitDepth(mine),
+    const all = styleFitDepth(mine);
+    out[side] = { n: mine.length, overall: all,
       fams: Object.keys(by).map(function (f) {
         const d = styleFitDepth(by[f]);
+        const plies = book && book.famPlies ? book.famPlies[f] || 0 : 0;
+        const ranOut = by[f].filter(function (r) { return r.cls === 'ran_out'; }).length / by[f].length;
         return { fam: f, n: by[f].length, share: by[f].length / mine.length, median: by[f].length >= 15 ? d.median : undefined,
-          stays: d.S };
-      }).sort(function (a, b) { return b.n - a.n; }).slice(0, 6) };
+          stays: d.S, ranOut: ranOut, ceil: side === 'w' ? Math.ceil(plies / 2) : Math.floor(plies / 2) };
+      }).sort(function (a, b) { return b.n - a.n; }).slice(0, 8) };
   });
   return out;
+}
+
+// The opening repertoire for a bot, in the builder's slot form, from the
+// games: one slot per family the player uses (at its share of their games),
+// the lines they actually played in it, the split wherever they chose between
+// moves, and a depth drawn from how far they stay in it. What is left over
+// (rare openings, early positions shared by several) goes to "No opening
+// sequence", i.e. the bot's own moves from move 1.
+function styleFitRepertoire(recs, side) {
+  const mine = recs.filter(function (r) { return r.side === side; });
+  const color = side === 'w' ? 'white' : 'black', par = side === 'w' ? 0 : 1;
+  if (mine.length < 20) return { slots: [], nonePct: 100 };
+  const prior = styleFitDepth(mine).h;
+  const by = {};
+  mine.forEach(function (r) { if (r.fam.charAt(0) !== '(' && r.path.length) (by[r.fam] = by[r.fam] || []).push(r); });
+  const fams = Object.keys(by).filter(function (f) { return by[f].length >= Math.max(3, Math.ceil(0.03 * mine.length)); })
+    .sort(function (a, b) { return by[b].length - by[a].length; }).slice(0, 8);
+  const pcts = fams.map(function (f) { return Math.floor(100 * by[f].length / mine.length); });
+  const slots = [];
+  fams.forEach(function (f, i) {
+    if (!pcts[i]) return;
+    // the distinct paths, with how often; rare ones dropped unless nothing else is left
+    const cnt = {}, name = {};
+    by[f].forEach(function (r) { const k = r.path.join(' '); cnt[k] = (cnt[k] || 0) + 1; name[k] = { code: r.eco || '', name: r.name || f }; });
+    let keys = Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; });
+    const common = keys.filter(function (k) { return cnt[k] >= 2; });
+    keys = (common.length ? common : keys.slice(0, 3)).slice(0, 30);
+    // the split at each of the player's own choices, from the games that went through
+    const through = {};
+    keys.forEach(function (k) {
+      const t = k.split(' ');
+      for (let n = 0; n < t.length; n++) {
+        if (n % 2 !== par) continue;
+        const pp = t.slice(0, n).join(' ');
+        (through[pp] = through[pp] || {})[t[n]] = (through[pp][t[n]] || 0) + cnt[k];
+      }
+    });
+    const fork = {};
+    Object.keys(through).forEach(function (pp) {
+      const sans = Object.keys(through[pp]);
+      if (sans.length < 2) return;
+      const tot = sans.reduce(function (a, k) { return a + through[pp][k]; }, 0);
+      const w = {}; let acc = 0;
+      sans.forEach(function (k, j) {
+        w[k] = j === sans.length - 1 ? 100 - acc : Math.round(100 * through[pp][k] / tot);
+        acc += w[k];
+      });
+      fork[pp] = w;
+    });
+    const d = styleFitDepth(by[f], 14, prior);
+    slots.push({ fam: f, code: name[keys[0]].code, name: f, pct: pcts[i],
+      lines: keys.map(function (k) { return { code: name[k].code, name: name[k].name, moves: k }; }),
+      fork: fork, depth: { dist: styleFitDepthDist(d) } });
+  });
+  const used = slots.reduce(function (a, x) { return a + x.pct; }, 0);
+  return { slots: slots, nonePct: 100 - used };
 }
 
 // The parts of the game the report can show. 'all' feeds the bot.
@@ -423,11 +539,20 @@ async function styleFitAnalyse(opts) {
   const savedGlobals = { turn: turn, castling: castling, epSq: epSq };
   say('Loading the opening list\u2026');
   const book = await styleFitBook();
-  say('Asking Lichess for ' + opts.user + '\u2019s games\u2026');
-  let games;
+  let games = [];
   try {
-    games = await styleFitFetchGames(opts.user, opts.games, opts.speed, opts.token,
-      function (n) { say('Fetched ' + n + ' games\u2026'); }, abort.signal);
+    for (;;) {
+      say(games.length ? 'Asking Lichess for more of ' + opts.user + '\u2019s games\u2026' : 'Asking Lichess for ' + opts.user + '\u2019s games\u2026');
+      const r = await styleFitFetchGames(opts.user, opts.games, opts.speed, opts.token,
+        function (n, note) { say(note || 'Fetched ' + n + ' games\u2026'); }, abort.signal, games);
+      games = r.games;
+      if (!r.short || !opts.onShort) break;
+      // Lichess gave fewer than asked for: the person chooses.
+      const choice = await opts.onShort(games.length, opts.games);
+      if (choice === 'retry') continue;
+      if (choice === 'cancel') throw new Error('Stopped.');
+      break;
+    }
   } finally { turn = savedGlobals.turn; castling = savedGlobals.castling; epSq = savedGlobals.epSq; }
   if (games.length < 20) throw new Error('Only ' + games.length + ' usable ' + opts.speed + ' games found; at least 20 are needed (150 for a usable profile).');
   if (!_maiaReady) {
@@ -473,7 +598,8 @@ async function styleFitAnalyse(opts) {
     meanElo: mine.reduce(function (a, b) { return a + b; }, 0) / mine.length,
     nAnalysed: games.filter(function (g) { return g.judg; }).length,
     nClocks: games.filter(function (g) { return g.clocks; }).length,
-    openings: styleFitOpenings(recs) };
+    openings: styleFitOpenings(recs, book),
+    repertoire: { w: styleFitRepertoire(recs, 'w'), b: styleFitRepertoire(recs, 'b') } };
 }
 
 // ── The bot ────────────────────────────────────────────────────────────────
@@ -484,7 +610,7 @@ async function styleFitAnalyse(opts) {
 // is the one that makes the biggest of them come out right. Temperature is the
 // fit's. (The builder applies Maia's temperature first and the personality
 // after it, which is the order the fit was done in.)
-function styleFitBotConfig(res, seriesId) {
+function styleFitBotConfig(res, seriesId, withOpenings) {
   const s = res.series.filter(function (x) { return x.id === seriesId; })[0];
   if (!s || !s.fit) throw new Error('That part of the game has too few moves to build a bot from.');
   const f = s.fit, beta = {};
@@ -516,12 +642,33 @@ function styleFitBotConfig(res, seriesId) {
     botName: res.user + ' (style fit)',
   });
   delete cfg.personalityId; delete cfg.personalityName; delete cfg.badDayMode;
-  return { cfg: cfg, summary: { elo: elo, temp: temp, budget: budget, capped: capped, attractors: attractors, pieces: pieces } };
+  // The player's openings, each with how deep they know it. Repertoire on, the
+  // Main Line and the engine's book off: the bot then leaves the book where the
+  // player does instead of being carried further by a database.
+  const opening = { white: 0, black: 0 };
+  if (withOpenings && res.repertoire) {
+    const slotsFor = function (side) {
+      const r = res.repertoire[side];
+      if (!r.slots.length) return null;
+      const list = JSON.parse(JSON.stringify(r.slots));
+      if (r.nonePct > 0) list.unshift({ code: '', name: 'No opening sequence', pct: r.nonePct, none: true });
+      return list;
+    };
+    cfg.repSlots = { white: slotsFor('w') || [], black: slotsFor('b') || [] };
+    [['white', 'w'], ['black', 'b']].forEach(function (c) {
+      const on = !!(cfg.repSlots[c[0]] && cfg.repSlots[c[0]].length);
+      const C = c[0] === 'white' ? 'White' : 'Black';
+      cfg['openingRep' + C] = on; cfg['openingMainLine' + C] = false; cfg['openingMode' + C] = on ? 'repertoire' : 'off';
+      opening[c[0]] = on ? cfg.repSlots[c[0]].filter(function (x) { return !x.none; }).length : 0;
+    });
+    cfg.openingBook = false;
+  }
+  return { cfg: cfg, summary: { elo: elo, temp: temp, budget: budget, capped: capped, attractors: attractors, pieces: pieces, opening: opening } };
 }
 
 // Put the fitted bot in the builder, and open it.
-function styleFitOpenBot(res, seriesId) {
-  const b = styleFitBotConfig(res, seriesId);
+function styleFitOpenBot(res, seriesId, withOpenings) {
+  const b = styleFitBotConfig(res, seriesId, withOpenings);
   // A quick-start pick made earlier would be applied on top of the bot and win.
   window._quickBotPanelPick = null; window._quickBotLastPick = null;
   if (typeof _panelPushConfig === 'function') _panelPushConfig(b.cfg);
@@ -573,15 +720,20 @@ function styleFitOpeningsHTML(op) {
     const o = op[side];
     if (!o.n) return '';
     const rows = o.fams.map(function (f) {
-      return '<tr><td style="padding:1px 10px 1px 0;">' + f.fam + '</td><td style="text-align:right;padding-right:10px;">' + Math.round(f.share * 100) + '%</td>' +
-        '<td>' + (f.median === undefined ? '<span style="opacity:.5;">too few games</span>' : (f.median ? 'usually out by move ' + f.median : 'stays in the named lines')) + '</td></tr>';
+      let depth;
+      if (f.median === undefined) depth = '<span style="opacity:.5;">too few games</span>';
+      else if (f.ranOut >= 0.5 && !f.median) depth = 'knows it to the end of the named lines (move ' + f.ceil + ')';
+      else if (!f.median) depth = 'stays in the named lines (they run to move ' + f.ceil + ')';
+      else depth = 'usually leaves at move ' + f.median + '<span style="opacity:.6;"> \u00b7 named lines run to move ' + f.ceil + '</span>';
+      return '<tr><td style="padding:1px 10px 1px 0;">' + f.fam + '</td><td style="text-align:right;padding-right:6px;opacity:.7;">' + f.n + '</td>' +
+        '<td style="text-align:right;padding-right:10px;">' + Math.round(f.share * 100) + '%</td><td>' + depth + '</td></tr>';
     }).join('');
     return '<div style="margin:6px 0 2px;font-weight:600;">As ' + name + ' (' + o.n + ' games' +
       (o.overall.median ? ', typically leaves the book at move ' + o.overall.median : '') + ')</div>' +
-      '<table style="font-size:12px;">' + rows + '</table>';
+      '<table style="font-size:12px;"><tr style="opacity:.6;"><td>Opening</td><td style="text-align:right;padding-right:6px;">Games</td><td style="text-align:right;padding-right:10px;">Share</td><td>How deep</td></tr>' + rows + '</table>';
   };
   return one('w', 'White') + one('b', 'Black') +
-    '<div style="opacity:.6;font-size:11px;margin-top:4px;">Book = the named lines in the site\u2019s opening list. \u201cLeaves\u201d counts only moves the player chose, not the opponent\u2019s.</div>';
+    '<div style="opacity:.6;font-size:11px;margin-top:4px;">Book = the named lines in the site\u2019s opening list, which are short: a depth is only readable beside where the names run out. \u201cLeaves\u201d counts only moves the player chose, not the opponent\u2019s, and means \u201cleft the named lines\u201d, not \u201cmade a mistake\u201d.</div>';
 }
 
 // The whole report: summary, chips, chart, per-part table, openings, bot button.
@@ -600,9 +752,10 @@ function styleFitReport(res, host) {
     '<div style="font-weight:600;margin-bottom:4px;">Make a bot that plays like ' + res.user + '</div>' +
     '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><select id="sfBotFrom" style="padding:5px;">' +
     makeable.map(function (s) { return '<option value="' + s.id + '">' + s.label + '</option>'; }).join('') +
-    '</select><button type="button" id="sfBotGo" style="padding:6px 14px;">Open in the Bot Builder</button></div>' +
+    '</select><select id="sfBotOpen" style="padding:5px;"><option value="1">With their openings and book depth</option><option value="0">Without openings</option></select>' +
+    '<button type="button" id="sfBotGo" style="padding:6px 14px;">Open in the Bot Builder</button></div>' +
     '<div id="sfBotNote" style="margin-top:6px;font-size:12px;opacity:.85;"></div>' +
-    '<div style="opacity:.6;font-size:11px;margin-top:4px;">It opens as Maia 3 at their rating with the controls and temperature the fit found, no opening repertoire and the Hard Floor off. Nothing is saved until you Start or save it.</div></div>';
+    '<div style="opacity:.6;font-size:11px;margin-top:4px;">It opens as Maia 3 at their rating with the controls and temperature the fit found, the openings they play (with how deep they usually go) if you choose that, and the Hard Floor off. Nothing is saved until you Start or save it.</div></div>';
   const chips = host.querySelector('#sfChips'), chart = host.querySelector('#sfChart');
   const draw = function () { chart.innerHTML = styleFitChartSVG(res, on); };
   res.series.forEach(function (s) {
@@ -634,13 +787,37 @@ function styleFitReport(res, host) {
   host.querySelector('#sfBotGo').onclick = function () {
     const note = host.querySelector('#sfBotNote');
     try {
-      const sm = styleFitOpenBot(res, host.querySelector('#sfBotFrom').value);
+      const sm = styleFitOpenBot(res, host.querySelector('#sfBotFrom').value, host.querySelector('#sfBotOpen').value === '1');
       const names = Object.keys(sm.attractors).concat(Object.keys(sm.pieces));
       note.textContent = 'Opened: Maia 3 at ' + sm.elo + ', temperature ' + sm.temp.toFixed(2) + ', CP Budget ' + sm.budget +
         (names.length ? ', controls ' + names.map(function (k) { return (STYLEFIT_CTRL_NAMES[k] || k) + ' ' + (sm.attractors[k] != null ? sm.attractors[k] : sm.pieces[k]); }).join(', ') : ', no controls (plays like Maia)') +
-        (sm.capped ? '. The Budget was capped at 300, so the style is a little weaker than fitted.' : '.');
+        (sm.capped ? '. The Budget was capped at 300, so the style is a little weaker than fitted' : '') +
+        (sm.opening.white || sm.opening.black ? '. Openings: ' + sm.opening.white + ' as White, ' + sm.opening.black + ' as Black, each leaving the book where the player does' : '') + '.';
     } catch (e) { note.textContent = e.message; }
   };
+}
+
+// Lichess gave fewer games than asked for: say how many, and let the person
+// decide. Resolves 'proceed', 'retry' or 'cancel'.
+function styleFitAskShort(n, wanted) {
+  return new Promise(function (resolve) {
+    const box = document.createElement('div');
+    box.setAttribute('role', 'alertdialog'); box.setAttribute('aria-modal', 'true');
+    box.style.cssText = 'position:fixed;inset:0;z-index:6100;background:rgba(0,0,0,0.55);display:flex;align-items:center;justify-content:center;';
+    box.innerHTML = '<div style="background:var(--surface,#1b1b1b);color:var(--text,#eee);border:1px solid var(--border,#444);border-radius:8px;padding:18px 20px;width:min(420px,92vw);font-size:13px;line-height:1.5;">' +
+      '<div style="font-weight:600;margin-bottom:6px;">Only able to download ' + n + ' game' + (n === 1 ? '' : 's') + '</div>' +
+      '<div>You asked for ' + wanted + '. Lichess stopped sending games (a player may have fewer in this speed, or Lichess slowed the download; a token raises its limit). ' +
+      'Proceed with ' + n + ', or ask Lichess for more?</div>' +
+      '<div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;">' +
+      '<button type="button" data-a="cancel" style="padding:6px 14px;">Cancel</button>' +
+      '<button type="button" data-a="retry" style="padding:6px 14px;">Try again</button>' +
+      '<button type="button" data-a="proceed" style="padding:6px 14px;">Proceed with ' + n + '</button></div></div>';
+    box.addEventListener('click', function (e) {
+      const a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
+      if (a) { box.remove(); resolve(a); }
+    });
+    document.body.appendChild(box);
+  });
 }
 
 // The beta window: speed check, then the form, then the report.
@@ -654,7 +831,7 @@ function openStyleFit() {
     '<div style="margin-bottom:6px;font-weight:600;">Analyse a Lichess player</div>' +
     '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' +
     '<input id="sfUser" placeholder="Lichess username" style="flex:1;min-width:140px;padding:5px;" autocomplete="off">' +
-    '<select id="sfGames" style="padding:5px;"><option value="150">150 games</option><option value="250" selected>250 games</option><option value="500">500 games</option></select>' +
+    '<select id="sfGames" style="padding:5px;"><option value="150">150 games</option><option value="250" selected>250 games</option><option value="500">500 games</option><option value="750">750 games</option><option value="1000">1000 games</option></select>' +
     '<select id="sfSpeed" style="padding:5px;"><option>blitz</option><option>rapid</option><option>bullet</option><option>classical</option></select></div>' +
     '<input id="sfToken" placeholder="Lichess token (optional, faster downloads)" style="width:100%;margin-top:6px;padding:5px;box-sizing:border-box;" autocomplete="off">' +
     '<div style="margin-top:8px;display:flex;gap:8px;"><button type="button" id="sfRun" style="padding:6px 14px;">Analyse</button>' +
@@ -672,6 +849,7 @@ function openStyleFit() {
       const res = await styleFitAnalyse({
         user: user, games: +form.querySelector('#sfGames').value, speed: form.querySelector('#sfSpeed').value,
         token: form.querySelector('#sfToken').value.trim(), cancel: cancel,
+        onShort: styleFitAskShort,
         onStatus: function (t) { status.textContent = t; } });
       window._styleFitResult = res;
       styleFitReport(res, status);
