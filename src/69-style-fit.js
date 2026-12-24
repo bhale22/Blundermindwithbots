@@ -236,6 +236,8 @@ async function styleFitFetchGames(user, max, speed, token, onProgress, signal, h
   const games = have ? have.slice() : [], seen = new Set(games.map(function (g) { return g.id; }));
   let until = games.length ? Math.min.apply(null, games.map(function (g) { return g.createdAt; })) - 1 : null;
   let empty = 0, waits = 0, lastErr = null;
+  // what Lichess actually did, shown if the count comes up short
+  const stat = { requests: 0, sent: 0, other: 0, unreadable: 0, status: null, token: !!token };
   const headers = { Accept: 'application/x-ndjson' };
   if (token) headers.Authorization = 'Bearer ' + token;
   const take = function (line, st) {
@@ -244,13 +246,13 @@ async function styleFitFetchGames(user, max, speed, token, onProgress, signal, h
     if (g.createdAt != null && (st.oldest == null || g.createdAt < st.oldest)) st.oldest = g.createdAt;
     st.seen++;
     if (seen.has(g.id)) return;
-    seen.add(g.id); st.fresh++;
-    if ((g.variant && g.variant !== 'standard') || g.initialFen) return;   // a game from a set-up position is not a normal opening
+    seen.add(g.id); st.fresh++; stat.sent++;
+    if ((g.variant && g.variant !== 'standard') || g.initialFen) { stat.other++; return; }   // a game from a set-up position is not a normal opening
     const wn = g.players && g.players.white && g.players.white.user && g.players.white.user.name;
     const side = wn && wn.toLowerCase() === user.toLowerCase() ? 'w' : 'b';
     const san = (g.moves || '').split(' ').filter(Boolean);
     const uci = styleFitSanToUci(san);
-    if (!uci) return;
+    if (!uci) { stat.unreadable++; return; }
     let judg = null;
     if (g.analysis && g.analysis.length) {
       judg = g.analysis.map(function (a) { return a && a.judgment ? a.judgment.name : null; });
@@ -266,7 +268,9 @@ async function styleFitFetchGames(user, max, speed, token, onProgress, signal, h
       '&moves=true&tags=false&opening=false&clocks=true&evals=true&sort=dateDesc' + (until != null ? '&until=' + until : '');
     const st = { oldest: null, seen: 0, fresh: 0 };
     let res;
+    stat.requests++;
     try { res = await fetch(url, { headers: headers, signal: signal }); } catch (e) { lastErr = e; break; }
+    stat.status = res.status;
     if (res.status === 404) throw new Error('Lichess has no player called ' + user);
     if (res.status === 429) {
       // Asked to slow down: wait a minute and go on, three times at most.
@@ -293,7 +297,7 @@ async function styleFitFetchGames(user, max, speed, token, onProgress, signal, h
     until = st.oldest - 1;
     if (games.length < max) await new Promise(function (r) { setTimeout(r, 1500); });
   }
-  return { games: games.slice(0, max), short: games.length < max, error: lastErr };
+  return { games: games.slice(0, max), short: games.length < max, error: lastErr, stat: stat };
 }
 
 // SAN moves → UCI by replaying them on the page's own rules; null if one fails.
@@ -548,7 +552,7 @@ async function styleFitAnalyse(opts) {
       games = r.games;
       if (!r.short || !opts.onShort) break;
       // Lichess gave fewer than asked for: the person chooses.
-      const choice = await opts.onShort(games.length, opts.games);
+      const choice = await opts.onShort(games.length, opts.games, r.stat, r.error);
       if (choice === 'retry') continue;
       if (choice === 'cancel') throw new Error('Stopped.');
       break;
@@ -799,7 +803,7 @@ function styleFitReport(res, host) {
 
 // Lichess gave fewer games than asked for: say how many, and let the person
 // decide. Resolves 'proceed', 'retry' or 'cancel'.
-function styleFitAskShort(n, wanted) {
+function styleFitAskShort(n, wanted, stat, err) {
   return new Promise(function (resolve) {
     const box = document.createElement('div');
     box.setAttribute('role', 'alertdialog'); box.setAttribute('aria-modal', 'true');
@@ -808,6 +812,11 @@ function styleFitAskShort(n, wanted) {
       '<div style="font-weight:600;margin-bottom:6px;">Only able to download ' + n + ' game' + (n === 1 ? '' : 's') + '</div>' +
       '<div>You asked for ' + wanted + '. Lichess stopped sending games (a player may have fewer in this speed, or Lichess slowed the download; a token raises its limit). ' +
       'Proceed with ' + n + ', or ask Lichess for more?</div>' +
+      (stat ? '<div style="margin-top:8px;font-size:11px;opacity:.7;">This time: ' + stat.requests + ' request' + (stat.requests === 1 ? '' : 's') + ' to Lichess (last answer ' + (stat.status || 'none') +
+        '), ' + stat.sent + ' game' + (stat.sent === 1 ? '' : 's') + ' sent' +
+        (stat.other ? ', ' + stat.other + ' from set-up positions or other variants left out' : '') +
+        (stat.unreadable ? ', ' + stat.unreadable + ' that could not be read left out' : '') +
+        (err ? '. Problem: ' + (err.message || err) : '') + '. ' + (stat.token ? 'A token was used.' : 'No token was used.') + '</div>' : '') +
       '<div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;">' +
       '<button type="button" data-a="cancel" style="padding:6px 14px;">Cancel</button>' +
       '<button type="button" data-a="retry" style="padding:6px 14px;">Try again</button>' +
