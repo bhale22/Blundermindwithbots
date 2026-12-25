@@ -232,7 +232,7 @@ async function styleFitBook() {
 // has (`until`), skipping any it already holds, until it has `max` or Lichess
 // has no more to give. `have` lets a later call carry on from an earlier one.
 // Resolves { games, short } — short = fewer than asked for.
-async function styleFitFetchGames(user, max, speed, token, onProgress, signal, have) {
+async function styleFitFetchGames(user, max, speed, token, onProgress, signal, have, kind) {
   const games = have ? have.slice() : [], seen = new Set(games.map(function (g) { return g.id; }));
   let until = games.length ? Math.min.apply(null, games.map(function (g) { return g.createdAt; })) - 1 : null;
   let empty = 0, waits = 0, lastErr = null;
@@ -264,7 +264,7 @@ async function styleFitFetchGames(user, max, speed, token, onProgress, signal, h
   };
   for (let round = 0; games.length < max && round < 40; round++) {
     const url = 'https://lichess.org/api/games/user/' + encodeURIComponent(user) +
-      '?max=' + Math.max(20, max - games.length + 5) + '&rated=true&perfType=' + encodeURIComponent(speed) +
+      '?max=' + Math.max(20, max - games.length + 5) + (kind === 'casual' ? '&rated=false' : kind === 'both' ? '' : '&rated=true') + '&perfType=' + encodeURIComponent(speed) +
       '&moves=true&tags=false&opening=false&clocks=true&evals=true&sort=dateDesc' + (until != null ? '&until=' + until : '');
     const st = { oldest: null, seen: 0, fresh: 0 };
     let res;
@@ -329,7 +329,8 @@ function _sfMaterial(bd) {
 // ended (see the note above), with the part of the game it belongs to.
 // rec: how the game left the book, for the opening report.
 // Mirrors scripts/extract.mjs of the research, which the fitter was checked on.
-async function styleFitRowsForGame(G, book) {
+const STYLEFIT_BATCH = 32;   // positions per Maia call
+async function styleFitRowsForGame(G, book, lane) {
   const TR = SF_TRAITS, PC = SF_PIECES, rows = [];
   const idx = book.idx, par = G.side === 'w' ? 0 : 1;
   let bd = parseFen('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'), tn = 'w', ep = -1,
@@ -343,38 +344,42 @@ async function styleFitRowsForGame(G, book) {
     return e;
   };
   let here = see(); if (here) { lastFams = here.fams; lastE = here; }
+  const jobs = [];
+  // one of the player's moves, once Maia's answer for it is in: the signals and the labels
+  const finish = function (p, J) {
+    const bd = J.bd, tn = J.tn, ep = J.ep, cst = J.cst, ply = J.ply, played = J.played;
+    if (!p) return;
+      const set = Object.keys(p).filter(function (m) { return p[m] >= 0.005; });
+      if (set.indexOf(played) < 0) set.push(played);
+      const base = {}; set.forEach(function (m) { base[m] = 1 / set.length; });
+      botPlayerColor = tn === 'w' ? 'black' : 'white';
+      gameMovesAlgebraic = new Array(ply).fill('x');
+      const run = function (vals, pv) {
+        window._bcpAttractorValues = vals; window._bcpPieceValues = pv; window._bcpCpBudget = 150;
+        const r = _botWithPosition(bd, tn, ep, cst, function () { return applyMoveAttractors(base, { rawWeights: true }); });
+        return set.map(function (m) { return Math.log((r[m] || 1e-12) * set.length); });
+      };
+      const sig = {};
+      TR.forEach(function (k) { const o = {}; o[k] = 1; sig[k] = run(o, {}); });
+      PC.forEach(function (k) { const o = {}; o[k] = 1; sig[k] = run({}, o); });
+      // Which part of the game, and was the clock short / was it a slip.
+      const ph = ply < STYLEFIT_OPEN_PLY ? 'o' : (_sfMaterial(bd) <= STYLEFIT_END_MATERIAL ? 'e' : 'm');
+      let tp = null;
+      if (G.clocks && G.initial != null) {
+        const before = ply >= 2 ? G.clocks[ply - 2] : G.initial * 100;
+        if (before != null) tp = before / 100 < Math.max(10, STYLEFIT_TP_SHARE * G.initial);
+      }
+      const j = G.judg ? G.judg[ply] : undefined;
+      rows.push({ g: G.id, ply: ply, played: played, moves: set, p: p, sig: sig, ph: ph, tp: tp,
+        an: !!G.judg, bl: j === 'Inaccuracy' || j === 'Mistake' || j === 'Blunder' });
+  };
   for (let ply = 0; ply < G.uci.length; ply++) {
     const played = G.uci[ply], mover = tn;
     // A book position that no named line goes on from: the book has run out.
     if (inBook && here && !here.cont) { inBook = false; cls = 'ran_out'; bookPlies = ply; }
     if (!inBook && mover === G.side) {
-      const fen = boardToFen(bd, tn, cst, ep);
-      const p = await maia3GetMoveProbs(fen, Math.max(600, Math.min(2600, G.elo[mover])));
-      if (p) {
-        const set = Object.keys(p).filter(function (m) { return p[m] >= 0.005; });
-        if (set.indexOf(played) < 0) set.push(played);
-        const base = {}; set.forEach(function (m) { base[m] = 1 / set.length; });
-        botPlayerColor = tn === 'w' ? 'black' : 'white';
-        gameMovesAlgebraic = new Array(ply).fill('x');
-        const run = function (vals, pv) {
-          window._bcpAttractorValues = vals; window._bcpPieceValues = pv; window._bcpCpBudget = 150;
-          const r = _botWithPosition(bd, tn, ep, cst, function () { return applyMoveAttractors(base, { rawWeights: true }); });
-          return set.map(function (m) { return Math.log((r[m] || 1e-12) * set.length); });
-        };
-        const sig = {};
-        TR.forEach(function (k) { const o = {}; o[k] = 1; sig[k] = run(o, {}); });
-        PC.forEach(function (k) { const o = {}; o[k] = 1; sig[k] = run({}, o); });
-        // Which part of the game, and was the clock short / was it a slip.
-        const ph = ply < STYLEFIT_OPEN_PLY ? 'o' : (_sfMaterial(bd) <= STYLEFIT_END_MATERIAL ? 'e' : 'm');
-        let tp = null;
-        if (G.clocks && G.initial != null) {
-          const before = ply >= 2 ? G.clocks[ply - 2] : G.initial * 100;
-          if (before != null) tp = before / 100 < Math.max(10, STYLEFIT_TP_SHARE * G.initial);
-        }
-        const j = G.judg ? G.judg[ply] : undefined;
-        rows.push({ g: G.id, ply: ply, played: played, moves: set, p: p, sig: sig, ph: ph, tp: tp,
-          an: !!G.judg, bl: j === 'Inaccuracy' || j === 'Mistake' || j === 'Blunder' });
-      }
+      // Maia is asked for all of a game's positions at once afterwards (see below)
+      jobs.push({ fen: boardToFen(bd, tn, cst, ep), elo: Math.max(600, Math.min(2600, G.elo[mover])), bd: bd, tn: tn, ep: ep, cst: cst, ply: ply, played: played });
     }
     if (mover === G.side && inBook) pm++;
     const mv = uciToSq(played);
@@ -388,6 +393,12 @@ async function styleFitRowsForGame(G, book) {
         if (mover === G.side) { cls = 'player_left'; pm--; } else cls = 'opp_left';
       }
     }
+  }
+  // Maia over the game's positions in batches (same answers as one at a time, far less overhead)
+  for (let k = 0; k < jobs.length; k += STYLEFIT_BATCH) {
+    const chunk = jobs.slice(k, k + STYLEFIT_BATCH);
+    const ps = await maia3GetMoveProbsBatch(chunk, lane);
+    chunk.forEach(function (J, n) { finish(ps[n], J); });
   }
   let fam = '(unclassified)';
   if (lastFams) {
@@ -556,7 +567,7 @@ async function styleFitAnalyse(opts) {
     for (;;) {
       say(games.length ? 'Asking Lichess for more of ' + opts.user + '\u2019s games\u2026' : 'Asking Lichess for ' + opts.user + '\u2019s games\u2026');
       const r = await styleFitFetchGames(opts.user, opts.games, opts.speed, opts.token,
-        function (n, note) { say(note || 'Fetched ' + n + ' games\u2026'); }, abort.signal, games);
+        function (n, note) { say(note || 'Fetched ' + n + ' games\u2026'); }, abort.signal, games, opts.kind);
       games = r.games;
       if (!r.short || !opts.onShort) break;
       // Lichess gave fewer than asked for: the person chooses.
@@ -580,15 +591,33 @@ async function styleFitAnalyse(opts) {
   try {
     botMinProbPct = 0; botBadDayMode = false; botDayLower = 0; botDayUpper = 100;
     window._bcpCustomControls = []; window._bcpPieceValues = {}; window._bcpAttractorValues = {};
-    for (let i = 0; i < games.length; i++) {
-      if (opts.cancel && opts.cancel.stop) throw new Error('Stopped.');
-      const r = await styleFitRowsForGame(games[i], book);
-      for (const x of r.rows) rows.push(x);
-      recs.push(r.rec);
-      const per = (Date.now() - t0) / (i + 1), left = per * (games.length - i - 1);
-      say('Game ' + (i + 1) + ' of ' + games.length + ' \u00b7 ' + rows.length + ' moves \u00b7 ' + styleFitFormatDuration(left) + ' left');
-      await new Promise(function (r2) { setTimeout(r2, 0); });
+    // Several games at once, each on its own Maia worker (the page's own plus
+    // extra ones). The signal step is synchronous, so games cannot mix up the
+    // settings it borrows; only the waiting on Maia overlaps.
+    const nLanes = opts.lanes != null ? opts.lanes : Math.max(1, Math.min(4, Math.floor((navigator.hardwareConcurrency || 2) / 2)));
+    const lanes = [undefined];
+    for (let k = 1; k < nLanes; k++) {
+      say('Starting Maia worker ' + (k + 1) + ' of ' + nLanes + '\u2026');
+      const l = await maiaExtraLane();
+      if (l) lanes.push(l);
     }
+    const out = new Array(games.length);
+    let next = 0, done = 0;
+    const work = async function (lane) {
+      while (next < games.length) {
+        if (opts.cancel && opts.cancel.stop) return;
+        const i = next++;
+        out[i] = await styleFitRowsForGame(games[i], book, lane);
+        done++;
+        const per = (Date.now() - t0) / done, left = per * (games.length - done);
+        say('Game ' + done + ' of ' + games.length + ' \u00b7 ' + (lanes.length > 1 ? lanes.length + ' workers \u00b7 ' : '') + styleFitFormatDuration(left) + ' left');
+        await new Promise(function (r2) { setTimeout(r2, 0); });
+      }
+    };
+    try { await Promise.all(lanes.map(work)); }
+    finally { lanes.forEach(function (l) { if (l) maiaLaneClose(l); }); }
+    if (opts.cancel && opts.cancel.stop) throw new Error('Stopped.');
+    out.forEach(function (r) { for (const x of r.rows) rows.push(x); recs.push(r.rec); });
   } finally {
     botMinProbPct = saved.mp; botBadDayMode = saved.bd; botDayLower = saved.dl; botDayUpper = saved.du;
     window._bcpCustomControls = saved.cc; window._bcpPieceValues = saved.pv; window._bcpAttractorValues = saved.av;
@@ -901,7 +930,8 @@ function openStyleFit() {
     '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' +
     '<input id="sfUser" placeholder="Lichess username" style="flex:1;min-width:140px;padding:5px;" autocomplete="off">' +
     '<select id="sfGames" style="padding:5px;"><option value="150">150 games</option><option value="250" selected>250 games</option><option value="500">500 games</option><option value="750">750 games</option><option value="1000">1000 games</option></select>' +
-    '<select id="sfSpeed" style="padding:5px;"><option>blitz</option><option>rapid</option><option>bullet</option><option>classical</option></select></div>' +
+    '<select id="sfSpeed" style="padding:5px;"><option>blitz</option><option>rapid</option><option>bullet</option><option>classical</option></select>' +
+    '<select id="sfKind" style="padding:5px;" title="Casual games are unrated, and players often try things in them"><option value="rated">Rated games</option><option value="both">Rated and casual</option><option value="casual">Casual only</option></select></div>' +
     '<input id="sfToken" placeholder="Lichess token (optional, faster downloads)" style="width:100%;margin-top:6px;padding:5px;box-sizing:border-box;" autocomplete="off">' +
     '<div style="margin-top:8px;display:flex;gap:8px;"><button type="button" id="sfRun" style="padding:6px 14px;">Analyse</button>' +
     '<button type="button" id="sfStop" style="padding:6px 14px;display:none;">Stop</button></div>' +
@@ -916,7 +946,7 @@ function openStyleFit() {
     cancel.stop = false; run.disabled = true; stop.style.display = '';
     try {
       const res = await styleFitAnalyse({
-        user: user, games: +form.querySelector('#sfGames').value, speed: form.querySelector('#sfSpeed').value,
+        user: user, games: +form.querySelector('#sfGames').value, speed: form.querySelector('#sfSpeed').value, kind: form.querySelector('#sfKind').value,
         token: form.querySelector('#sfToken').value.trim(), cancel: cancel,
         onShort: styleFitAskShort,
         onStatus: function (t) { status.textContent = t; } });
