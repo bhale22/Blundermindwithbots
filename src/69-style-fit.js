@@ -104,7 +104,7 @@ function openStyleFitSpeedTest() {
   box.setAttribute('role', 'dialog');
   box.setAttribute('aria-modal', 'true');
   box.setAttribute('aria-label', 'Style Fit: check your computer\u2019s speed');
-  box.style.cssText = 'position:fixed;inset:0;z-index:6000;background:rgba(0,0,0,0.55);display:flex;align-items:center;justify-content:center;';
+  box.style.cssText = 'position:fixed;inset:0;z-index:6050;background:rgba(0,0,0,0.55);display:flex;align-items:center;justify-content:center;';
   box.innerHTML =
     '<div style="background:var(--surface,#1b1b1b);color:var(--text,#eee);border:1px solid var(--border,#444);border-radius:8px;padding:20px 22px;width:min(680px,94vw);max-height:92vh;overflow-y:auto;box-sizing:border-box;font-size:13px;line-height:1.5;">' +
     '<div style="font-size:15px;font-weight:600;margin-bottom:6px;">Style Fit <span style="font-size:11px;font-weight:500;opacity:.7;">beta</span></div>' +
@@ -329,6 +329,23 @@ function _sfMaterial(bd) {
 // ended (see the note above), with the part of the game it belongs to.
 // rec: how the game left the book, for the opening report.
 // Mirrors scripts/extract.mjs of the research, which the fitter was checked on.
+// Where a move sits in Maia's distribution: the share of Maia's probability held by
+// moves at most as likely as it (ties included). "In the lowest 10%" = that share
+// is 0.10 or less. Returns, for each level the played move reaches, the moves that
+// are in that tail too (the played one among them), or null.
+function styleFitTailSets(p, played) {
+  const ms = Object.keys(p);
+  const cum = {};
+  ms.forEach(function (m) { let c = 0; ms.forEach(function (o) { if (p[o] <= p[m]) c += p[o]; }); cum[m] = c; });
+  const tot = ms.reduce(function (a, m) { return a + p[m]; }, 0) || 1;
+  const at = function (lvl) {
+    if (cum[played] == null || cum[played] / tot > lvl) return null;
+    const T = ms.filter(function (m) { return cum[m] / tot <= lvl; });
+    return T.length >= 2 ? T : null;   // one move alone says nothing about preference
+  };
+  return { t10: at(0.10), t5: at(0.05) };
+}
+
 const STYLEFIT_BATCH = 32;   // positions per Maia call
 async function styleFitRowsForGame(G, book, lane) {
   const TR = SF_TRAITS, PC = SF_PIECES, rows = [];
@@ -354,14 +371,37 @@ async function styleFitRowsForGame(G, book, lane) {
       const base = {}; set.forEach(function (m) { base[m] = 1 / set.length; });
       botPlayerColor = tn === 'w' ? 'black' : 'white';
       gameMovesAlgebraic = new Array(ply).fill('x');
-      const run = function (vals, pv) {
-        window._bcpAttractorValues = vals; window._bcpPieceValues = pv; window._bcpCpBudget = 150;
-        const r = _botWithPosition(bd, tn, ep, cst, function () { return applyMoveAttractors(base, { rawWeights: true }); });
-        return set.map(function (m) { return Math.log((r[m] || 1e-12) * set.length); });
+      // each control's signal on a set of candidate moves, one control at value 1
+      const signalsOn = function (mv) {
+        const bs = {}; mv.forEach(function (m) { bs[m] = 1 / mv.length; });
+        const run = function (vals, pv) {
+          window._bcpAttractorValues = vals; window._bcpPieceValues = pv; window._bcpCpBudget = 150;
+          const r = _botWithPosition(bd, tn, ep, cst, function () { return applyMoveAttractors(bs, { rawWeights: true }); });
+          return mv.map(function (m) { return Math.log((r[m] || 1e-12) * mv.length); });
+        };
+        const out = {};
+        TR.forEach(function (k) { const o = {}; o[k] = 1; out[k] = run(o, {}); });
+        PC.forEach(function (k) { const o = {}; o[k] = 1; out[k] = run({}, o); });
+        return out;
       };
-      const sig = {};
-      TR.forEach(function (k) { const o = {}; o[k] = 1; sig[k] = run(o, {}); });
-      PC.forEach(function (k) { const o = {}; o[k] = 1; sig[k] = run({}, o); });
+      const sig = signalsOn(set);
+      // An unusual move (in Maia's lowest 10% / 5%): which of the other unusual moves
+      // it could have been is the question, so the choice set is that tail, with
+      // Maia's probabilities renormalised inside it.
+      const tl = styleFitTailSets(p, played);
+      const tailRow = function (T, sg, idxOf) {
+        const tot = T.reduce(function (a, m) { return a + p[m]; }, 0) || 1, pp = {};
+        T.forEach(function (m) { pp[m] = p[m] / tot; });
+        const sgs = {};
+        Object.keys(sg).forEach(function (k) { sgs[k] = T.map(function (m) { return sg[k][idxOf[m]]; }); });
+        return { moves: T, p: pp, sig: sgs };
+      };
+      let t10 = null, t5 = null;
+      if (tl.t10) {
+        const sg10 = signalsOn(tl.t10), ix = {}; tl.t10.forEach(function (m, i) { ix[m] = i; });
+        t10 = tailRow(tl.t10, sg10, ix);
+        if (tl.t5) t5 = tailRow(tl.t5, sg10, ix);
+      }
       // Which part of the game, and was the clock short / was it a slip.
       const ph = ply < STYLEFIT_OPEN_PLY ? 'o' : (_sfMaterial(bd) <= STYLEFIT_END_MATERIAL ? 'e' : 'm');
       let tp = null;
@@ -370,7 +410,7 @@ async function styleFitRowsForGame(G, book, lane) {
         if (before != null) tp = before / 100 < Math.max(10, STYLEFIT_TP_SHARE * G.initial);
       }
       const j = G.judg ? G.judg[ply] : undefined;
-      rows.push({ g: G.id, ply: ply, played: played, moves: set, p: p, sig: sig, ph: ph, tp: tp,
+      rows.push({ g: G.id, ply: ply, played: played, moves: set, p: p, sig: sig, ph: ph, tp: tp, t10: t10, t5: t5,
         an: !!G.judg, bl: j === 'Inaccuracy' || j === 'Mistake' || j === 'Blunder' });
   };
   for (let ply = 0; ply < G.uci.length; ply++) {
@@ -547,6 +587,9 @@ const STYLEFIT_SERIES = [
   { id: 'e', label: 'Endgame', color: '#009E73', pick: function (r) { return r.ph === 'e'; } },
   { id: 'tp', label: 'Short on time', color: '#D55E00', pick: function (r) { return r.tp === true; } },
   { id: 'bl', label: 'Slips (Lichess analysis)', color: '#CC79A7', pick: function (r) { return r.bl; } },
+  // moves from the unlikely end of Maia's distribution: does the player's unusual choice lean one way?
+  { id: 'u10', label: 'Unusual moves (lowest 10%)', color: '#F0E442', tail: 't10', pick: function (r) { return !!r.t10; } },
+  { id: 'u5', label: 'Very unusual moves (lowest 5%)', color: '#0072B2', tail: 't5', pick: function (r) { return !!r.t5; } },
 ];
 
 // Runs the whole analysis. opts: { user, games, speed, token, onStatus(text),
@@ -628,11 +671,14 @@ async function styleFitAnalyse(opts) {
   // One fit per part of the game that has enough moves.
   const series = [];
   for (const s of STYLEFIT_SERIES) {
-    const part = rows.filter(s.pick);
-    if (part.length < STYLEFIT_MIN_ROWS) { series.push({ id: s.id, label: s.label, color: s.color, n: part.length, fit: null }); continue; }
+    let part = rows.filter(s.pick);
+    // the tail parts are fitted on their own choice sets (see the note in styleFitRowsForGame)
+    if (s.tail) part = part.map(function (r) { const t = r[s.tail]; return { g: r.g, ply: r.ply, played: r.played, moves: t.moves, p: t.p, sig: t.sig }; });
+    const meta = { id: s.id, label: s.label, color: s.color, tail: !!s.tail };
+    if (part.length < STYLEFIT_MIN_ROWS) { series.push(Object.assign(meta, { n: part.length, fit: null })); continue; }
     say('Fitting: ' + s.label + ' (' + part.length + ' moves)\u2026');
     await new Promise(function (r) { setTimeout(r, 50); });
-    series.push({ id: s.id, label: s.label, color: s.color, n: part.length, fit: sfGreedy(sfBuild(part), { reps: 100 }) });
+    series.push(Object.assign(meta, { n: part.length, fit: sfGreedy(sfBuild(part, undefined, s.tail ? 0 : undefined), { reps: 100 }) }));
   }
   const mine = games.map(function (g) { return g.elo[g.side]; });
   return { user: opts.user, speed: opts.speed, nGames: games.length, nPositions: rows.length, series: series,
@@ -788,28 +834,41 @@ function styleFitOpeningsHTML(op) {
 
 // A stand-alone page of the report (light, printable): every fitted part on the
 // chart, the per-part table, and the openings with each variation list open.
-function styleFitExportHTML(res, partsHTML) {
-  const on = {}; res.series.forEach(function (s) { on[s.id] = !!s.fit; });
+function styleFitExportHTML(res, partsHTML, allOn) {
   const esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  // what the chart needs and nothing more; '<' escaped so the data cannot close the script tag
+  const data = { series: res.series.map(function (s) { return { id: s.id, label: s.label, color: s.color, n: s.n, fit: s.fit ? { z0: s.fit.z0 } : null }; }), allOn: !!allOn };
+  const json = JSON.stringify(data).replace(/</g, '\\u003c');
+  // The same chart and the same chips as the page, as a small script of its own.
+  const script = 'const SF_CANDS=' + JSON.stringify(SF_CANDS) + ',STYLEFIT_CTRL_NAMES=' + JSON.stringify(STYLEFIT_CTRL_NAMES) +
+    ',STYLEFIT_ENDS=' + JSON.stringify(STYLEFIT_ENDS) + ',RES=' + json + ';\n' + styleFitChartSVG.toString() + '\n' +
+    '(function(){const on={};RES.series.forEach(function(s){on[s.id]=!!s.fit&&(RES.allOn||s.id==="all");});\n' +
+    'const chips=document.getElementById("chips"),chart=document.getElementById("chart");\n' +
+    'const draw=function(){chart.innerHTML=styleFitChartSVG(RES,on);};\n' +
+    'RES.series.forEach(function(s){const b=document.createElement("button");b.type="button";b.disabled=!s.fit;\n' +
+    'const paint=function(){const p=!!on[s.id];b.style.cssText="padding:3px 10px;border-radius:12px;font-size:12px;cursor:"+(s.fit?"pointer":"default")+";border:1.5px solid "+s.color+";background:"+(p?s.color:"transparent")+";color:"+(p?"#111":"inherit")+";opacity:"+(s.fit?1:.45)+";";b.setAttribute("aria-pressed",String(p));};\n' +
+    'b.textContent=s.label+" \\u00b7 "+s.n;b.title=s.fit?"Show or hide":"Too few moves for this part";\n' +
+    'b.onclick=function(){if(!s.fit)return;on[s.id]=!on[s.id];paint();draw();};paint();chips.appendChild(b);});draw();})();';
   return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Style Fit \u2013 ' + esc(res.user) + '</title>' +
     '<style>body{font:14px/1.5 system-ui,Segoe UI,sans-serif;color:#111;background:#fff;max-width:760px;margin:24px auto;padding:0 16px;}' +
     'h1{font-size:20px;margin:0 0 4px;}h2{font-size:15px;margin:18px 0 6px;}table{border-collapse:collapse;}summary{cursor:pointer;}' +
-    'details{break-inside:avoid;}svg{max-width:100%;height:auto;}@media print{body{margin:0;}}</style></head><body>' +
+    'details{break-inside:avoid;}svg{max-width:100%;height:auto;}#chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;}' +
+    '@media print{body{margin:0;}#chips{display:none;}}</style></head><body>' +
     '<h1>Style Fit: ' + esc(res.user) + '</h1>' +
     '<div>' + res.nGames + ' ' + esc(res.speed) + ' games, ' + res.nPositions + ' moves after the opening book \u00b7 average rating ' + Math.round(res.meanElo) +
     ' \u00b7 made ' + new Date().toISOString().slice(0, 10) + ' with Blundermind</div>' +
-    '<h2>Compared with Maia at their rating</h2>' + styleFitChartSVG(res, on) +
-    '<div style="font-size:12px;color:#555;">Each dot is how far the player\u2019s moves sit from Maia\u2019s expectation for one control, in standard errors. Filled = clear (3 or more); hollow = within noise. Parts: ' +
+    '<h2>Compared with Maia at their rating</h2><div id="chips"></div><div id="chart"></div>' +
+    '<div style="font-size:12px;color:#555;">Each dot is how far the player\u2019s moves sit from Maia\u2019s expectation for one control, in standard errors. Filled = clear (3 or more); hollow = within noise. Click a part above to show or hide it; hover a dot for its value. Parts: ' +
     res.series.filter(function (s) { return s.fit; }).map(function (s) { return '<span style="color:' + s.color + ';">\u25cf</span> ' + esc(s.label); }).join(' ') + '</div>' +
     '<h2>By part of the game</h2>' + partsHTML +
     '<h2>Openings</h2>' + styleFitOpeningsHTML(res.openings).replace(/<details>/g, '<details open>') +
-    '</body></html>';
+    '<script>' + script + '<\/script></body></html>';
 }
 
 // The whole report: summary, chips, chart, per-part table, openings, bot button.
 function styleFitReport(res, host) {
   const on = {}; res.series.forEach(function (s) { on[s.id] = s.id === 'all' && !!s.fit; });
-  const makeable = res.series.filter(function (s) { return s.fit; });
+  const makeable = res.series.filter(function (s) { return s.fit && !s.tail; });
   host.innerHTML =
     '<div><b>' + res.user + '</b> \u00b7 ' + res.nGames + ' ' + res.speed + ' games, ' + res.nPositions + ' moves after the opening book \u00b7 average rating ' + Math.round(res.meanElo) + '</div>' +
     '<div style="margin:8px 0 4px;font-weight:600;">Compared with Maia at their rating</div>' +
@@ -843,7 +902,7 @@ function styleFitReport(res, host) {
       b.setAttribute('aria-pressed', String(p));
     };
     b.textContent = s.label + ' \u00b7 ' + s.n;
-    b.title = s.fit ? 'Show or hide' : 'Too few moves (' + s.n + ') for this part; ' + STYLEFIT_MIN_ROWS + ' needed' +
+    b.title = s.fit ? 'Show or hide' : 'Too few moves (' + s.n + ') for this part; ' + STYLEFIT_MIN_ROWS + ' needed' + (s.tail ? '. Try more games.' : '') +
       (s.id === 'bl' ? (res.nAnalysed ? '' : '. None of these games has Lichess analysis.') : '');
     b.onclick = function () { if (!s.fit) return; on[s.id] = !on[s.id]; paint(); draw(); };
     paint(); chips.appendChild(b);
@@ -854,14 +913,15 @@ function styleFitReport(res, host) {
     res.series.map(function (s) {
       return '<tr><td style="padding:2px 12px 2px 0;"><span style="display:inline-block;width:9px;height:9px;border-radius:5px;background:' + s.color + ';margin-right:6px;"></span>' + s.label + '</td>' +
         '<td style="text-align:right;padding-right:12px;">' + s.n + '</td>' +
-        '<td style="text-align:right;padding-right:12px;">' + (s.fit ? (1 / s.fit.alpha).toFixed(2) : '\u2014') + '</td>' +
-        '<td>' + (s.fit ? (s.fit.selected.length ? s.fit.selected.map(function (k) { return STYLEFIT_CTRL_NAMES[k] || k; }).join(', ') : 'none \u2014 plays like Maia') : 'too few moves') + '</td></tr>';
+        '<td style="text-align:right;padding-right:12px;">' + (s.fit && !s.tail ? (1 / s.fit.alpha).toFixed(2) : '\u2014') + '</td>' +
+        '<td>' + (s.fit ? (s.fit.selected.length ? s.fit.selected.map(function (k) { return STYLEFIT_CTRL_NAMES[k] || k; }).join(', ') : (s.tail ? 'none \u2014 no clear lean' : 'none \u2014 plays like Maia')) : 'too few moves') + '</td></tr>';
     }).join('') + '</table>' +
-    '<div style="opacity:.6;font-size:11px;margin-top:4px;">Temperature 1.00 is Maia\u2019s own spread of choices. Time-pressure rows need the game\u2019s clock times (' + res.nClocks + ' of ' + res.nGames + ' games had them); slips use Lichess\u2019s own computer analysis, which only ' + res.nAnalysed + ' of ' + res.nGames + ' games had.</div>';
-  const exportDoc = function () { return styleFitExportHTML(res, host.querySelector('#sfParts').innerHTML); };
+    '<div style="opacity:.6;font-size:11px;margin-top:4px;">Temperature 1.00 is Maia\u2019s own spread of choices. Time-pressure rows need the game\u2019s clock times (' + res.nClocks + ' of ' + res.nGames + ' games had them); slips use Lichess\u2019s own computer analysis, which only ' + res.nAnalysed + ' of ' + res.nGames + ' games had. ' +
+    'The two \u201cunusual moves\u201d rows take the moves the player chose from the least likely end of Maia\u2019s distribution (the moves that together hold the lowest 10% or 5% of its probability) and ask which of those it picked: a dot to the right means their unusual choices lean that way compared with the other unusual moves. They need many games (the 10% part about 150 or more, the 5% part about 300 or more) and are not used for the bot.</div>';
+  const exportDoc = function (allOn) { return styleFitExportHTML(res, host.querySelector('#sfParts').innerHTML, allOn); };
   host.querySelector('#sfSaveHtml').onclick = function () {
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([exportDoc()], { type: 'text/html' }));
+    a.href = URL.createObjectURL(new Blob([exportDoc(false)], { type: 'text/html' }));
     a.download = 'style-fit-' + res.user + '-' + res.speed + '.html';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
@@ -870,7 +930,7 @@ function styleFitReport(res, host) {
     // print the export from a hidden frame, so nothing else on the page is printed
     const f = document.createElement('iframe');
     f.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0;';
-    f.srcdoc = exportDoc();
+    f.srcdoc = exportDoc(true);
     f.onload = function () {
       try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { /* print blocked: HTML save still works */ }
       setTimeout(function () { f.remove(); }, 60000);
@@ -919,7 +979,10 @@ function styleFitAskShort(n, wanted, stat, err) {
 }
 
 // The beta window: speed check, then the form, then the report.
-function openStyleFit() {
+// opts.doppelganger: opened from the Bot Builder's button; when the analysis is
+// done the bot is made in the builder straight away (all moves, with their openings).
+function openStyleFit(opts) {
+  opts = opts || {};
   openStyleFitSpeedTest();
   const body = document.getElementById('sfSpeedBody');
   const host = body.parentNode;
@@ -952,6 +1015,16 @@ function openStyleFit() {
         onStatus: function (t) { status.textContent = t; } });
       window._styleFitResult = res;
       styleFitReport(res, status);
+      if (opts.doppelganger) {
+        const go = status.querySelector('#sfBotGo');
+        if (go) {
+          go.click();   // the same button as below: All moves, with their openings and book depth
+          const close = document.createElement('button');
+          close.type = 'button'; close.textContent = 'Close this window and see the bot'; close.style.cssText = 'padding:6px 14px;margin-top:8px;';
+          close.onclick = function () { const m = document.getElementById('sfSpeedModal'); if (m) m.remove(); };
+          status.querySelector('#sfBotNote').insertAdjacentElement('afterend', close);
+        }
+      }
     } catch (e) { status.textContent = e && e.message ? e.message : String(e); }
     run.disabled = false; stop.style.display = 'none';
   };

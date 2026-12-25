@@ -3659,6 +3659,9 @@ body.fj .picon{font-weight:500;}
   <button class="qs-green-pill" id="qs-lichess-btn" onclick="lbcOpen()" aria-haspopup="dialog">
     <span id="qs-lichess-value">Set up bot to play on Lichess</span>
   </button>
+  <!-- Style Fit beta: only where the page was opened with ?stylefit (doppelRefresh) -->
+  <button class="qs-green-pill" id="qs-doppel-btn" onclick="doppelOpen()" hidden
+    title="Type a Lichess username; the bot is built from how that player plays">Create a player doppelganger</button>
 </div>
 
 
@@ -11740,6 +11743,17 @@ function _lbcHost(){
     return (p && p !== window && typeof p.lichessBuilderState === 'function') ? p : null;
   }catch(e){ return null; }
 }
+
+// Style Fit beta: the doppelganger button shows only inside a page opened with ?stylefit.
+function doppelHost(){
+  try{
+    const p = window.parent;
+    return (p && p !== window && typeof p.openStyleFit === 'function' && /[?&]stylefit(&|=|$)/.test(p.location.search)) ? p : null;
+  }catch(e){ return null; }
+}
+function doppelRefresh(){ const b = document.getElementById('qs-doppel-btn'); if(b) b.hidden = !doppelHost(); }
+function doppelOpen(){ const h = doppelHost(); if(h) h.openStyleFit({ doppelganger: true }); }
+window.addEventListener('load', doppelRefresh);
 
 function lbcRefresh(st){
   const host = _lbcHost();
