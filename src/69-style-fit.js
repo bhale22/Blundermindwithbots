@@ -425,7 +425,9 @@ function styleFitDepth(recs, maxk, prior, c) {
     h.push(hk); S *= 1 - hk; Sk.push(S);
     if (median == null && S < 0.5) median = k;
   }
-  return { median: median, S: S, h: h, Sk: Sk };
+  // the middle 80% of departures: the move by which 10% / 90% of games have left (null = still in)
+  const qk = function (q) { for (let k = 1; k < Sk.length; k++) if (Sk[k] <= 1 - q) return k; return null; };
+  return { median: median, S: S, h: h, Sk: Sk, lo: qk(0.1), hi: qk(0.9) };
 }
 
 // A depth distribution for a bot slot, in the builder's form: the number of its
@@ -457,7 +459,13 @@ function styleFitOpenings(recs, book) {
         const d = styleFitDepth(by[f]);
         const plies = book && book.famPlies ? book.famPlies[f] || 0 : 0;
         const ranOut = by[f].filter(function (r) { return r.cls === 'ran_out'; }).length / by[f].length;
+        // the named variations inside this family, with how many games each
+        const vc = {};
+        by[f].forEach(function (r) { const nm = (r.name || f).replace(/^[^:]*:\s*/, '') || (r.name || f); vc[nm] = (vc[nm] || 0) + 1; });
+        const vars = Object.keys(vc).map(function (k) { return { name: k, n: vc[k] }; })
+          .sort(function (a, b) { return b.n - a.n; }).slice(0, 25);
         return { fam: f, n: by[f].length, share: by[f].length / mine.length, median: by[f].length >= 15 ? d.median : undefined,
+          lo: d.lo, hi: d.hi, vars: vars,
           stays: d.S, ranOut: ranOut, ceil: side === 'w' ? Math.ceil(plies / 2) : Math.floor(plies / 2) };
       }).sort(function (a, b) { return b.n - a.n; }).slice(0, 8) };
   });
@@ -728,8 +736,17 @@ function styleFitOpeningsHTML(op) {
       if (f.median === undefined) depth = '<span style="opacity:.5;">too few games</span>';
       else if (f.ranOut >= 0.5 && !f.median) depth = 'knows it to the end of the named lines (move ' + f.ceil + ')';
       else if (!f.median) depth = 'stays in the named lines (they run to move ' + f.ceil + ')';
-      else depth = 'usually leaves at move ' + f.median + '<span style="opacity:.6;"> \u00b7 named lines run to move ' + f.ceil + '</span>';
-      return '<tr><td style="padding:1px 10px 1px 0;">' + f.fam + '</td><td style="text-align:right;padding-right:6px;opacity:.7;">' + f.n + '</td>' +
+      else {
+        const range = (f.lo && f.hi && f.lo !== f.hi) ? 'leaves the book at moves ' + f.lo + '\u2013' + f.hi + ', usually at move ' + f.median
+          : (f.lo && !f.hi) ? 'leaves the book from move ' + f.lo + ' on, usually at move ' + f.median : 'usually leaves at move ' + f.median;
+        depth = range + '<span style="opacity:.6;"> \u00b7 named lines run to move ' + f.ceil + '</span>';
+      }
+      // click the opening name to see how many games were played in each variation
+      const tot = f.vars.reduce(function (a, v) { return a + v.n; }, 0);
+      const vlist = f.vars.map(function (v) { return '<tr><td style="padding-right:10px;">' + v.name + '</td><td style="text-align:right;">' + v.n + '</td></tr>'; }).join('');
+      const nameCell = '<details><summary style="cursor:pointer;">' + f.fam + '</summary><table style="font-size:11px;opacity:.85;margin:2px 0 4px 10px;">' + vlist +
+        (tot < f.n ? '<tr style="opacity:.6;"><td>other variations</td><td style="text-align:right;">' + (f.n - tot) + '</td></tr>' : '') + '</table></details>';
+      return '<tr style="vertical-align:top;"><td style="padding:1px 10px 1px 0;">' + nameCell + '</td><td style="text-align:right;padding-right:6px;opacity:.7;">' + f.n + '</td>' +
         '<td style="text-align:right;padding-right:10px;">' + Math.round(f.share * 100) + '%</td><td>' + depth + '</td></tr>';
     }).join('');
     return '<div style="margin:6px 0 2px;font-weight:600;">As ' + name + ' (' + o.n + ' games' +
@@ -738,6 +755,26 @@ function styleFitOpeningsHTML(op) {
   };
   return one('w', 'White') + one('b', 'Black') +
     '<div style="opacity:.6;font-size:11px;margin-top:4px;">Book = the named lines in the site\u2019s opening list, which are short: a depth is only readable beside where the names run out. \u201cLeaves\u201d counts only moves the player chose, not the opponent\u2019s, and means \u201cleft the named lines\u201d, not \u201cmade a mistake\u201d.</div>';
+}
+
+// A stand-alone page of the report (light, printable): every fitted part on the
+// chart, the per-part table, and the openings with each variation list open.
+function styleFitExportHTML(res, partsHTML) {
+  const on = {}; res.series.forEach(function (s) { on[s.id] = !!s.fit; });
+  const esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Style Fit \u2013 ' + esc(res.user) + '</title>' +
+    '<style>body{font:14px/1.5 system-ui,Segoe UI,sans-serif;color:#111;background:#fff;max-width:760px;margin:24px auto;padding:0 16px;}' +
+    'h1{font-size:20px;margin:0 0 4px;}h2{font-size:15px;margin:18px 0 6px;}table{border-collapse:collapse;}summary{cursor:pointer;}' +
+    'details{break-inside:avoid;}svg{max-width:100%;height:auto;}@media print{body{margin:0;}}</style></head><body>' +
+    '<h1>Style Fit: ' + esc(res.user) + '</h1>' +
+    '<div>' + res.nGames + ' ' + esc(res.speed) + ' games, ' + res.nPositions + ' moves after the opening book \u00b7 average rating ' + Math.round(res.meanElo) +
+    ' \u00b7 made ' + new Date().toISOString().slice(0, 10) + ' with Blundermind</div>' +
+    '<h2>Compared with Maia at their rating</h2>' + styleFitChartSVG(res, on) +
+    '<div style="font-size:12px;color:#555;">Each dot is how far the player\u2019s moves sit from Maia\u2019s expectation for one control, in standard errors. Filled = clear (3 or more); hollow = within noise. Parts: ' +
+    res.series.filter(function (s) { return s.fit; }).map(function (s) { return '<span style="color:' + s.color + ';">\u25cf</span> ' + esc(s.label); }).join(' ') + '</div>' +
+    '<h2>By part of the game</h2>' + partsHTML +
+    '<h2>Openings</h2>' + styleFitOpeningsHTML(res.openings).replace(/<details>/g, '<details open>') +
+    '</body></html>';
 }
 
 // The whole report: summary, chips, chart, per-part table, openings, bot button.
@@ -753,6 +790,10 @@ function styleFitReport(res, host) {
     '<div id="sfParts" style="margin-top:10px;"></div>' +
     '<div style="margin-top:12px;font-weight:600;">Openings</div>' + styleFitOpeningsHTML(res.openings) +
     '<div style="margin-top:14px;border-top:1px solid var(--border,#444);padding-top:10px;">' +
+    '<div style="font-weight:600;margin-bottom:4px;">Save this analysis</div>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="button" id="sfSaveHtml" style="padding:6px 14px;">Save as HTML</button>' +
+    '<button type="button" id="sfSavePdf" style="padding:6px 14px;">Save as PDF</button></div>' +
+    '<div style="opacity:.6;font-size:11px;margin:4px 0 12px;">HTML is a single file you can open anywhere. PDF opens your browser\u2019s print window: choose \u201cSave as PDF\u201d as the printer.</div>' +
     '<div style="font-weight:600;margin-bottom:4px;">Make a bot that plays like ' + res.user + '</div>' +
     '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><select id="sfBotFrom" style="padding:5px;">' +
     makeable.map(function (s) { return '<option value="' + s.id + '">' + s.label + '</option>'; }).join('') +
@@ -788,6 +829,25 @@ function styleFitReport(res, host) {
         '<td>' + (s.fit ? (s.fit.selected.length ? s.fit.selected.map(function (k) { return STYLEFIT_CTRL_NAMES[k] || k; }).join(', ') : 'none \u2014 plays like Maia') : 'too few moves') + '</td></tr>';
     }).join('') + '</table>' +
     '<div style="opacity:.6;font-size:11px;margin-top:4px;">Temperature 1.00 is Maia\u2019s own spread of choices. Time-pressure rows need the game\u2019s clock times (' + res.nClocks + ' of ' + res.nGames + ' games had them); slips use Lichess\u2019s own computer analysis, which only ' + res.nAnalysed + ' of ' + res.nGames + ' games had.</div>';
+  const exportDoc = function () { return styleFitExportHTML(res, host.querySelector('#sfParts').innerHTML); };
+  host.querySelector('#sfSaveHtml').onclick = function () {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([exportDoc()], { type: 'text/html' }));
+    a.download = 'style-fit-' + res.user + '-' + res.speed + '.html';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+  };
+  host.querySelector('#sfSavePdf').onclick = function () {
+    // print the export from a hidden frame, so nothing else on the page is printed
+    const f = document.createElement('iframe');
+    f.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0;';
+    f.srcdoc = exportDoc();
+    f.onload = function () {
+      try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { /* print blocked: HTML save still works */ }
+      setTimeout(function () { f.remove(); }, 60000);
+    };
+    document.body.appendChild(f);
+  };
   host.querySelector('#sfBotGo').onclick = function () {
     const note = host.querySelector('#sfBotNote');
     try {
