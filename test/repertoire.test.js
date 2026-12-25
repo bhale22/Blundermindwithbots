@@ -169,3 +169,56 @@ test('a line with a move that is not legal stops where it is', () => {
   const R = ctx.repPrepare([{ fam: 'X', name: 'X', pct: 100, lines: [L('A00', 'X', 'e4 e5 Ke3')], fork: {} }], []);
   assert.strictEqual(R.maxPly, 2);
 });
+
+// ── Depth: how many of its own moves a bot plays from an opening (Dec 2026) ──
+const DEEP = [{ fam: 'Italian Game', name: 'Italian Game', pct: 100, depth: { min: 3, max: 3 },
+  lines: [L('C53', 'Italian Game: Classical Variation', 'e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3')], fork: {} }];
+
+test('depth 3: three of its own moves from book, then it leaves on the fourth', () => {
+  const R = ctx.repPrepare(DEEP, []);
+  const st = ctx.repNewState();
+  assert.strictEqual(ctx.repDecide(R, st, pos(['e4', 'e5', 'Nf3', 'Nc6']), always).kind, 'line');   // 3rd move: still book
+  const d = ctx.repDecide(R, st, pos(['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5']), always);               // 4th move: out
+  assert.strictEqual(d.kind, 'depth-exit');
+  assert.strictEqual(d.played, 3);
+});
+
+test('no depth set: the line is followed to its end, as before', () => {
+  const R = ctx.repPrepare([Object.assign({}, DEEP[0], { depth: undefined })], []);
+  assert.strictEqual(ctx.repDecide(R, ctx.repNewState(), pos(['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5']), always).kind, 'line');
+});
+
+test('a depth range is drawn once per game and kept (a takeback does not re-draw)', () => {
+  const R = ctx.repPrepare([Object.assign({}, DEEP[0], { depth: { min: 2, max: 6 } })], []);
+  const st = ctx.repNewState();
+  ctx.repDecide(R, st, pos([]), () => 0.99);          // draws 6
+  assert.strictEqual([...st.depth.values()][0], 6);
+  const copy = ctx.repCopyState(st);
+  ctx.repDecide(R, copy, pos(['e4', 'e5']), () => 0);  // would draw 2 if it drew again
+  assert.strictEqual([...copy.depth.values()][0], 6);
+});
+
+test('a fitted distribution: "end" means follow the lines to their end', () => {
+  const slot = Object.assign({}, DEEP[0], { depth: { dist: { '2': 0.25, end: 0.75 } } });
+  const R = ctx.repPrepare([slot], []);
+  assert.strictEqual(ctx.repDecide(R, ctx.repNewState(), pos(['e4', 'e5', 'Nf3', 'Nc6']), () => 0.1).kind, 'depth-exit');   // drew 2
+  assert.strictEqual(ctx.repDecide(R, ctx.repNewState(), pos(['e4', 'e5', 'Nf3', 'Nc6']), () => 0.9).kind, 'line');         // drew end
+});
+
+test('depth waits until one opening is left: shared first moves keep both in play', () => {
+  const two = [
+    { fam: 'Italian Game', name: 'Italian Game', pct: 50, depth: { min: 1, max: 1 }, lines: [L('C50', 'Italian Game', 'e4 e5 Nf3 Nc6 Bc4')], fork: {} },
+    { fam: 'Ruy Lopez', name: 'Ruy Lopez', pct: 50, lines: [L('C60', 'Ruy Lopez', 'e4 e5 Nf3 Nc6 Bb5')], fork: {} },
+  ];
+  const R = ctx.repPrepare(two, []);
+  // after 1.e4 e5 2.Nf3 Nc6 both openings are still possible, so the Italian's depth of 1 does not fire yet
+  const d = ctx.repDecide(R, ctx.repNewState(), pos(['e4', 'e5', 'Nf3', 'Nc6']), always);
+  assert.strictEqual(d.kind, 'line');
+  assert.deepStrictEqual(sans(d), { Bc4: 0.5, Bb5: 0.5 });
+});
+
+test('depth spec: bad input is no depth; min/max are put in order', () => {
+  assert.strictEqual(ctx.repDepthSpec(null), null);
+  assert.strictEqual(ctx.repDepthSpec({}), null);
+  assert.strictEqual(JSON.stringify(ctx.repDepthSpec({ min: 6, max: 2 })), JSON.stringify({ min: 2, max: 6 }));
+});

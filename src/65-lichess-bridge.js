@@ -66,6 +66,11 @@ let lbState = 'off';          // off | connecting | waiting | playing | error
 let lbStateNote = '';         // detail for the error state
 let lbWantConnected = false;  // the user asked to be connected (streams reopen)
 let lbEventAbort = null;      // aborts the event stream
+// The Rematch button's offer, for a short while after a game: { id, name, secs,
+// inc, chess960, color, until } or null. Sending it needs the challenge:write
+// permission on the token (tokens made before Dec 2026 lack it).
+let lbRematch = null, lbRematchTimer = null;
+const LB_REMATCH_MS = 90000;
 let lbGame = null;            // the game this tab is playing, see _lbNewGame
 // Opponent id → the rating they asked for in the game chat. Kept for their
 // rematches; goes when this page reloads.
@@ -660,6 +665,9 @@ function _lbNewGame(id) {
     // the move count an accepted one leaves the game at (-1: none on its way),
     // how many this game, and whether the bot has said it has none to give.
     oppTakebackOpen: false, takebackExpect: -1, takebacksUsed: 0, takebackSaid: false,
+    // The bot's own offer to replay its move (_lbOfferReplay): the move count
+    // an accepted one leaves (-1: none), and the server's move count.
+    replayExpect: -1, serverPly: 0,
     claimPending: -1, claimRule: '',   // a draw claim waiting on the bot's turn (_lbCheckClaims)
     oppDrawOpen: false, // the opponent's draw offer is standing
     drawAnswered: false, drawAccepted: false,   // the bot's answer to it
@@ -1248,9 +1256,7 @@ function _lbStateLine(at) {
     s += ', think ' + (at.think == null ? 'auto'
       : typeof at.think === 'number' ? (Number.isInteger(at.think) ? at.think : at.think.toFixed(1)) + 's' : at.think);
   }
-  if (cmds.includes('temp')) {
-    s += ', temp ' + (at.temp != null ? at.temp : botBlindConviction ? BLEND_TEMP_MAX : _lbTempIsMaia() ? _lbBuiltMaiaTemp() : 'auto');
-  }
+  if (cmds.includes('temp')) s += ', temp ' + _lbTempNow(at);
   if (cmds.includes('degrade')) s += ', degrade ' + (_lbDegradeOn() ? 'on' : 'off');
   if (cmds.includes('book')) s += ', book ' + (botChatBook ? 'on' : 'off');
   if (cmds.includes('takeback')) {
@@ -1258,6 +1264,10 @@ function _lbStateLine(at) {
       : (typeof botTakebackLimit !== 'undefined' ? botTakebackLimit : 0));
   }
   return s;
+}
+// The temperature being played: the one asked for, else the bot's own.
+function _lbTempNow(at) {
+  return at.temp != null ? at.temp : botBlindConviction ? BLEND_TEMP_MAX : _lbTempIsMaia() ? _lbBuiltMaiaTemp() : 'auto';
 }
 // Posted the instant Lichess started the game, the greeting's first line could
 // land before the opponent's game page had joined the chat: saved, but never
@@ -1455,6 +1465,9 @@ function _lbChatCommand(g, cmd) {
     for (const k of refused) delete cmd[k];
     if (cmd.elo == null && LB_COMMANDS.every(k => cmd[k] == null)) { _lbSay(g, _lbCantText(refused)); return; }
   }
+  // What it played at before this line, to offer the last move again if the
+  // strength changes (_lbOfferReplay).
+  const before = cmd.elo != null || cmd.cp != null || cmd.temp != null ? _lbApplyMatchedRating(g) : null;
   let think = null;
   if (cmd.think === 'auto') lbThinkChoices.delete(opp.id);
   else if (cmd.think === 'mirror') lbThinkChoices.set(opp.id, think = 'mirror');
@@ -1565,8 +1578,39 @@ function _lbChatCommand(g, cmd) {
     if ((said + pref).length <= LB_CHAT_MAX) said += pref;
   }
   _lbTell(g, said);
+  if (before) _lbOfferReplay(g, cmd, before, at);
   if (typeof botUpdatePlayerNames === 'function') botUpdatePlayerNames(botPlayerColor);
   lbRender();
+}
+
+// The strength or Temp changed just after the bot moved: it offers a takeback,
+// so it can choose that move again (a user's idea, Dec 2026). Only while the
+// opponent hasn't replied, so only the bot's move comes back; ignoring the
+// offer and moving plays on. It doesn't count against the takebacks the
+// opponent may ask for, and a bot that never takes moves back doesn't offer.
+function _lbOfferReplay(g, cmd, before, at) {
+  if (lbGame !== g || g.ended || !g.boardReady || g.rebuild || gameOver || g.oppTakebackOpen) return;
+  // The bot's move is the last one, and Lichess has it.
+  if (g.local.length < 2 || turn === g.colorLetter || g.serverPly !== g.local.length) return;
+  if (_lbTakebackLimit(g) === 0) return;
+  const changed = [];
+  const cpMoved = at.cp !== before.cp;
+  if (at.setting !== before.setting || (cmd.cp == null && cpMoved)) changed.push('ELO ' + _lbElo(at.est));
+  if (cmd.cp != null && cpMoved) changed.push('CP budget ' + at.cp);
+  if (_lbTempNow(at) !== _lbTempNow(before)) changed.push('temp ' + _lbTempNow(at));
+  if (!changed.length) return;
+  const expect = g.local.length - 1;
+  g.replayExpect = expect;   // before asking: the shorter list may beat the answer
+  _lbPost('/api/bot/game/' + g.id + '/takeback/yes').then(r => {
+    if (lbGame !== g || g.ended) return;
+    if (!r.ok) {
+      if (g.replayExpect === expect) g.replayExpect = -1;
+      lbLog('Takeback not offered (' + _lbErr(r) + ')');
+      return;
+    }
+    lbLog('Offered to replay the last move');
+    _lbSay(g, 'Want me to replay my last move at ' + changed.join(', ') + '? Accept the takeback, or just play on.');
+  });
 }
 
 // Set the board up for this game with the page's bot, then replay whatever
@@ -1688,7 +1732,9 @@ function _lbOnGameState(g, st) {
   // A takeback the bot accepted: the server's moves are the board's, less the
   // ones it took back. Only then: one move short is also the server trailing
   // the bot's move in flight, which is not a takeback.
-  if (agree && fresh < 0 && g.takebackExpect >= 0 && moves.length === g.takebackExpect) {
+  // The opponent moved instead of taking the bot's offer.
+  if (g.replayExpect >= 0 && moves.length > g.replayExpect + 1) g.replayExpect = -1;
+  if (agree && fresh < 0 && (moves.length === g.takebackExpect || moves.length === g.replayExpect)) {
     _lbApplyTakeback(g, moves, st);
     return;
   }
@@ -1777,6 +1823,7 @@ function _lbFlushRebuild(g) {
     g.takebacksUsed++;
     g.takebackExpect = -1;
   }
+  if (r.moves.length === g.replayExpect) g.replayExpect = -1;
   if (!_lbSameMoves(g.local, r.moves)) _lbBeginLocalGame(g, r.moves);
   // Nothing to rebuild after all: the bot was stopped, so it starts again.
   else if (!gameOver && turn === g.colorLetter) setTimeout(botMakeMove, 100);
@@ -1788,6 +1835,7 @@ function _lbAfterState(g, st) {
   _lbWatchStart(g, st);
   _lbSyncClock(st);
   const ply = _lbMoves(st).length;
+  g.serverPly = ply;
   const wasAccepted = g.drawAccepted;
   _lbNoteDrawOffer(g, st);
   if (g.oppDrawOpen && g.drawPly !== ply && !gameOver && typeof botConsiderDrawOffer === 'function') {
@@ -1871,22 +1919,26 @@ function _lbTakebackFell(g) {
 // the game with it.
 function _lbApplyTakeback(g, moves, st) {
   const k = g.local.length - moves.length;
+  // The bot's own offer is not one of the opponent's takebacks.
+  const own = moves.length === g.replayExpect;
+  g.replayExpect = -1;
   _lbCancelBotTurn();
   const n = (typeof gameRewindPlies === 'function') ? gameRewindPlies(k) : 0;
   g.takebackExpect = -1;
   if (n !== k) {
     _lbRequestRebuild(g, moves, st, 'Takeback did not replay on the board — rebuilding from the server');
-    g.takebacksUsed++;
+    if (!own) g.takebacksUsed++;
     return;
   }
   g.local.length = moves.length;
   botMoveHistory = g.local.slice();
   botSanHistory  = gameMovesAlgebraic.slice();
   if (typeof botRestorePlyState === 'function') botRestorePlyState(gameMovesAlgebraic.length);
-  g.takebacksUsed++;
+  if (!own) g.takebacksUsed++;
   g.claimPly = -1; g.claimPending = -1;
   const limit = _lbTakebackLimit(g);
-  lbLog('Took back ' + k + ' move' + (k === 1 ? '' : 's') + (limit > 0 ? ' (' + g.takebacksUsed + ' of ' + limit + ' this game)' : ''));
+  lbLog('Took back ' + k + ' move' + (k === 1 ? '' : 's') +
+    (own ? ' (the bot\'s own offer)' : limit > 0 ? ' (' + g.takebacksUsed + ' of ' + limit + ' this game)' : ''));
   const s = document.getElementById('botStatus');
   if (s) s.textContent = 'Lichess · took back ' + k + ' move' + (k === 1 ? '' : 's');
   updatePlayerBoxes();
@@ -2119,11 +2171,49 @@ function _lbFinishGame(g, st) {
     if (typeof updateActionBtn === 'function') updateActionBtn();
   }
   lbLog('Game over: ' + msg);
+  _lbOfferRematch(g, st);
   if (g.chatTimer) { clearTimeout(g.chatTimer); g.chatTimer = null; g.chatHeld = null; }
   if (g.abort) { try { g.abort.abort(); } catch (e) {} }
   if (lbGame === g) lbGame = null;
   if (lbWantConnected) _lbSetState('waiting');
   else lbRender();
+}
+
+// After a finished game, Rematch is on offer for LB_REMATCH_MS: the same person,
+// the same clock, casual, and the other colour. Not after an abort, against
+// the Lichess AI or an anonymous player (nobody to challenge), or from a set
+// position (a plain rematch would not be the same game).
+function _lbOfferRematch(g, st) {
+  _lbClearRematch();
+  const o = g.opponent, c = g.clock;
+  if (!o || !o.id || !c || !c.initial) return;
+  if (st && (st.status === 'aborted' || st.status === 'noStart')) return;
+  if (g.startFen && !g.chess960) return;
+  lbRematch = {
+    id: o.id, name: o.name, secs: Math.round(c.initial / 1000), inc: Math.round((c.increment || 0) / 1000),
+    chess960: !!g.chess960, color: g.color === 'white' ? 'black' : 'white', until: Date.now() + LB_REMATCH_MS,
+  };
+  lbRematchTimer = setTimeout(() => { lbRematch = null; lbRematchTimer = null; lbRender(); }, LB_REMATCH_MS);
+}
+function _lbClearRematch() {
+  lbRematch = null;
+  if (lbRematchTimer) { clearTimeout(lbRematchTimer); lbRematchTimer = null; }
+}
+async function lichessRematch() {
+  const r = lbRematch;
+  if (!r || lbGame) return;
+  _lbClearRematch();
+  lbRender();
+  lbLog('Offering ' + r.name + ' a rematch (' + _lbTcText(r.secs, r.inc) + ', casual' + (r.chess960 ? ', Chess960' : '') + ')…');
+  const body = new URLSearchParams({
+    rated: 'false', 'clock.limit': String(r.secs), 'clock.increment': String(r.inc),
+    color: r.color, variant: r.chess960 ? 'chess960' : 'standard',
+  }).toString();
+  const res = await _lbPost('/api/challenge/' + encodeURIComponent(r.id), body, true);
+  if (res.ok) lbLog('Rematch sent — the game starts if ' + r.name + ' accepts');
+  else if (res.status === 401 || res.status === 403) {
+    lbLog('Lichess refused the rematch: this token cannot send challenges. Make a new token from the Bot Builder link (it now includes the challenge permission) and connect with it.');
+  } else lbLog('Lichess refused the rematch: ' + _lbErr(res));
 }
 
 function _lbResultText(g, st) {
@@ -2240,6 +2330,7 @@ function _lbBuildPanel() {
   <div class="lb-row">
     <button class="lb-go" id="lbConnect" onclick="lichessOpenSetup()">Connect…</button>
     <button id="lbClose" onclick="lichessClosePanel()">Close</button>
+    <button class="lb-go" id="lbRematch" onclick="lichessRematch()" style="display:none">Rematch</button>
     <button class="lb-stop" id="lbDisconnect" onclick="lichessDisconnect()" style="display:none">Disconnect</button>
     <span id="lbGameBtns" style="display:none">
       <button onclick="lichessResignGame()">Resign</button>
@@ -2323,6 +2414,8 @@ function lbRender() {
   $('lbDisconnect').style.display = on ? '' : 'none';
   $('lbForget').style.display = (!on && lbSettings.token) ? '' : 'none';
   $('lbGameBtns').style.display = g && !g.ended ? '' : 'none';
+  $('lbRematch').style.display = (lbRematch && !lbGame && on) ? '' : 'none';
+  if (lbRematch) $('lbRematch').title = 'Challenge ' + lbRematch.name + ' to another ' + _lbTcText(lbRematch.secs, lbRematch.inc) + ' casual game, as ' + lbRematch.color;
   // The whole log, scrollable. It follows new lines only while it is scrolled
   // to the bottom, so scrolling back to read a move is not yanked away by the
   // next one.

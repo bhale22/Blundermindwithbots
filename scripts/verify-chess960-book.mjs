@@ -168,6 +168,10 @@ r = await botFirstMove(P.page, { opening960: 'top', openingSource: 'band', openi
 ok('only a highest end (1600): from the engine\'s group (1200) up to it', P.reqs[0] && P.reqs[0].searchParams.get('ratings') === '1200,1400,1600',
   P.reqs[0] && String(P.reqs[0]));
 P.reqs.length = 0;
+r = await botFirstMove(P.page, { opening960: 'top', openingSource: 'masters', opening960From: 1600, opening960To: 2500 });
+ok('the 960 row\'s own band (1600 to 2500+) is asked for with the Database on Masters', P.reqs[0] && P.reqs[0].searchParams.get('ratings') === '1600,1800,2000,2200,2500' && r.src === 'Book',
+  P.reqs[0] && String(P.reqs[0]));
+P.reqs.length = 0;
 r = await botFirstMove(P.page, { opening960: 'top', openingSource: 'lichess', openingRatingFrom: 1000, openingRatingTo: 2500 });
 ok('"at engine strength" keeps the band\'s ends but asks for the engine\'s group', P.reqs[0] && P.reqs[0].searchParams.get('ratings') === '1200',
   P.reqs[0] && String(P.reqs[0]));
@@ -274,7 +278,7 @@ ok('Database: three choices in each colour\'s Main Line, Masters chosen, no rati
   db0.btns.every(t => t === 'Masters DB / Lichess DB at engine strength / Lichess DB, custom band') && db0.sel === 'Masters DB' && db0.lists === 0, db0);
 ok('with the Main Line off, the Database row is still live and the rest of the bar greys out', !db0.srcGreyed && db0.barGreyed, db0);
 ok('the 960 row says where its games come from, and that Masters has none',
-  db0.note960 === 'Its games: Lichess games rated 1400–1599, the group the engine’s 1500 is in (Masters has no Chess960 games). For more, choose Lichess DB, custom band in the Main Line’s Database above.', db0.note960);
+  db0.note960 === 'Its games: Lichess games rated 1400–1599, the group the engine’s 1500 is in (Masters has no Chess960 games). Choose a range above to widen or narrow it without touching the Main Line.', db0.note960);
 // Clicked where a person would click it, with the Main Line still off. What is
 // under the button's centre is reported if it never becomes the button.
 let clickAt = null;
@@ -331,7 +335,7 @@ const db2 = await f.evaluate(() => {
 ok('a bot saved with the custom band loads it', db2.loaded === '1800-2200' && db2.note === 'Asks for Lichess games rated 1800–2499.', db2);
 ok('one saved on dev with the 960 row\'s own ends still reads them', db2.dev === '1200-', db2.dev);
 ok('at engine strength: no lists, and the 960 row says it is the engine\'s group', db2.lichess[0] === 'Lichess DB at engine strength' && db2.lichess[1] === 0 &&
-  db2.lichess[2] === 'Its games: Lichess games rated 1400–1599, the group the engine’s 1500 is in. For more, choose Lichess DB, custom band in the Main Line’s Database above.', db2.lichess);
+  db2.lichess[2] === 'Its games: Lichess games rated 1400–1599, the group the engine’s 1500 is in. Choose a range above to widen or narrow it without touching the Main Line.', db2.lichess);
 const vis = await f.evaluate(() => { const b = document.getElementById('op-960').getBoundingClientRect(); return b.width > 0 && b.height > 0; });
 ok('the row is on screen in the open section', vis);
 ok('no page errors', P.errs.length === 0, P.errs);

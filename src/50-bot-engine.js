@@ -4159,6 +4159,7 @@ function repPrepare(slots, ecoRows) {
       idx: si, fam: slot.fam || String(slot.name || '').split(':')[0].trim() || slot.name || '',
       pct: Math.max(0, +slot.pct || +slot.weight || 0),
       fork: (slot.fork && typeof slot.fork === 'object') ? slot.fork : {},
+      depth: repDepthSpec(slot.depth),
       paths, kids, lines: lineEnds,
     });
   });
@@ -4188,9 +4189,47 @@ function repForkWeights(slot, path, sans) {
 }
 
 // A fresh game's repertoire state. mode 'line' = on the ticked lines.
-function repNewState() { return { mode: 'line', out: new Set(), rolls: new Map() }; }
+function repNewState() { return { mode: 'line', out: new Set(), rolls: new Map(), depth: new Map() }; }
 function repCopyState(st) {
-  return st ? { mode: st.mode, out: new Set(st.out), rolls: new Map([...st.rolls].map(([k, v]) => [k, Object.assign({}, v)])) } : repNewState();
+  return st ? { mode: st.mode, out: new Set(st.out), rolls: new Map([...st.rolls].map(([k, v]) => [k, Object.assign({}, v)])),
+                depth: new Map(st.depth || []) } : repNewState();
+}
+
+// How deep an opening is known (Style Fit, Dec 2026). A slot may carry
+//   depth: { min, max }                           set by hand
+//   depth: { dist: { "4": 0.2, "5": 0.3, "end": 0.5 } }   fitted to a player
+// Each value is the number of the bot's OWN moves it plays from the book; on
+// the next one it leaves, however much of the ticked lines is left. "end"
+// (or no depth at all) follows the lines to their end, as before. One value
+// is drawn per opening per game, kept in the state so a takeback re-uses it.
+// Returns null (no depth), or { min, max } / { dist: [[value, p]...] } cleaned.
+function repDepthSpec(d) {
+  if (!d || typeof d !== 'object') return null;
+  if (d.dist && typeof d.dist === 'object') {
+    const list = Object.keys(d.dist).map(k => [k === 'end' ? Infinity : parseInt(k, 10), Math.max(0, +d.dist[k] || 0)])
+      .filter(x => (x[0] === Infinity || x[0] >= 0) && x[1] > 0);
+    const tot = list.reduce((a, x) => a + x[1], 0);
+    return tot > 0 ? { dist: list.map(x => [x[0], x[1] / tot]) } : null;
+  }
+  const mn = Math.floor(+d.min), mx = Math.floor(+d.max);
+  if (!(mn >= 0) && !(mx >= 0)) return null;
+  const a = mn >= 0 ? mn : mx, b = mx >= 0 ? mx : mn;
+  return { min: Math.min(a, b), max: Math.max(a, b) };
+}
+function repDepthFor(slot, st, rand) {
+  if (!slot.depth) return Infinity;
+  if (!st.depth) st.depth = new Map();
+  if (st.depth.has(slot.idx)) return st.depth.get(slot.idx);
+  const r = (rand || Math.random)();
+  let v;
+  if (slot.depth.dist) {
+    let acc = 0; v = slot.depth.dist[slot.depth.dist.length - 1][0];
+    for (const [val, p] of slot.depth.dist) { acc += p; if (r < acc) { v = val; break; } }
+  } else {
+    v = slot.depth.min + Math.floor(r * (slot.depth.max - slot.depth.min + 1));
+  }
+  st.depth.set(slot.idx, v);
+  return v;
 }
 
 // What the repertoire wants on the bot's move at pos ({bd, turn, cst, ep}).
@@ -4248,6 +4287,18 @@ function repDecide(R, st, pos, rand) {
 
   let ended = false;
   if (st.mode === 'line') {
+    // Depth: when one opening is all that is left on the board (the openings
+    // that share these first moves have parted ways) and it has been played
+    // as deep as was drawn for it this game, leave the book here.
+    const here = bySlot(live(key));
+    if (here.size === 1) {
+      const [slot, paths] = [...here.entries()][0];
+      if (slot.depth) {
+        const want = repDepthFor(slot, st, rand);
+        const played = Math.floor(R.nodes.get(paths[0]).ply / 2);   // the bot's own moves so far
+        if (played >= want) { st.mode = 'off'; return { kind: 'depth-exit', slot, played, depth: want }; }
+      }
+    }
     const opts = [];
     bySlot(live(key)).forEach((paths, slot) => {
       const mv = contAt(slot, paths);
@@ -4326,7 +4377,7 @@ function repLineLabel(R, src) {
 let botRepState = repNewState();
 let _botRepCache = { sig: null, R: null };
 function botRepPrepared(slots, ecoRows) {
-  const sig = JSON.stringify((slots || []).map(s => [s.pct, s.weight, s.lines || null, s.fork || null,
+  const sig = JSON.stringify((slots || []).map(s => [s.pct, s.weight, s.lines || null, s.fork || null, s.depth || null,
     s.lines && s.lines.length ? null : [s.exactEco || s.eco || s.code || '', s.name || '']])) +
     '|' + (Array.isArray(ecoRows) ? ecoRows.length : 0);
   if (_botRepCache.sig !== sig) _botRepCache = { sig, R: repPrepare(slots, ecoRows) };
@@ -4443,7 +4494,16 @@ async function _botMakeMoveRun() {
               ' against its ' + x.roll.pct + '% → ' + (x.roll.pass ? 'back in' : 'stays out for this game'));
           });
         }
-        if (d.kind === 'line' || d.kind === 'reenter') {
+        if (d.kind === 'depth-exit') {
+          // This opening is known to this depth and no deeper: every book
+          // stage is off for the rest of the game, so the move is the bot's
+          // own (Maia or the engine), not the next line of the table.
+          console.log('[Opening] ' + d.slot.fam + ': left the book after ' + d.played + ' of its own moves (depth drawn ' + d.depth + ')');
+          preferredOpeningActive = false;
+          mainLineActive = false;
+          lichessExplorerActive = false;
+          lastBotMoveDetail = 'Left the book after ' + d.played + ' moves (' + d.slot.fam + ')';
+        } else if (d.kind === 'line' || d.kind === 'reenter') {
           // Drawn in proportion: on the lines, the opening percentages and the
           // splits at the bot's own branch points; stepping back in, the same
           // among the openings whose roll passed.

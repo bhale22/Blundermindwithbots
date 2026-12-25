@@ -402,6 +402,13 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  // The bot's own challenge (the Rematch button): recorded, answered like Lichess.
+  if (req.method === 'POST' && (m = p.match(/^\/api\/challenge\/(\w+)$/))) {
+    M.sentChallenges = M.sentChallenges || [];
+    M.sentChallenges.push({ to: m[1], body: await readBody(req) });
+    json(res, 200, { challenge: { id: 'rematch1', status: 'created' } });
+    return;
+  }
   if (req.method === 'POST' && (m = p.match(/^\/api\/challenge\/(\w+)\/(accept|decline)$/))) {
     const ch = M.challenges[m[1]];
     if (!ch) { json(res, 404, { error: 'Not found' }); return; }
@@ -493,8 +500,10 @@ const server = http.createServer(async (req, res) => {
     }
     if (act === 'takeback/no') { g.takebacks++; g.tbAnswers.push('no'); g.wtakeback = g.btakeback = false; json(res, 200, { ok: true }); broadcast(g); return; }
     if (act === 'takeback/yes') {
-      g.tbAnswers.push('yes');
       const oc = g.botWhite ? 'b' : 'w';
+      // With no request standing, "yes" proposes one (only where a test sets g.offers).
+      if (g.offers && !(oc === 'w' ? g.wtakeback : g.btakeback)) { g.botOffered = (g.botOffered || 0) + 1; json(res, 200, { ok: true }); return; }
+      g.tbAnswers.push('yes');
       if (g.status !== 'started' || !(oc === 'w' ? g.wtakeback : g.btakeback)) { json(res, 400, { error: 'No takeback request' }); return; }
       // Lichess: the requester's last move, and the reply to it if there is one.
       const k = g.turn === oc ? 2 : 1;
@@ -2091,6 +2100,32 @@ await pastCooldown();
 await command(vg, 'temp auto');
 check(lastSaid(vg) === "Temp back to the bot's own pick" && await tempNow() === null, 'temp auto: as built', lastSaid(vg));
 await endGame(vg);
+// A rating changed just after the bot moved: it offers to play that move again.
+const rg = await openGame({ id: 'replayuser', name: 'ReplayUser', rating: 1600 }, 8000);
+rg.offers = true;
+await greeted(rg);
+await until(() => rg.moves.length >= 3, 60000, 'the bot\'s second move');
+const rn = rg.moves.length;
+await sleep(600);
+await command(rg, 'ELO1200');
+await until(() => rg.chat.some(c => /Want me to replay my last move/.test(c.text)), 5000, 'the offer');
+check(rg.botOffered === 1 && rg.chat.some(c => /replay my last move at ELO 1,\d{3}/.test(c.text)),
+  'a new rating just after its move: the bot offers to replay it', rg.chat.map(c => c.text));
+rebuildTo(rg, rg.moves.slice(0, -1));   // the opponent accepts
+broadcast(rg);
+await until(() => rg.moves.length === rn, 60000, 'the move chosen again');
+await sleep(500);
+const replay = await p2.evaluate(() => ({ used: lbGame.takebacksUsed, expect: lbGame.replayExpect,
+  log: lbLogLines.slice(-40) }));
+check(replay.log.some(l => /Took back 1 move \(the bot's own offer\)/.test(l)) && !replay.log.some(l => /rebuilding/.test(l)) &&
+  rg.refused.length === 0 && await p2.evaluate(() => lbGame.local.join(' ')) === rg.moves.join(' '),
+  'accepted: the board rewinds in place and the bot moves again', { replay, moves: rg.moves });
+check(replay.used === 0 && replay.expect === -1, 'and it is not one of the opponent\'s takebacks', replay);
+await pastCooldown();
+await command(rg, 'think 2s');
+await sleep(800);
+check(rg.botOffered === 1, 'think time is only pace: no offer', rg.botOffered);
+await endGame(rg);
 await p2.evaluate(b => { botBlindConviction = b; }, builtBlind);
 await p2.evaluate(() => { window._lastAppliedBotConfig.lichessStrength = null; });
 
@@ -2142,6 +2177,39 @@ await p3.click('#lbClose');
 check(!(await panelShown(p3)) && await p3.evaluate(() => !/(^|[?&])lichess(&|$)/.test(location.search)),
   'Close puts it away, and the tab is an ordinary one');
 check(errs3.length === 0, 'no page errors (failed reconnect)', errs3.slice(0, 5));
+
+// ── Rematch (Dec 2026): offered for a short while after a finished game ─────
+{
+  // The button shows only while the tab hosts the bot: connect again if an earlier test left it off.
+  if (!(await page.evaluate(() => lbWantConnected))) {
+    await page.evaluate(() => { lbSettings.token = 'lip_test'; return lichessConnect(); });
+    await until(() => page.evaluate(() => lbState === 'waiting'), 20000, 'the host to connect for the Rematch test');
+  }
+  const offer = await page.evaluate(() => {
+    _lbOfferRematch({ opponent: { id: 'testhuman', name: 'TestHuman' }, clock: { initial: 180000, increment: 2000 },
+      chess960: false, color: 'white', startFen: null }, { status: 'mate', winner: 'white' });
+    lbRender();
+    return { shown: document.getElementById('lbRematch').style.display !== 'none', r: lbRematch };
+  });
+  check(offer.shown && offer.r && offer.r.secs === 180 && offer.r.inc === 2 && offer.r.color === 'black',
+    'a finished game offers Rematch: same clock, the other colour', offer);
+  await page.click('#lbRematch');
+  await until(() => M.sentChallenges && M.sentChallenges.length > 0, 5000, 'the rematch challenge');
+  const sent = M.sentChallenges && M.sentChallenges[0];
+  const q = sent ? new URLSearchParams(sent.body) : null;
+  check(sent && sent.to === 'testhuman' && q.get('clock.limit') === '180' && q.get('clock.increment') === '2' &&
+    q.get('rated') === 'false' && q.get('color') === 'black' && q.get('variant') === 'standard',
+    'pressing it challenges the same player, casual, same clock', sent);
+  check(await page.evaluate(() => document.getElementById('lbRematch').style.display === 'none' && lbRematch === null),
+    'and the button goes away');
+  const none = await page.evaluate(() => {
+    _lbOfferRematch({ opponent: { id: 'testhuman', name: 'T' }, clock: { initial: 180000, increment: 0 }, chess960: false, startFen: null }, { status: 'aborted' });
+    const a = lbRematch;
+    _lbOfferRematch({ opponent: { id: '', name: 'Anonymous' }, clock: { initial: 180000, increment: 0 }, chess960: false, startFen: null }, { status: 'mate' });
+    return [a, lbRematch];
+  });
+  check(none[0] === null && none[1] === null, 'no Rematch after an abort, or against an anonymous player', none);
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 await browser.close();

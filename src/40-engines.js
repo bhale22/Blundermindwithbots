@@ -1993,6 +1993,78 @@ async function maia3GetMoveProbs(fen, elo) {
   }
 }
 
+// Many positions in ONE model call: items = [{fen, elo}], returns the same
+// thing maia3GetMoveProbs gives for each (null where one cannot be read).
+// For callers that know their positions in advance (Style Fit); one call over
+// a batch costs far less than the same number of single calls. Each position
+// is scored exactly as it would be alone: batch rows do not see each other.
+async function maia3GetMoveProbsBatch(items, lane) {
+  var out = new Array(items.length).fill(null);
+  // lane = an extra worker from maiaExtraLane(); without one, the page's own
+  var W = lane || { worker: _maiaWorker, pending: _maiaPendingInferences, next: null };
+  if (!items.length || !_maiaReady || !W.worker) return out;
+  if (!_maia3MoveIndex) { if (!(await _maiaLoadMappings())) return out; }
+  try {
+    var keep = [], toks = [], elos = [], masks = [];
+    items.forEach(function(it, i) {
+      var mask = _maiaLegalMask(it.fen);
+      if (!mask) return;
+      keep.push(i); masks.push(mask);
+      toks.push(_maiaEncode(it.fen).tokens);
+      elos.push(parseInt(it.elo) || 1200);
+    });
+    if (!keep.length) return out;
+    var B = keep.length, per = toks[0].length, all = new Float32Array(B * per);
+    toks.forEach(function(t, j) { all.set(t, j * per); });
+    var id = lane ? lane.next++ : _maiaNextId++;
+    var result = await new Promise(function(resolve, reject) {
+      W.pending.set(id, { resolve, reject });
+      W.worker.postMessage({
+        type: 'inference', id,
+        tokens: all.buffer, eloSelfs: Float32Array.from(elos).buffer,
+        eloOppos: Float32Array.from(elos).buffer, batchSize: B
+      }, [all.buffer]);
+    });
+    var mLen = result.logitsMove.length / B, vLen = result.logitsValue.length / B;
+    keep.forEach(function(i, j) {
+      out[i] = _maiaProcess(items[i].fen, result.logitsMove.subarray(j * mLen, (j + 1) * mLen),
+                            result.logitsValue.subarray(j * vLen, (j + 1) * vLen), masks[j]);
+    });
+  } catch (e) { console.warn('Maia3 batch inference error:', e); }
+  return out;
+}
+
+// A second (third, …) Maia worker for callers that run many positions at
+// once. Each is a full copy of the model, running on its own thread; the model
+// comes from the browser's stored copy, so it only works once Maia is downloaded.
+// Resolves a lane for maia3GetMoveProbsBatch, or null if it cannot start.
+function maiaExtraLane() {
+  return new Promise(function(resolve) {
+    var done = false, finish = function(v) { if (!done) { done = true; resolve(v); } };
+    try {
+      var w = new Worker('/maia-worker.js?model=' + MAIA3_MODEL_VERSION);
+      var lane = { worker: w, pending: new Map(), next: 1 };
+      w.onmessage = function(e) {
+        var msg = e.data;
+        if (msg.type === 'status') {
+          if (msg.status === 'ready') finish(lane);
+          else if (msg.status === 'no-cache' || msg.status === 'error') { try { w.terminate(); } catch (x) {} finish(null); }
+        } else if (msg.type === 'inference-result') {
+          var p = lane.pending.get(msg.id);
+          if (p) { p.resolve({ logitsMove: new Float32Array(msg.logitsMove), logitsValue: new Float32Array(msg.logitsValue) }); lane.pending.delete(msg.id); }
+        } else if (msg.type === 'error') {
+          var q = msg.id !== undefined ? lane.pending.get(msg.id) : null;
+          if (q) { q.reject(new Error(msg.message)); lane.pending.delete(msg.id); } else finish(null);
+        }
+      };
+      w.onerror = function() { finish(null); };
+      w.postMessage({ type: 'init', modelUrl: MAIA3_MODEL_URL, modelVersion: MAIA3_MODEL_VERSION, legacy: MAIA3_LEGACY });
+      setTimeout(function() { if (!done) { try { w.terminate(); } catch (x) {} finish(null); } }, 60000);
+    } catch (e) { finish(null); }
+  });
+}
+function maiaLaneClose(lane) { try { lane.worker.terminate(); } catch (e) {} }
+
 // ── What Maia sees after each candidate move (Nov 2026) ─────────────────────
 // Two personality traits score a move by the position it leaves the opponent,
 // read by Maia from their side of the board: Confounder by Maia's entropy
@@ -2443,10 +2515,13 @@ function _openingBookQuery() {
   const is960 = typeof chess960 !== 'undefined' && !!chess960;
   const chat = typeof botChatBookStandard === 'function' && botChatBookStandard();
   const band = cfgBook.source === 'band';
+  // A 960 game with its own band set uses it, whatever the Database is.
+  const own960 = is960 && (cfgBook.ratingFrom960 != null || cfgBook.ratingTo960 != null);
   return {
     src:     (is960 || chat || band || cfgBook.source === 'lichess') ? 'lichess' : 'masters',
     since:   (is960 || chat) ? null : (cfgBook.since || null),   // 'YYYY-MM'
-    ratings: band ? lcRatingBandParam(botBookRatingElo(), cfgBook.ratingFrom, cfgBook.ratingTo)
+    ratings: own960 ? lcRatingBandParam(botBookRatingElo(), cfgBook.ratingFrom960, cfgBook.ratingTo960)
+           : band ? lcRatingBandParam(botBookRatingElo(), cfgBook.ratingFrom, cfgBook.ratingTo)
                   : lcRatingParam(botBookRatingElo()),
     minGames: bookMinGames(),
     startFen: _gameStartFen || EXPLORER_START_FEN,

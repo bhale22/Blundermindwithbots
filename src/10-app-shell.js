@@ -123,6 +123,10 @@ let botOpeningConfig = {
   // null for the group the engine's rating is in (lcRatingBandParam).
   ratingFrom: null,
   ratingTo: null,
+  // The Chess960 book's own band, which overrides the Database's for 960 games
+  // when either end is set (Dec 2026).
+  ratingFrom960: null,
+  ratingTo960: null,
   strictness: 0.8,
 };
 // Configs and sessions saved before the stages were separate carry one mode per

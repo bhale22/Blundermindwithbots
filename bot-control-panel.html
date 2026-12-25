@@ -546,7 +546,7 @@ table.tg td.tg-inc-lbl{
    verify-typefloor asserts every section's content clears the cap at both
    widths, which turns a silent truncation into a failing check. */
 .panel-shell{max-height:0;overflow:hidden;transition:max-height 0.45s cubic-bezier(0.4,0,0.2,1);}
-.section.open .panel-shell{max-height:3600px;}
+.section.open .panel-shell{max-height:5200px;}   /* was 3600: the Opening section (with the Chess960 band row) grew past it and clipped its bottom */
 .panel{background:var(--carbon-mid);border:0.5px solid var(--border-amber);border-top:none;border-radius:0 0 var(--r) var(--r);padding:14px 18px 18px;}
 
 /* ── Staggered row animations ── */
@@ -1054,6 +1054,9 @@ body.rs-highvis:not(.fj) .ru-val,body.rs-highvis:not(.fj) .ru-chip,body.rs-highv
 .ml-band{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;font-family:var(--font-m);color:var(--text-dim);}
 .ml-src .tog-desc{margin-top:4px;}
 .ml-band .ml-depth-lbl{margin-bottom:0;}
+.b960-band{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;font-family:var(--font-m);color:var(--text-dim);}
+.b960-band .ml-depth-lbl{margin-bottom:0;}
+.b960-band .cc-select{padding-right:26px;}
 .ml-band .cc-select{padding-right:26px;}   /* the phone's .cc-field padding hid the arrow over the text */
 .ml-src .ml-depth-lbl{font-family:var(--font-m);color:var(--text-dim);margin-bottom:4px;}
 
@@ -1324,13 +1327,21 @@ body.rs-highvis [style*="font-size:10px"]{font-size:14px !important;}
 .rep-dlbl{font-family:var(--font-m);font-size:8px;letter-spacing:0.12em;text-transform:uppercase;color:var(--text-dim);}
 .rep-hint{font-family:var(--font-m);font-size:9px;line-height:1.5;color:var(--text-dim);}
 .rep-tlist{list-style:none;margin:0;padding:0;display:grid;gap:5px;}
-.rep-tlist li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:start;
+.rep-tlist li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:start;
   font-family:var(--font-m);font-size:9px;color:var(--text-primary);}
 .rep-tname{min-width:0;overflow-wrap:anywhere;}
 .rep-fork{display:grid;gap:4px;padding:6px 8px;border:0.5px solid var(--border);border-radius:var(--r);background:var(--carbon-surface);}
 .rep-fafter{font-family:var(--font-m);font-size:9px;color:var(--text-secondary);overflow-wrap:anywhere;}
 .rep-fopt{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:8px;align-items:center;font-family:var(--font-m);font-size:9px;}
 .rep-fpct{white-space:nowrap;color:var(--text-dim);}
+.rep-lpct{white-space:nowrap;color:var(--text-dim);font-size:10px;text-align:right;}
+.rep-lpct input{width:42px;padding:2px 4px;font-family:var(--font-m);font-size:10px;color:var(--amber-bright);background:var(--carbon-raise);
+  border:0.5px solid var(--border);border-radius:var(--r);}
+.rep-lpct .rep-lfixed{font-size:9px;opacity:.75;}
+.rep-depth{display:grid;gap:5px;padding:6px 8px;border:0.5px solid var(--border);border-radius:var(--r);background:var(--carbon-surface);font-size:10px;color:var(--text-dim);}
+.rep-depth select,.rep-depth input{font-family:var(--font-m);font-size:10px;color:var(--amber-bright);background:var(--carbon-raise);
+  border:0.5px solid var(--border);border-radius:var(--r);padding:2px 4px;}
+.rep-depth input{width:46px;}
 .rep-fpct input{width:42px;padding:2px 4px;font-family:var(--font-m);font-size:10px;color:var(--amber-bright);background:var(--carbon-raise);
   border:0.5px solid var(--border-amber);border-radius:2px;text-align:center;outline:none;}
 .rep-san{color:var(--text-primary);}
@@ -1343,7 +1354,7 @@ body.rs-highvis [style*="font-size:10px"]{font-size:14px !important;}
   .rep-lrow input{width:18px;height:18px;margin-top:0;}
   .rep-lrow label{font-size:12px;}
   .rep-open{min-height:44px;align-content:center;}
-  .rep-slot .rep-pct input,.rep-fpct input{min-height:44px;width:56px;font-size:12px;}
+  .rep-slot .rep-pct input,.rep-fpct input,.rep-lpct input{min-height:44px;width:56px;font-size:12px;}
   .rep-lock{width:44px;height:44px;}
   .rep-lock svg{width:16px;height:16px;}
   .rep-xpad{width:22px;}
@@ -4326,9 +4337,16 @@ body.fj .picon{font-weight:500;}
                    oninput="onBookMinGamesInput(this)" onchange="onBookMinGamesCommit(this)" aria-label="Fewest games a Chess960 position needs to stay in book">
           </span>
         </div>
-        <!-- Which ratings: the Main Line's Database decides, for this book too
-             (Nov 26 2026, Ben: one setting, not a 960-only one). Filled by
-             _syncBandNotes. -->
+        <!-- Which ratings: this row's own band (Dec 2026, a tester: the book had
+             followed the Main Line's Database, so Masters left a 2400 bot with
+             2200+ only). Both ends "Follow the Database" = the old behaviour.
+             Filled by _sync960Band and _syncBandNotes. -->
+        <div class="b960-band" id="b960-band" title="The Lichess rating groups the Chess960 book asks for, lowest to highest. Leave both on the Database to use the Main Line's setting.">
+          <span class="ml-depth-lbl">Ratings</span>
+          <select class="cc-field cc-select" id="b960-from" style="width:auto;" onchange="onBook960BandChange()" aria-label="Lowest Lichess rating group for the Chess960 book"></select>
+          <span class="ml-depth-lbl">to</span>
+          <select class="cc-field cc-select" id="b960-to" style="width:auto;" onchange="onBook960BandChange()" aria-label="Highest Lichess rating group for the Chess960 book"></select>
+        </div>
         <div class="tog-desc" id="b960-db-note" style="margin-top:6px;"></div>
         <div class="tog-desc">A Chess960 game skips the repertoire and main line above, which are standard chess. This is its opening instead, as White and as Black: Lichess Chess960 games from the same start position.</div>
         <div class="tog-desc"><strong>Most common move</strong> plays what those players chose most. <strong>Follow the distribution</strong> plays each move as often as they chose it. Either way a personality has no say until the book ends.</div>
@@ -5295,6 +5313,9 @@ let book960 = 'off';
 // from one end to the other, each a group's floor or null for the group the
 // engine's rating is in. Saved as openingRatingFrom / openingRatingTo.
 let bookRatingFrom = null, bookRatingTo = null;
+// The Chess960 book's own band (Dec 2026). Both null: it follows the Database
+// above, as before. Saved as opening960From / opening960To.
+let book960From = null, book960To = null;
 let selectedTempPresetId = 'neutral'; // tracks active temperature preset
 
 // Initialize attractor state
@@ -10341,6 +10362,8 @@ function getBotConfig(){
     openingMinGames: bookMinGames,
     modernOnly:      bookModern,
     opening960:      book960,
+    opening960From:  book960From,
+    opening960To:    book960To,
     openingRatingFrom: bookRatingFrom,
     openingRatingTo:   bookRatingTo,
     repSlots:        { white: _repSlotsForConfig('white'), black: _repSlotsForConfig('black') },
@@ -10737,6 +10760,9 @@ function applyBotConfig(cfg){
     _syncBookMinGames();
     bookModern = !!cfg.modernOnly;
     // A bot saved before the setting plays Chess960 from move 1, as it did.
+    book960From = _bandPick(cfg.opening960From);
+    book960To   = _bandPick(cfg.opening960To);
+    _sync960Band();
     setBook960(cfg.opening960);
     repSlots.white.length = 0;
     repSlots.black.length = 0;
@@ -12006,7 +12032,7 @@ function lbcMatchChange(){
 // step that happens on Lichess has its link; the token link ticks the one
 // permission the bot needs (bot:play — playing, and reading and answering
 // challenges), and the upgrade happens in this popup once the token is in.
-const LBC_TOKEN_URL = 'https://lichess.org/account/oauth/token/create?scopes[]=bot:play&scopes[]=preference:read&scopes[]=preference:write&description=Blundermind+bot';
+const LBC_TOKEN_URL = 'https://lichess.org/account/oauth/token/create?scopes[]=bot:play&scopes[]=preference:read&scopes[]=preference:write&scopes[]=challenge:write&description=Blundermind+bot';
 // Folded until asked for, whether or not a token is saved.
 function _lbcGuide(){
   const a = (href, text) => '<a href="' + href.replace(/&/g, '&amp;') + '" target="_blank" rel="noopener">' + text + ' ↗</a>';
@@ -12031,7 +12057,7 @@ function _lbcGuide(){
       'Connect checks this too, and can set it for you ' +
       '(In casual games only: not in rated ones). The player needs it on in their own preferences too.</li>' +
     '<li><b>Make a token</b> — the key that lets this page play as your bot. Check that Lichess shows the bot’s name at ' +
-      'the top right, not yours, then ' + a(LBC_TOKEN_URL, 'make a token') + '. The bot permission (and permission to read and set its takeback preference) is already ticked: ' +
+      'the top right, not yours, then ' + a(LBC_TOKEN_URL, 'make a token') + '. The bot permission (and permission to read and set its takeback preference, and to send a rematch challenge) is already ticked: ' +
       'scroll down, press <b>Create</b>, and copy the token (it starts with lip_). Lichess shows it only once. Keep it ' +
       'private — anyone who has it can play as your bot.</li>' +
     '<li><b>Upgrade to a bot account: paste the token below and press Connect.</b> The new account isn’t a bot account ' +
@@ -16530,12 +16556,32 @@ function _syncBandNotes(){
   // setElo can run before the script has reached bookRatingFrom's declaration.
   try { bookRatingFrom; } catch(e) { return; }
   document.querySelectorAll('.ml-band-note').forEach(el => { el.textContent = _bandNoteText(); });
+  _sync960Band();
+}
+// The Chess960 row's own rating lists: filled once, kept in step with the state.
+function _sync960Band(){
+  const f = document.getElementById('b960-from'), t = document.getElementById('b960-to');
+  if(!f || !t) return;
+  const opts = sel => '<option value=""' + (sel == null ? ' selected' : '') + '>' + (book960From == null && book960To == null ? 'Follow the Database' : 'The engine’s group') + '</option>' +
+    BAND_GROUPS.map(g => '<option value="' + g + '"' + (sel === g ? ' selected' : '') + '>' + _bandGroupText(g) + '</option>').join('');
+  f.innerHTML = opts(book960From); t.innerHTML = opts(book960To);
   const n = document.getElementById('b960-db-note');
   if(!n) return;
-  n.textContent = bookSource === 'band'
-    ? 'Its games: ' + _bandDescribe(true) + ', the custom band in the Main Line’s Database above.'
-    : 'Its games: ' + _bandDescribe(false) + (bookSource === 'masters' ? ' (Masters has no Chess960 games)' : '') +
-      '. For more, choose Lichess DB, custom band in the Main Line’s Database above.';
+  if(book960From != null || book960To != null){
+    const elo = typeof currentElo !== 'undefined' ? currentElo : 1500;
+    n.textContent = 'Its games: Lichess games rated ' + _bandRangeText(_bandGroups(elo, book960From, book960To)) +
+      ', set here, whatever the Main Line’s Database is (Masters has no Chess960 games).';
+  } else {
+    n.textContent = bookSource === 'band'
+      ? 'Its games: ' + _bandDescribe(true) + ', the custom band in the Main Line’s Database above.'
+      : 'Its games: ' + _bandDescribe(false) + (bookSource === 'masters' ? ' (Masters has no Chess960 games)' : '') +
+        '. Choose a range above to widen or narrow it without touching the Main Line.';
+  }
+}
+function onBook960BandChange(){
+  book960From = _bandPick(document.getElementById('b960-from').value);
+  book960To   = _bandPick(document.getElementById('b960-to').value);
+  _sync960Band();
 }
 
 /* ── Opening Repertoire: ticked lines under each opening ─────────────────────
@@ -17030,20 +17076,86 @@ function _repSlotHTML(s, i, color){
       pctBox + x +
     '</div>' + (act ? _repDetailHTML(s, i, forks, color) : '');
 }
+// What share of the opening's games a ticked line gets, if the opponent walks
+// into it: the product of the splits at the bot's own moves along it. A line
+// with no such move on it is the opponent's to reach, so there is nothing to
+// set. adj = the last own-move split on the line, which is the one an edit
+// here changes.
+function _repLineShare(s, L, color){
+  const toks = String(L.moves).split(' '), side = color === 'white' ? 0 : 1, forks = _repSlotForks(s, color);
+  let r = 1, adj = null;
+  for(let n = 0; n < toks.length; n++){
+    if(n % 2 !== side) continue;
+    const par = toks.slice(0, n).join(' '), fi = forks.findIndex(f => f.path === par);
+    if(fi < 0) continue;
+    const w = (_repForkWeights(s, par, forks[fi].kids)[toks[n]] || 0) / 100;
+    adj = { fi, san: toks[n], w, before: r };
+    r *= w;
+  }
+  return { share: r, adj };
+}
+function _repDepthHTML(s, i, color){
+  const d = s.depth, side = color === 'white' ? 0 : 1;
+  const longest = Math.max(0, ...s.lines.map(L => String(L.moves).split(' ').length));
+  const ownMoves = Math.floor((longest + (side === 0 ? 1 : 0)) / 2);
+  const mode = d && d.dist ? 'dist' : d ? 'range' : 'end';
+  let h = '<div class="rep-dlbl">How deep it plays this opening</div><div class="rep-depth">' +
+    '<div><select aria-label="How deep the bot plays ' + _repEsc(s.fam) + '" onchange="onRepDepthMode(\'' + color + '\',' + i + ',this.value)">' +
+      '<option value="end"' + (mode === 'end' ? ' selected' : '') + '>To the end of the ticked lines</option>' +
+      '<option value="range"' + (mode === 'range' ? ' selected' : '') + '>Leaves the book after a set number of its own moves</option>' +
+      (mode === 'dist' ? '<option value="dist" selected>As fitted from a player\u2019s games</option>' : '') +
+    '</select></div>';
+  if(mode === 'range'){
+    h += '<div>after <input type="number" min="0" max="40" step="1" value="' + d.min + '" data-color="' + color + '" data-slot="' + i + '" data-end="min"' +
+         ' oninput="onRepDepthNum(this)" aria-label="Fewest own moves"> to <input type="number" min="0" max="40" step="1" value="' + d.max + '"' +
+         ' data-color="' + color + '" data-slot="' + i + '" data-end="max" oninput="onRepDepthNum(this)" aria-label="Most own moves"> of its own moves' +
+         ' (drawn once a game; the same number twice means always)</div>';
+  } else if(mode === 'dist'){
+    const tot = Object.values(d.dist).reduce((a, v) => a + (+v || 0), 0) || 1;
+    const parts = Object.keys(d.dist).filter(k => +d.dist[k] > 0).sort((a, b) => (a === 'end') - (b === 'end') || (+a - +b))
+      .map(k => Math.round(100 * d.dist[k] / tot) + '% ' + (k === 'end' ? 'to the end' : 'after ' + k));
+    h += '<div>' + _repEsc(parts.join(' \u00b7 ')) + '. Change it to a set number to edit it by hand.</div>';
+  }
+  return h + '<div>Ticked lines run to ' + (ownMoves ? 'its move ' + ownMoves : 'its first move') + '. Once the book is left, no other book plays: Maia or the engine does.</div></div>';
+}
+function onRepDepthMode(color, i, v){
+  const s = repSlots[color][i];
+  if(!s || s.none) return;
+  if(v === 'end') delete s.depth;
+  else if(v === 'range') s.depth = { min: 3, max: 6 };
+  renderRepSlots(color);
+}
+function onRepDepthNum(el){
+  const s = repSlots[el.dataset.color] && repSlots[el.dataset.color][+el.dataset.slot];
+  if(!s || s.none || !s.depth || s.depth.dist) return;
+  const v = Math.max(0, Math.min(40, Math.round(+el.value || 0)));
+  s.depth[el.dataset.end] = v;
+  if(s.depth.min > s.depth.max){
+    if(el.dataset.end === 'min') s.depth.max = v; else s.depth.min = v;
+    const row = el.parentNode; row.querySelectorAll('input').forEach(inp => { inp.value = s.depth[inp.dataset.end]; });
+  }
+}
 function _repDetailHTML(s, i, forks, color){
   const order = s.lines.map((L, li) => ({ L, li }))
     .sort((a, b) => String(a.L.code).localeCompare(String(b.L.code)) || a.L.moves.length - b.L.moves.length);
-  let h = '<div class="rep-detail"><div class="rep-dlbl">Ticked lines</div><ul class="rep-tlist">' +
-    order.map(({ L, li }) =>
-      '<li><div class="rep-tname"><span class="eco-code">' + _repEsc(L.code) + '</span> ' + _repEsc(_repShortName(L.name)) +
+  let h = '<div class="rep-detail"><div class="rep-dlbl">Ticked lines \u00b7 share of this opening\u2019s games</div><ul class="rep-tlist">' +
+    order.map(({ L, li }) => {
+      const sh = _repLineShare(s, L, color);
+      const cell = sh.adj
+        ? '<span class="rep-lpct"><input type="number" min="0" max="100" step="5" value="' + Math.round(sh.share * 100) + '"' +
+          ' data-color="' + color + '" data-slot="' + i + '" data-line="' + li + '" onchange="onRepLinePct(this)"' +
+          ' aria-label="Share of games for ' + _repEsc(_repShortName(L.name)) + '"> %</span>'
+        : '<span class="rep-lpct"><span class="rep-lfixed">' + (s.lines.some(o => o !== L && o.moves.indexOf(L.moves + ' ') === 0) ? 'continues in the lines below' : 'follows the opponent') + '</span></span>';
+      return '<li><div class="rep-tname"><span class="eco-code">' + _repEsc(L.code) + '</span> ' + _repEsc(_repShortName(L.name)) +
         '<div class="rep-lmv">' + _repEsc(_repFmtPath(L.moves)) + '</div></div>' +
-        '<span class="hybrid-remove" onclick="repUntickLine(\'' + color + '\',' + i + ',' + li + ')" title="Untick this line">✕</span></li>'
-    ).join('') + '</ul>';
+        cell +
+        '<span class="hybrid-remove" onclick="repUntickLine(\'' + color + '\',' + i + ',' + li + ')" title="Untick this line">\u2715</span></li>';
+    }).join('') + '</ul>';
   if(forks.length){
     h += '<div class="rep-dlbl">Where the bot chooses</div>' +
       forks.map((f, fi) => _repForkHTML(s, i, f, fi, color)).join('');
   }
-  return h + '</div>';
+  return h + _repDepthHTML(s, i, color) + '</div>';
 }
 function _repForkHTML(s, i, f, fi, color){
   const w = _repForkWeights(s, f.path, f.kids);
@@ -17097,15 +17209,11 @@ function repUntickLine(color, i, li){
   _repRefreshRows(color);
 }
 // A split's other moves keep their proportions and fill what is left.
-function onRepForkPct(el){
-  const color = el.dataset.color, s = repSlots[color] && repSlots[color][+el.dataset.slot];
-  if(!s || s.none) return;
-  const f = _repSlotForks(s, color)[+el.dataset.fork];
-  if(!f) return;
+function _repSetForkShare(s, f, san, val){
   const w = Object.assign({}, _repForkWeights(s, f.path, f.kids));
-  const keys = f.kids.map(k => k.san), idx = keys.indexOf(el.dataset.san);
-  if(idx < 0) return;
-  const val = Math.max(0, Math.min(100, Math.round(+el.value || 0)));
+  const keys = f.kids.map(k => k.san), idx = keys.indexOf(san);
+  if(idx < 0) return null;
+  val = Math.max(0, Math.min(100, Math.round(+val || 0)));
   const others = keys.filter((_, j) => j !== idx), rest = 100 - val;
   const ot = others.reduce((a, k) => a + (+w[k] || 0), 0);
   w[keys[idx]] = val;
@@ -17116,8 +17224,42 @@ function onRepForkPct(el){
     acc += w[k];
   });
   s.fork[f.path] = w;
+  return w;
+}
+// The share boxes beside the ticked lines follow the splits.
+function _repRefreshLineShares(color, slot, root){
+  const s = repSlots[color][slot];
+  if(!s || !root) return;
+  root.querySelectorAll('.rep-lpct input[data-line]').forEach(inp => {
+    const L = s.lines[+inp.dataset.line];
+    if(L && inp !== document.activeElement) inp.value = Math.round(_repLineShare(s, L, color).share * 100);
+  });
+}
+function onRepForkPct(el){
+  const color = el.dataset.color, s = repSlots[color] && repSlots[color][+el.dataset.slot];
+  if(!s || s.none) return;
+  const f = _repSlotForks(s, color)[+el.dataset.fork];
+  if(!f) return;
+  const w = _repSetForkShare(s, f, el.dataset.san, el.value);
+  if(!w) return;
   const box = el.closest('.rep-fork');
   if(box) box.querySelectorAll('input').forEach(inp => { if(inp !== el) inp.value = w[inp.dataset.san]; });
+  _repRefreshLineShares(color, +el.dataset.slot, el.closest('.rep-detail'));
+}
+// Typing a share for a ticked line sets the split at the bot's own last choice
+// on the way to it, so that line gets that share of the opening's games (when
+// the opponent walks into it). The other moves there keep their proportions.
+function onRepLinePct(el){
+  const color = el.dataset.color, s = repSlots[color] && repSlots[color][+el.dataset.slot];
+  const L = s && s.lines[+el.dataset.line];
+  if(!L) return;
+  const sh = _repLineShare(s, L, color);
+  if(!sh.adj) return;
+  const f = _repSlotForks(s, color)[sh.adj.fi];
+  const target = Math.max(0, Math.min(100, Math.round(+el.value || 0))) / 100;
+  const w = sh.adj.before > 0 ? Math.min(1, target / sh.adj.before) : 0;
+  _repSetForkShare(s, f, sh.adj.san, Math.round(w * 100));
+  renderRepSlots(color);
 }
 // Removing an opening hands its share to the other unlocked openings in
 // proportion, so a 60/30/10 that loses the 10 reads 67/33. "No opening
@@ -17184,8 +17326,9 @@ function _repSlotsForConfig(color){
     const keep = _repLineSet(s), fork = {};
     Object.keys(s.fork || {}).forEach(p => { if(keep.has(p)) fork[p] = Object.assign({}, s.fork[p]); });
     _repSlotForks(s, color).forEach(f => { fork[f.path] = Object.assign({}, _repForkWeights(s, f.path, f.kids)); });
+    const depth = s.depth ? { depth: JSON.parse(JSON.stringify(s.depth)) } : {};
     return Object.assign({ fam: s.fam, code: _repSlotCode(s), name: s.fam, pct: +s.pct || 0,
-             lines: s.lines.map(L => ({ code: L.code, name: L.name, moves: L.moves })), fork }, lock);
+             lines: s.lines.map(L => ({ code: L.code, name: L.name, moves: L.moves })), fork }, depth, lock);
   });
 }
 // A config's slots in this list's form. A slot saved before ticking existed is
@@ -17216,6 +17359,7 @@ function _repNormalizeSlots(list, color){
     }
     slot.pct += (+s.pct || 0);
     if(s.locked) slot.locked = true;
+    if(s.depth && typeof s.depth === 'object' && !slot.depth) slot.depth = JSON.parse(JSON.stringify(s.depth));
     if(s.fork && typeof s.fork === 'object') Object.assign(slot.fork, JSON.parse(JSON.stringify(s.fork)));
     lines.forEach(L => { if(!slot.lines.some(x => _repLineKey(x) === _repLineKey(L))) slot.lines.push(L); });
     slot._src.push({ pct: +s.pct || 0, lines, had: has });
