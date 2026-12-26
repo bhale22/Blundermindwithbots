@@ -606,6 +606,25 @@ function _botCheckOpts(strict, n) {
   return strict ? { timeoutMs: Math.min(7000, 2000 + 150 * n) } : undefined;
 }
 
+// The CP Budget among scored moves: may m be played rather than the most
+// popular move, `top`? Probe scores put a mate at ±(10000 − moves to mate), so
+// a slower mate reads as 1 cp worse and every mating line fits any budget: a
+// tester's Blind bot, two queens against a bare king, passed up mate in one
+// seventeen times and gave a queen away on the way. So when a mate has been
+// found, only the quickest one will do, whatever the budget; and when being
+// mated, each move sooner costs a pawn.
+function _quickestMate(evals) {
+  let best = null;
+  for (const m in evals) if (evals[m] >= 9000 && (best == null || evals[m] > best)) best = evals[m];
+  return best;
+}
+function _withinBudget(evals, top, budget) {
+  const mate = _quickestMate(evals);
+  if (mate != null) return m => evals[m] === mate;
+  const plain = v => (v <= -9000 ? -10000 + 100 * (10000 + v) : v);
+  return m => evals[m] != null && plain(evals[top]) - plain(evals[m]) <= budget;
+}
+
 // `strict` (the three guards below all take it): when a check cannot be
 // completed — the engine busy, the probe timed out — return null instead of
 // letting the move through. A move the bot is about to PLAY fails open, because
@@ -637,10 +656,10 @@ async function applyCpBudgetAcceptance(fen, chosenUci, rawProbs, shapedProbs, st
     const evals = await sfEvalMoves(fen, list, 10, _botCheckOpts(strict, list.length));
     if (!evals || evals[topMove] == null) return failed(); // fail-open on probe failure (unless strict)
     _lastEvalProbe = { fen: fen, evals: evals };
+    const ok = _withinBudget(evals, topMove, budget);
     let accepted = topMove;
     for (const m of walk) {
-      if (evals[m] == null) continue;
-      if (evals[topMove] - evals[m] <= budget) { accepted = m; break; }
+      if (ok(m)) { accepted = m; break; }
     }
     if (accepted !== chosenUci) {
       const loss = evals[chosenUci] != null ? Math.round(evals[topMove] - evals[chosenUci]) : '?';
@@ -2711,13 +2730,17 @@ async function blindConvictionPick(fen, rawProbs, order, strict, evals, blend) {
   // Stalemate-seeking throws material on purpose, as under ordinary Conviction.
   if (_staleSeekThisMove) return order[0];
   const drawing = !!blend && Math.random() * BLEND_TEMP_MAX >= botBlendTemp;
+  // Scores already in hand that show a quicker mate than the popular move's:
+  // neither shortcut below may play past it.
+  const mateHere = evals ? _quickestMate(evals) : null;
+  const missesMate = m => mateHere != null && evals[m] !== mateHere;
   let want = 0, drawn = null;
   if (drawing) {
     drawn = _blendDraw(blend);
-    if (drawn == null || drawn === top) return top;
+    if (drawn == null || (drawn === top && !missesMate(top))) return top;
   } else {
     want = _blendTempZero() ? 0 : _blindChoiceRoll(BLIND_CHOICES);
-    if (want === 0 && order[0] === top) return order[0];
+    if (want === 0 && order[0] === top && !missesMate(top)) return order[0];
   }
   const failed = () => (strict ? null : top);
   try {
@@ -2732,13 +2755,18 @@ async function blindConvictionPick(fen, rawProbs, order, strict, evals, blend) {
     }
     if (!evals || evals[top] == null) return failed();
     _lastEvalProbe = { fen: fen, evals: evals };
-    const ok = m => evals[m] != null && evals[top] - evals[m] <= budget;
+    const ok = _withinBudget(evals, top, budget);
+    // Where the choice goes when nothing the personality offers will do: the
+    // popular move, unless that would pass up a mate.
+    const mate = _quickestMate(evals);
+    const fallback = mate == null || evals[top] === mate
+      ? top : Object.keys(evals).find(m => evals[m] === mate);
     if (drawing) {
       if (!ok(drawn)) {
         const kept = {};
         for (const m in blend) if (ok(m)) kept[m] = blend[m];
         drawn = _blendDraw(kept);
-        if (drawn == null) return top;
+        if (drawn == null) return fallback;
       }
       console.log('[Temp]', botBlendTemp, 'drew', drawn, 'within the', budget, 'cp budget vs most-popular', top);
       _cpBudgetVerifiedThisMove = true;
@@ -2750,7 +2778,7 @@ async function blindConvictionPick(fen, rawProbs, order, strict, evals, blend) {
       within.push(m);
       if (within.length === BLIND_CHOICES) break;
     }
-    if (!within.length) return top;
+    if (!within.length) return fallback;
     if (want >= within.length) want = _blindChoiceRoll(within.length);
     const m = within[want];
     if (m !== order[0]) {

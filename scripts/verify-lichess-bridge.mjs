@@ -2193,6 +2193,15 @@ check(errs3.length === 0, 'no page errors (failed reconnect)', errs3.slice(0, 5)
   });
   check(offer.shown && offer.r && offer.r.secs === 180 && offer.r.inc === 2 && offer.r.color === 'black',
     'a finished game offers Rematch: same clock, the other colour', offer);
+  const late = await page.evaluate(() => {
+    const before = document.getElementById('lbRematch').textContent;
+    lbRematch.until = Date.now() - 1;   // as after LB_REMATCH_MS
+    lbRender();
+    const b = document.getElementById('lbRematch');
+    return { before, after: b.textContent, shown: b.style.display !== 'none' };
+  });
+  check(late.before === 'Rematch' && late.after === 'Return challenge' && late.shown,
+    'once the rematch time is over the button stays, as Return challenge', late);
   await page.click('#lbRematch');
   await until(() => M.sentChallenges && M.sentChallenges.length > 0, 5000, 'the rematch challenge');
   const sent = M.sentChallenges && M.sentChallenges[0];
