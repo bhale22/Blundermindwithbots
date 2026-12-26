@@ -270,3 +270,39 @@ test('played over many moves: 60/20/15/5, and 75/25 when only two are within the
   const two = await share({ e2e4: 0, g1f3: -50, d2d4: -500 }, ['g1f3', 'd2d4', 'e2e4']);
   assert.ok(Math.abs((two.g1f3 || 0) - 0.75) < 0.025 && Math.abs((two.e2e4 || 0) - 0.25) < 0.025, JSON.stringify(two));
 });
+
+// ── Mates ─────────────────────────────────────────────────────────────────────
+// Probe scores: mate in n is 10000 − n, so slower mates differ by 1 cp.
+
+test('a found mate: only the quickest will do, however big the Budget', async () => {
+  const ctx = makeCtx();
+  ctx.window._bcpCpBudget = 600;
+  stubProbe(ctx, {});
+  const evals = { e2e4: 9995, d2d4: 9999, g1f3: 9990, c2c4: 900 };
+  assert.equal(await ctx.blindConvictionPick('fen', PROBS, ['g1f3', 'c2c4', 'd2d4'], false, evals), 'd2d4');
+});
+
+test('a mate is not passed up because the favourite is the popular move', async () => {
+  const ctx = makeCtx();
+  const evals = { e2e4: 9990, d2d4: 9999 };
+  assert.equal(await ctx.blindConvictionPick('fen', PROBS, ['e2e4', 'd2d4'], false, evals), 'd2d4');
+});
+
+test('a mate the personality does not offer is still played', async () => {
+  const ctx = makeCtx();
+  const evals = { e2e4: 900, d2d4: 800, c2c4: 9999 };
+  assert.equal(await ctx.blindConvictionPick('fen', PROBS, ['d2d4', 'e2e4'], false, evals), 'c2c4');
+});
+
+test('being mated: a slower mate is not within a small Budget of a much slower one', async () => {
+  const ctx = makeCtx();
+  const evals = { e2e4: -9990, g1f3: -9999 };   // mated in 10, or in 1
+  assert.equal(await ctx.blindConvictionPick('fen', PROBS, ['g1f3', 'e2e4'], false, evals), 'e2e4');
+});
+
+test('ordinary Conviction\'s Budget holds its pick to the quickest mate too', async () => {
+  const ctx = makeCtx();
+  vm.runInContext('_attrReweightApplied = true; _staleSeekThisMove = false;', ctx);
+  stubProbe(ctx, { e2e4: 9999, g1f3: 9995 });
+  assert.equal(await ctx.applyCpBudgetAcceptance('fen', 'g1f3', PROBS, { g1f3: 0.9, e2e4: 0.1 }), 'e2e4');
+});

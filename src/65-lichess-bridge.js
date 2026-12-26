@@ -2179,8 +2179,9 @@ function _lbFinishGame(g, st) {
   else lbRender();
 }
 
-// After a finished game, Rematch is on offer for LB_REMATCH_MS: the same person,
-// the same clock, casual, and the other colour. Not after an abort, against
+// After a finished game, Rematch is on offer: the same person, the same clock,
+// casual, and the other colour. Past LB_REMATCH_MS the button reads "Return
+// challenge" and stays until another game finishes. Not after an abort, against
 // the Lichess AI or an anonymous player (nobody to challenge), or from a set
 // position (a plain rematch would not be the same game).
 function _lbOfferRematch(g, st) {
@@ -2193,8 +2194,9 @@ function _lbOfferRematch(g, st) {
     id: o.id, name: o.name, secs: Math.round(c.initial / 1000), inc: Math.round((c.increment || 0) / 1000),
     chess960: !!g.chess960, color: g.color === 'white' ? 'black' : 'white', until: Date.now() + LB_REMATCH_MS,
   };
-  lbRematchTimer = setTimeout(() => { lbRematch = null; lbRematchTimer = null; lbRender(); }, LB_REMATCH_MS);
+  lbRematchTimer = setTimeout(() => { lbRematchTimer = null; lbRender(); }, LB_REMATCH_MS);
 }
+function _lbRematchIsLate(r) { return Date.now() >= r.until; }
 function _lbClearRematch() {
   lbRematch = null;
   if (lbRematchTimer) { clearTimeout(lbRematchTimer); lbRematchTimer = null; }
@@ -2204,16 +2206,18 @@ async function lichessRematch() {
   if (!r || lbGame) return;
   _lbClearRematch();
   lbRender();
-  lbLog('Offering ' + r.name + ' a rematch (' + _lbTcText(r.secs, r.inc) + ', casual' + (r.chess960 ? ', Chess960' : '') + ')…');
+  const what = _lbRematchIsLate(r) ? 'return challenge' : 'rematch';
+  lbLog('Offering ' + r.name + ' a ' + what + ' (' + _lbTcText(r.secs, r.inc) + ', casual' + (r.chess960 ? ', Chess960' : '') + ')…');
   const body = new URLSearchParams({
     rated: 'false', 'clock.limit': String(r.secs), 'clock.increment': String(r.inc),
     color: r.color, variant: r.chess960 ? 'chess960' : 'standard',
   }).toString();
   const res = await _lbPost('/api/challenge/' + encodeURIComponent(r.id), body, true);
-  if (res.ok) lbLog('Rematch sent — the game starts if ' + r.name + ' accepts');
+  const What = what[0].toUpperCase() + what.slice(1);
+  if (res.ok) lbLog(What + ' sent — the game starts if ' + r.name + ' accepts');
   else if (res.status === 401 || res.status === 403) {
-    lbLog('Lichess refused the rematch: this token cannot send challenges. Make a new token from the Bot Builder link (it now includes the challenge permission) and connect with it.');
-  } else lbLog('Lichess refused the rematch: ' + _lbErr(res));
+    lbLog('Lichess refused the ' + what + ': this token cannot send challenges. Make a new token from the Bot Builder link (it now includes the challenge permission) and connect with it.');
+  } else lbLog('Lichess refused the ' + what + ': ' + _lbErr(res));
 }
 
 function _lbResultText(g, st) {
@@ -2415,6 +2419,7 @@ function lbRender() {
   $('lbForget').style.display = (!on && lbSettings.token) ? '' : 'none';
   $('lbGameBtns').style.display = g && !g.ended ? '' : 'none';
   $('lbRematch').style.display = (lbRematch && !lbGame && on) ? '' : 'none';
+  if (lbRematch) $('lbRematch').textContent = _lbRematchIsLate(lbRematch) ? 'Return challenge' : 'Rematch';
   if (lbRematch) $('lbRematch').title = 'Challenge ' + lbRematch.name + ' to another ' + _lbTcText(lbRematch.secs, lbRematch.inc) + ' casual game, as ' + lbRematch.color;
   // The whole log, scrollable. It follows new lines only while it is scrolled
   // to the bottom, so scrolling back to read a move is not yanked away by the
