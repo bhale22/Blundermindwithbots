@@ -1862,7 +1862,7 @@ function resignOrReset(){
 // accepts ends the game there and then. Built once per id and reused.
 function _showBoardConfirm(id, question, yesLabel, yesBg, onYes, onNo){
   // One question at a time: two stacked overlays would each hide the other.
-  ['resignOverlay','drawOverlay'].forEach(function(x){
+  ['resignOverlay','drawOverlay','resetOverlay'].forEach(function(x){
     if(x !== id){ const e = document.getElementById(x); if(e) e.style.display = 'none'; }
   });
   let o=document.getElementById(id);
@@ -1885,6 +1885,29 @@ function showResignConfirm(){
 }
 function showDrawConfirm(){
   _showBoardConfirm('drawOverlay', 'Offer a draw?', 'Yes, offer a draw', '#2f6f9c', 'confirmDrawOffer()', 'cancelDrawOffer()');
+}
+// Reset, for two people sharing one board: asks first, like Resign, because
+// there is no getting the game back.
+function showResetConfirm(){
+  _showBoardConfirm('resetOverlay', 'Reset the board?', 'Yes, reset', '#c03030', 'confirmReset()', 'cancelReset()');
+}
+function cancelReset(){
+  const o=document.getElementById('resetOverlay');
+  if(o) o.style.display='none';
+}
+function confirmReset(){
+  cancelReset();
+  resetGame();
+}
+// A board with moves on it and no opponent: no bot, no room, not mirroring a
+// Lichess game, not reviewing and not a puzzle.
+function soloResetAvailable(){
+  if(!_gameInProgress() || inReplay) return false;
+  if(typeof botActive !== 'undefined' && botActive) return false;
+  if(typeof mpRoomId !== 'undefined' && mpRoomId) return false;
+  if(typeof lichessHosting === 'function' && lichessHosting()) return false;
+  if(typeof pzGameOnBoard === 'function' && pzGameOnBoard()) return false;
+  return true;
 }
 function cancelDrawOffer(){
   const o=document.getElementById('drawOverlay');
@@ -2026,7 +2049,7 @@ function syncActionRow() {
     show(drawBtn, false); show(resBtn, false);
     btn.textContent = '\u21ba Reset';
     btn.className = 'gbtn';
-    btn.onclick = resetGame;
+    btn.onclick = showResetConfirm;
     show(btn, true);
     show(review, false); show(explore, false);
   } else if (inGame) {
@@ -2109,7 +2132,7 @@ function resetGame(){
   // of the new game to overwrite it would let a reload before that move
   // restore the game the user just abandoned.
   if(typeof bmSessionClear==='function') bmSessionClear();
-  cancelResign();cancelDrawOffer();showRematchBtn(false);clockStop();clockInit(clockControl);
+  cancelResign();cancelDrawOffer();cancelReset();showRematchBtn(false);clockStop();clockInit(clockControl);
   lastMoveFrom=-1;lastMoveTo=-1;_gameStartFen=null;_gameStartSans=[];_gameStartBase=null;
   // Every game starts as standard chess; a Chess960 start turns it back on
   // (setChess960) before applying its position.
@@ -2123,6 +2146,9 @@ function resetGame(){
   const sg=document.getElementById("saveGameBtn");if(sg)sg.remove();
   loadPos(0);
   if(typeof distReset==='function')distReset();
+  // Again, now that the move list is empty: the call above still saw the old
+  // game and would leave Reset showing on a fresh board.
+  updateActionBtn();
 }
 function setPalette(name){currentPalette=PALETTES[name]||PALETTES.default;render();}
 

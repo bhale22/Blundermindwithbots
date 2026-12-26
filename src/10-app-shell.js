@@ -1799,6 +1799,7 @@ function syncPhoneBar(){
   const vs = inGame && !isSolo;
   show('pbResign', vs);
   show('pbDraw',   vs);
+  show('pbReset',  typeof soloResetAvailable === 'function' && soloResetAvailable());
   // The moment a game ends, the slot Resign and Draw held carries Rematch and
   // Review — the sidebar row's end-of-game pair (syncActionRow). That row is
   // hidden on a phone, and until this bar carried them a finished game on a
@@ -2250,6 +2251,9 @@ function proSync(){
   const drawBtn   = document.getElementById('proDrawBtn');
   if(resignBtn) resignBtn.style.display = liveGame ? '' : 'none';
   if(drawBtn)   drawBtn.style.display   = liveGame ? '' : 'none';
+  const resetBtn = document.getElementById('proResetBtn');
+  if(resetBtn) resetBtn.style.display =
+    (typeof soloResetAvailable === 'function' && soloResetAvailable()) ? '' : 'none';
   const idleRow = document.getElementById('proIdleActions');
   if(idleRow) idleRow.style.display = liveGame ? 'none' : 'flex';
   const rematchBtn = document.getElementById('proRematchBtn');
