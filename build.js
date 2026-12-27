@@ -29,6 +29,7 @@ const SRC_PARTS = [
   '50-bot-engine.js', // pressure curves, attractors, think time, botMakeMove, ghost
   '60-bot-ui.js',     // bot panel UI, opening prefs, save/load, config bridge
   '65-lichess-bridge.js', // ?lichess: this tab plays on Lichess as a BOT account
+  '66-lichess-next.js',   // "next 10+5": the line of people waiting for the bot
   '68-premove-puzzles.js', // premove puzzles: real bullet premoves to punish, vs Maia
   '69-style-fit-fitter.js', // Style Fit beta: the fitter (also loads under Node for tests)
   '69-style-fit.js',       // Style Fit beta: speed check for the player analysis (?stylefit)
