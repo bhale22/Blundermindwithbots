@@ -1897,6 +1897,7 @@ function cancelReset(){
 }
 function confirmReset(){
   cancelReset();
+  window._pendingStartPos=null;
   resetGame();
 }
 // A board with moves on it and no opponent: no bot, no room, not mirroring a
@@ -2132,6 +2133,7 @@ function resetGame(){
   // of the new game to overwrite it would let a reload before that move
   // restore the game the user just abandoned.
   if(typeof bmSessionClear==='function') bmSessionClear();
+  if(typeof peActive==='function'&&peActive()) peClose();
   cancelResign();cancelDrawOffer();cancelReset();showRematchBtn(false);clockStop();clockInit(clockControl);
   lastMoveFrom=-1;lastMoveTo=-1;_gameStartFen=null;_gameStartSans=[];_gameStartBase=null;
   // Every game starts as standard chess; a Chess960 start turns it back on
@@ -2293,6 +2295,7 @@ function variantTagText(){
 function updatePlayerBoxes(){
   // Which box is on top follows the drawn orientation, not the seat — so a
   // view flip moves the clocks with the pieces they belong to.
+  if(typeof passSync === 'function') passSync();
   if(typeof syncBoardOrientation === 'function') syncBoardOrientation();
   // Close premove puzzles if something else has taken the board.
   if(typeof pzSync === 'function') pzSync();

@@ -144,3 +144,13 @@ test('isInsufficientMaterial: classifications', () => {
   for (const f of yes) assert.equal(ctx.isInsufficientMaterial(pos(f).bd), true, f);
   for (const f of no) assert.equal(ctx.isInsufficientMaterial(pos(f).bd), false, f);
 });
+
+test('a king does not attack a piece it cannot legally take (buildAtk)', () => {
+  const attackers = (fen, name) => ctx.buildAtk(pos(fen).bd)[sq(name)].b.length;
+  // Queen on e7 beside the black king, protected by the rook on e1
+  assert.equal(attackers('4k3/4Q3/8/8/8/8/8/K3R3 b - - 0 1', 'e7'), 0);
+  // Unprotected: the king really can take it
+  assert.equal(attackers('4k3/4Q3/8/8/8/8/8/K7 b - - 0 1', 'e7'), 1);
+  // A knight pinned to its own king still protects the queen from a king
+  assert.equal(attackers('3rk3/4Q3/8/3N4/8/8/8/3K4 b - - 0 1', 'e7'), 0);
+});

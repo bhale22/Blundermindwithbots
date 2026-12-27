@@ -891,6 +891,7 @@ const IND = {
 function indActive(key) {
   // Pro shell: no board-vision indicators at all (pieces + last move only)
   if (typeof proMode !== 'undefined' && proMode) return false;
+  if (typeof peActive === 'function' && peActive()) return false;   // plain while setting up
   if (typeof IND==='undefined') return false;
   const ind=IND[key]; if(!ind) return false;
   if(key==='legal'){const el=document.getElementById('cbLegalToggle');return el?el.checked:true;}
@@ -1763,6 +1764,8 @@ function bsToggleShell(){
 // Each Appearance row carries its current value, so the panel answers "which
 // board am I on, which pieces am I using" without opening anything further.
 function bsSyncAppearance(){
+  const pt = document.getElementById('selPassTurns');
+  if(pt) pt.value = passTurns ? 'turn' : 'stay';
   const b = document.getElementById('bsBoardVal');
   if(b) b.textContent = (typeof proMode !== 'undefined' && proMode) ? 'Plain Board' : 'Visualization Board';
   const p = document.getElementById('bsPieceVal');
@@ -1844,6 +1847,48 @@ function phoneChatOpen(){
 // changing is exactly when "turned round from the seat" stops meaning anything.
 let viewFlip = false;
 
+// Two people sharing one device: the board stays as it is, or turns to face
+// whoever is to move. `var`s because start-up draws the board before some of
+// what these read exists.
+var passTurns = false;
+try{ passTurns = localStorage.getItem('bm_pass_turns') === '1'; }catch(e){}
+var _passSide = 'w', _passTimer = 0;
+
+// Only on a board with no opponent: no bot, room, review, Lichess, puzzle or
+// position editor.
+function passTurning(){
+  if(!passTurns) return false;
+  try{
+    return !((typeof botActive !== 'undefined' && botActive) ||
+             (typeof mpRoomId !== 'undefined' && mpRoomId) ||
+             (typeof inReplay !== 'undefined' && inReplay) ||
+             (typeof peActive === 'function' && peActive()) ||
+             (typeof lichessHostTab === 'function' && lichessHostTab()) ||
+             (typeof pzGameOnBoard === 'function' && pzGameOnBoard()));
+  }catch(e){ return false; }
+}
+
+// Called on every turn change. The turn waits half a second so the player who
+// moved sees the piece land; a new or reset game turns at once.
+function passSync(){
+  clearTimeout(_passTimer);
+  if(!passTurning() || _passSide === turn) return;
+  if(!gameMovesAlgebraic.length){ _passSide = turn; return; }
+  _passTimer = setTimeout(function(){
+    _passSide = turn;
+    updatePlayerBoxes(); render();
+  }, 500);
+}
+
+function setPassTurns(on){
+  passTurns = !!on;
+  try{ localStorage.setItem('bm_pass_turns', passTurns ? '1' : '0'); }catch(e){}
+  _passSide = turn; viewFlip = false;
+  updatePlayerBoxes();
+  if(typeof resizeBoard === 'function') resizeBoard();
+  render();
+}
+
 function boardViewFlipped(){
   // `boardFlipped` is a `let` in 30-board-ui.js and this is called from
   // 20-chess-core.js, which sits between them in the concatenation — so the
@@ -1855,6 +1900,7 @@ function boardViewFlipped(){
            (typeof mpRole !== 'undefined' && mpRole === 'black' &&
             typeof mpInGame === 'function' && mpInGame());
   } catch(e) { return false; }
+  if(passTurning()) seat = _passSide === 'b';
   return viewFlip ? !seat : seat;
 }
 
@@ -2012,7 +2058,8 @@ function toggleShell(){ setShell(proMode ? 'amateur' : 'pro'); }
 // item with nowhere else to be, is a row in it.
 
 function proFlipBoard(){
-  if(typeof boardFlipped !== 'undefined') boardFlipped = !boardFlipped;
+  if(passTurning()) viewFlip = !viewFlip;   // the seat is set by the turn
+  else if(typeof boardFlipped !== 'undefined') boardFlipped = !boardFlipped;
   if(typeof render === 'function') render();
   proSync();
 }
