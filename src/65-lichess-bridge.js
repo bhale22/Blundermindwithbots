@@ -422,6 +422,7 @@ function lichessDisconnect() {
     lbGame = null;
   }
   lbAccepting = null;
+  if (typeof lbqReset === 'function') lbqReset();
   // An update waiting for the next game is the page's bot now.
   if (lbNextConfig) { botApplyPanelConfig(lbNextConfig, true, { keepModal: true }); lbNextConfig = null; }
   // Local games play the bot as built, not at the last challenger's rating.
@@ -528,8 +529,11 @@ function _lbDeclineReason(c) {
     if (!ok.length) return 'timeControl';
     return i < Math.min(...ok) ? 'tooFast' : i > Math.max(...ok) ? 'tooSlow' : 'timeControl';
   }
+  if (typeof LBQ_MAX_CLOCK_S === 'number' && c.timeControl.limit + 40 * c.timeControl.increment > LBQ_MAX_CLOCK_S) return 'tooSlow';
   if (c.rated) return 'casual';
   if (c.challenger && c.challenger.title === 'BOT' && !s.bots) return 'noBot';
+  // Somebody is in line for the next game (66-lichess-next.js).
+  if (typeof lbqRefuses === 'function' && lbqRefuses(c.challenger && c.challenger.id)) return 'later';
   return null;
 }
 
@@ -614,6 +618,7 @@ async function _lbOnChallenge(c) {
     return;
   }
   lbAccepting = c.id;
+  if (typeof lbqAccepted === 'function') lbqAccepted(c.challenger && c.challenger.id);
   lbLog('Accepting ' + what);
   const r = await _lbPost('/api/challenge/' + c.id + '/accept');
   if (!r.ok) {
@@ -645,6 +650,7 @@ function _lbOnGameStart(g) {
     lbLog('Playing with the updated bot');
   }
   lbGame = _lbNewGame(id);
+  if (typeof lbqStarting === 'function') lbqStarting(id);
   _lbSetState('playing');
   lbLog('Game started: ' + _lbApiBase() + '/' + id);
   // The engine's speed as it stands now (it is re-read through every game).
@@ -654,7 +660,7 @@ function _lbOnGameStart(g) {
 
 function _lbNewGame(id) {
   return {
-    id,
+    id, startedAt: Date.now(),
     color: null, colorLetter: null, opponent: null, rated: false, speed: '', clock: null,
     boardReady: false,  // the local game is set up; moves flow both ways
     ended: false,
@@ -1401,6 +1407,8 @@ function _lbMergeAsk(held, ask) {
 }
 function _lbOnChatLine(g, m) {
   const opp = g.opponent;
+  // "next 10+5", from the opponent or a spectator.
+  if (g.boardReady && typeof lbqChat === 'function' && lbqChat(g, m)) return;
   if (!g.boardReady || m.room !== 'player' || !opp || !opp.id || String(m.username).toLowerCase() !== opp.id) return;
   const ask = _lbReadChat(m.text);
   if (!ask) return;
@@ -1637,6 +1645,7 @@ function _lbBeginLocalGame(g, moves) {
       if (at) _lbGreet(g, at);
     }, LB_GREET_DELAY_MS);
   }
+  if (!g.greeted && moves.length < 2 && typeof lbqInvite === 'function') lbqInvite(g);
   g.greeted = true;
   lbStarting = true;
   // The game's start: Lichess's Chess960 position, the challenger's set
@@ -2171,6 +2180,7 @@ function _lbFinishGame(g, st) {
     if (typeof updateActionBtn === 'function') updateActionBtn();
   }
   lbLog('Game over: ' + msg);
+  if (typeof lbqFinished === 'function') lbqFinished(g);
   _lbOfferRematch(g, st);
   if (g.chatTimer) { clearTimeout(g.chatTimer); g.chatTimer = null; g.chatHeld = null; }
   if (g.abort) { try { g.abort.abort(); } catch (e) {} }
@@ -2351,7 +2361,8 @@ function _lbRulesText() {
   const s = lbSettings;
   const speeds = ['bullet', 'blitz', 'rapid', 'classical'].filter(k => s.speeds[k]);
   if (!speeds.length) return 'nothing — every challenge is declined';
-  return 'casual only · ' + speeds.join(', ') + (s.chess960 ? ' · Chess960 too' : '') +
+  return 'casual only · ' + speeds.join(', ') +
+    (typeof LBQ_MAX_CLOCK_S === 'number' ? ' · up to ' + LBQ_MAX_CLOCK_S / 60 + ' min a side' : '') + (s.chess960 ? ' · Chess960 too' : '') +
     (s.fromPosition ? ' · set positions too' : '') +
     (s.bots ? ' · bots too' : ' · no bots');
 }

@@ -115,7 +115,7 @@ function newGame(ch) {
     streams: new Set(), oppBusy: false, rejected: false, dropped: false,
     botPosts: [], refused: [], draws: [], takebacks: 0, claims: 0, drawOffersByBot: 0,
     tbAnswers: [], tbTaken: 0, tbAsked: 0,   // takeback answers ('yes'/'no'), ones carried out, requests made
-    chat: [], spect: [], chatPosts: 0,   // chat: the player room; spect: the spectator room
+    chat: [], spect: [], invites: [], chatPosts: 0,   // chat: the player room; spect: the spectator room; invites: "next" lines
   };
   M.games[id] = g;
   return g;
@@ -405,8 +405,31 @@ const server = http.createServer(async (req, res) => {
   // The bot's own challenge (the Rematch button): recorded, answered like Lichess.
   if (req.method === 'POST' && (m = p.match(/^\/api\/challenge\/(\w+)$/))) {
     M.sentChallenges = M.sentChallenges || [];
-    M.sentChallenges.push({ to: m[1], body: await readBody(req) });
+    const body = await readBody(req), form = new URLSearchParams(body);
+    M.sentChallenges.push({ to: m[1], body });
+    // "next 10+5": held open (keepAliveStream) until the person answers.
+    if (form.get('keepAliveStream')) {
+      const to = m[1], cid = ('next' + (++seq) + 'abcdefgh').slice(0, 8);
+      cors(res, 200, 'application/x-ndjson');
+      line(res, { id: cid, status: 'created' });
+      if ((M.answer || {})[to] === 'silent') return;
+      setTimeout(() => {
+        const ch = { c: { challenger: { id: to, name: to, rating: 1500 }, variant: { key: form.get('variant') }, rated: false,
+          speed: 'blitz', color: 'random', timeControl: { type: 'clock', limit: +form.get('clock.limit'), increment: +form.get('clock.increment') } },
+          opts: { resignAtPly: 4 } };
+        const g = newGame(ch);
+        delete M.games[g.id]; g.id = cid; M.games[cid] = g;   // on Lichess the game takes the challenge's id
+        sendEvent({ type: 'gameStart', game: { gameId: cid, id: cid } });
+        line(res, { done: 'accepted' }); res.end();
+      }, 500);
+      return;
+    }
     json(res, 200, { challenge: { id: 'rematch1', status: 'created' } });
+    return;
+  }
+  if (req.method === 'POST' && (m = p.match(/^\/api\/challenge\/(\w+)\/cancel$/))) {
+    (M.cancelled = M.cancelled || []).push(m[1]);
+    json(res, 200, { ok: true });
     return;
   }
   if (req.method === 'POST' && (m = p.match(/^\/api\/challenge\/(\w+)\/(accept|decline)$/))) {
@@ -492,7 +515,8 @@ const server = http.createServer(async (req, res) => {
       const b = new URLSearchParams(await readBody(req));
       g.chatPosts++;
       if (M.chat429) { json(res, 429, { error: 'Too many requests' }); return; }
-      (b.get('room') === 'spectator' ? g.spect : g.chat).push({ room: b.get('room'), text: b.get('text') });
+      (b.get('room') !== 'spectator' ? g.chat : /^Type "next /.test(b.get('text')) ? g.invites : g.spect)
+        .push({ room: b.get('room'), text: b.get('text') });
       json(res, 200, { ok: true });
       // Like Lichess: the bot's own line comes back down its game stream.
       chatLine(g, BOT.name, b.get('text'), b.get('room'));
@@ -2218,6 +2242,64 @@ check(errs3.length === 0, 'no page errors (failed reconnect)', errs3.slice(0, 5)
     return [a, lbRematch];
   });
   check(none[0] === null && none[1] === null, 'no Rematch after an abort, or against an anonymous player', none);
+}
+
+// ── "next 10+5": the line of people waiting (66-lichess-next.js) ────────────
+console.log('\nNext game: a request in the chat');
+{
+  await until(() => page.evaluate(() => lbState === 'waiting'), 30000, 'the host to be free');
+  await page.evaluate(() => { LBQ_REMATCH_WAIT_MS = 2500; LBQ_CHALLENGE_WAIT_MS = 4000; lbqRuns.clear(); });
+  M.sentChallenges = [];
+  const c = newChallenge({ opts: { oppDelayMs: 2000, resignAtPly: 6 } });
+  await until(() => M.challenges[c].gameId, 10000);
+  const g = M.games[M.challenges[c].gameId];
+  await until(() => g.invites.length > 0, 20000, 'the invitation');
+  check(g.invites.length === 1 && /when TestHuman and I are finished/.test(g.invites[0].text) && g.invites[0].text.length <= 140,
+    'spectators are told how to ask for the next game', g.invites);
+  const said = () => g.spect.map(l => l.text).filter(x => x.startsWith('@Bob') || /^I.ll challenge/.test(x));
+  chatLine(g, 'Bob', 'next game bot?', 'spectator');
+  await until(() => said().length === 1, 5000);
+  check(/Confirm with "next"/.test(said()[0]), 'a loose request is asked to confirm', said());
+  chatLine(g, 'Bob', 'next', 'spectator');
+  await until(() => said().length === 2, 5000);
+  check(/what time control/.test(said()[1]), '"next" alone is asked for a time control', said());
+  chatLine(g, 'Bob', '3+2 rated, elo 1100', 'spectator');
+  await until(() => said().length >= 3, 5000);
+  check(/I'll send you a casual 3\+2 challenge when this game finishes \(I only play casual games\)/.test(said()[2]) &&
+    said().every(x => x.length <= 140), 'then confirmed, as casual', said());
+  const stranger = newChallenge({ challenger: { id: 'carol', name: 'Carol' } });
+  await until(() => M.challenges[stranger].declined, 5000);
+  check(M.challenges[stranger].declined === 'later', 'others are turned away while somebody waits', M.challenges[stranger].declined);
+  await until(() => g.status !== 'started', 90000, 'the game to finish');
+  const ended = Date.now();
+  await until(() => g.chat.some(l => /Press Rematch|press Rematch/.test(l.text)), 5000);
+  check(g.chat.some(l => /press Rematch within 2.5 s/.test(l.text)), 'the last opponent is offered a rematch first', g.chat.slice(-3));
+  await until(() => M.sentChallenges.length > 0, 10000, 'the challenge');
+  const sent = M.sentChallenges[0], q = sent && new URLSearchParams(sent.body);
+  check(sent && sent.to === 'bob' && q.get('clock.limit') === '180' && q.get('clock.increment') === '2' && q.get('rated') === 'false' &&
+    Date.now() - ended >= 2000, 'when it is not taken, the one waiting is challenged', sent);
+  await until(() => Object.values(M.games).some(x => x.opp.id === 'bob' && x.status !== 'started'), 90000, 'the requested game');
+  const bg = Object.values(M.games).find(x => x.opp.id === 'bob');
+  check(!!bg && bg.status === 'resign' && bg.moves.length >= 4, 'and the game is played', bg && [bg.status, bg.moves]);
+
+  // Too long a clock, and a challenge nobody answers.
+  await until(() => page.evaluate(() => lbState === 'waiting'), 30000);
+  const long = newChallenge({ tc: { type: 'clock', limit: 3600, increment: 0 }, speed: 'classical' });
+  await until(() => M.challenges[long].declined, 5000);
+  check(M.challenges[long].declined === 'tooSlow', 'a game over 45 minutes a side is declined as too slow', M.challenges[long].declined);
+  M.answer = { dan: 'silent' };
+  await page.evaluate(() => { LBQ_REMATCH_WAIT_MS = 500; });
+  const c2 = newChallenge({ opts: { oppDelayMs: 1500, resignAtPly: 4 } });
+  await until(() => M.challenges[c2].gameId, 10000);
+  const g2 = M.games[M.challenges[c2].gameId];
+  await until(() => g2.moves.length > 0, 30000);
+  chatLine(g2, 'Dan', 'next 60+0', 'spectator');
+  await until(() => g2.spect.some(l => /Too long for me/.test(l.text)), 5000);
+  check(g2.spect.some(l => /Too long for me/.test(l.text)), 'a request that long is refused in the chat', g2.spect);
+  chatLine(g2, 'Dan', 'next 5+0', 'spectator');
+  await until(() => (M.cancelled || []).length > 0, 90000, 'the unanswered challenge to be withdrawn');
+  check((M.cancelled || []).length === 1 && await page.evaluate(() => lbqOut === null && !lbqWaiting.length),
+    'an unanswered challenge is withdrawn and the line moves on', M.cancelled);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
