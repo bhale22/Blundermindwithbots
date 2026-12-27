@@ -11,6 +11,7 @@ edit a part and refresh the browser — **no build step**.
 | `10-app-shell.js` | shared state, slide panels, help text, chat, clock, multiplayer |
 | `20-chess-core.js` | FEN, attack maps, pins, legality, SAN — pure chess facts, no DOM |
 | `30-board-ui.js` | sounds, move execution, premoves, preview, `render()`, overlays |
+| `35-setup-position.js` | the position editor (move/add/remove pieces, then play from there) |
 | `40-engines.js` | Stockfish workers, Maia3, Lichess explorer, ECO library, opening book |
 | `50-bot-engine.js` | pressure curves, attractors, think time, `botMakeMove()`, ghost pieces |
 | `60-bot-ui.js` | bot panel UI, opening preferences, save/load, config bridge |

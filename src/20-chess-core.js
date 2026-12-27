@@ -390,7 +390,27 @@ function buildDirectAtk(bd, pinnedW, pinnedB, queenPinnedW, queenPinnedB){
       for(const t of rawAttacks(s,bd))a[t][col].push(s);
     }
   }
+  dropBarredKings(bd,a);
   return a;
+}
+
+// Beside a piece it cannot legally take, a king is not attacking it: a lone
+// king next to a protected queen used to light it up as threatened. With other
+// attackers the king still counts if they outlast the defenders. A pinned
+// piece still protects against a king, so protection is read off the board,
+// not off the pin-filtered counts.
+function dropBarredKings(bd,a){
+  for(let s=0;s<64;s++){
+    const p=bd[s];if(!p||p.piece==='K')continue;
+    const col=p.color==='w'?'b':'w';
+    const i=a[s][col].findIndex(f=>bd[f].piece==='K');
+    if(i<0)continue;
+    const others=a[s][col].length-1;
+    let barred;
+    if(others)barred=others<a[s][p.color].length;
+    else{const without={...bd};delete without[a[s][col][i]];barred=isAttackedBy(s,p.color,without);}
+    if(barred)a[s][col].splice(i,1);
+  }
 }
 
 // Battery: SEE-style — simulate full capture sequence from both sides, take max participation
@@ -413,6 +433,8 @@ function runExchange(tgtSq,startSide,brd){
     if(!atks.length)break;
     const{sq:atkSq}=atks[0];
     const nb={...b};nb[tgtSq]=nb[atkSq];delete nb[atkSq];
+    // A king (always the last attacker) cannot take into a recapture.
+    if(nb[tgtSq].piece==='K'&&isAttackedBy(tgtSq,side==='w'?'b':'w',nb))break;
     b=nb;
     if(side==='w')wC++;else bC++;
     side=side==='w'?'b':'w';

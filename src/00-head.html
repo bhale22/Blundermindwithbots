@@ -4133,6 +4133,7 @@ body.pro-mode #chatBox #chatInput{ color:var(--pt1); }
     </div>
     <button class="ctrl-btn play-btn" onclick="openBotModal()" id="botSidebarBtn">🤖 Custom Bot Builder</button>
     <button class="ctrl-btn play-btn mp" id="mpSidebarBtn" onclick="openPanel('mpPanel')">⚔ 2-Player</button>
+    <button class="ctrl-btn play-btn" onclick="peOpen()" id="setupSidebarBtn">♟ Set up a position</button>
     </div><!-- end start-area -->
 
     <!-- ── Core four ────────────────────────────────────────────────────────
@@ -4430,6 +4431,7 @@ body.pro-mode #chatBox #chatInput{ color:var(--pt1); }
     <div class="pro-actions pro-idle" id="proIdleActions" style="display:none;">
       <div class="pro-abtn" onclick="openBotModal()">🤖 Play / Build Bot</div>
       <div class="pro-abtn" onclick="openPanel('mpPanel')">⚔ 2-Player</div>
+      <div class="pro-abtn pro-wide" onclick="peOpen()">♟ Set up a position</div>
       <div class="pro-abtn" onclick="savePgnAs()">💾 Save game</div>
       <div class="pro-abtn" onclick="document.getElementById('pgnFileInput').click()">▶ Load game</div>
       <div class="pro-abtn" id="proSaveBotBtn" onclick="proSaveCurrentBot()" style="display:none;">💾 Save bot</div>
@@ -5392,6 +5394,14 @@ body.pro-mode #chatBox #chatInput{ color:var(--pt1); }
     </div>
     <div class="bs-group">
       <div class="bs-head">Board</div>
+      <div class="s-row">
+        <span class="s-lbl">👥 Two players, one device:</span>
+        <span class="s-spacer"></span>
+        <select id="selPassTurns" onchange="setPassTurns(this.value==='turn')" aria-label="Board direction for two players on one device">
+          <option value="stay">Board stays put</option>
+          <option value="turn">Board turns each move</option>
+        </select>
+      </div>
       <div class="s-row">
         <span class="s-lbl">🔊 Move sounds:</span>
         <span class="s-spacer"></span>
