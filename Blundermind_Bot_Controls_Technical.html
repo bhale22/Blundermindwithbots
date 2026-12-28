@@ -49,6 +49,9 @@
   tbody tr:nth-child(even){background:rgba(255,255,255,.015)}
   .wide{overflow-x:auto}
   .note{color:var(--muted); font-size:.86rem}
+  .site{background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px 20px; margin:0 0 20px}
+  .site p{margin:0 0 12px}
+  .site a.go{display:inline-block; background:var(--amber); color:#0e1526; font-weight:800; border-radius:8px; padding:10px 18px}
   ul{margin:0 0 14px; padding-left:1.25em}
   li{margin:4px 0}
   .toc{background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:18px 22px; margin:8px 0 12px}
@@ -96,6 +99,13 @@
   <div class="sub">Technical Brief</div>
   <div class="sub2">Move-selection mechanics, formulas &amp; architecture</div>
 
+  <div class="site">
+    <p><strong>New here?</strong> Blundermind is a free chess site: see the board's weak squares and threats, and play
+    against bots whose style, strength and openings you build yourself.</p>
+    <a class="go" href="https://blundermindchess.com/">Play at blundermindchess.com →</a>
+    <p class="note" style="margin:12px 0 0">Met our bot on Lichess? <a href="#blundermind-01">How Blundermind-01 plays ↓</a></p>
+  </div>
+
   <p class="lead">This brief explains what happens under the hood every time a Blundermind bot chooses a move: the
   pipeline it runs, the formulas each control uses, and how the pieces fit together. Everything described here maps to
   a control you can see and set in the Bot Controls panel.</p>
@@ -113,7 +123,7 @@
       <li><a href="#filter">Move Distribution Filter &amp; Luck</a></li>
       <li><a href="#cpbudget">CP-Budget Acceptance, Degradation Guard &amp; Hard Floor</a></li>
       <li><a href="#draws">Draw &amp; Desperation Behaviours</a></li>
-      <li><a href="#presets">Preset Personalities</a></li>
+      <li><a href="#presets">Preset Personalities</a> — <a href="#blundermind-01" style="font-size:.9em;">Blundermind-01</a></li>
       <li><a href="#timecontrols">Time Controls</a></li>
       <li><a href="#flags">Human Behaviour Flags</a></li>
       <li><a href="#appendix">Appendix — Play From Any Position</a></li>
@@ -683,6 +693,47 @@ weight ×= exp( mobilityBoost + desperadoBoost )</div>
   <p class="note">Hustle attractor sign convention: +5 = Coffeehouse Hustler (fast, think time ×0.25). −5 = Overthinker
   (slow, think time ×1.75).</p>
 
+  <h3 id="blundermind-01">11a · Blundermind-01, the attacking bot</h3>
+  <p><a href="https://lichess.org/@/Blundermind-01">Blundermind-01</a> is the attacking bot Blundermind hosts on
+  Lichess. The same setup is a preset in the Bot Builder, so you can play it on
+  <a href="https://blundermindchess.com/">blundermindchess.com</a> and then change anything about it.</p>
+
+  <div class="wide">
+  <table>
+    <thead><tr><th>Setting</th><th>Value</th></tr></thead>
+    <tbody>
+      <tr><td>Engine</td><td>Maia 3 at 2000. With this personality it plays at about 1775.</td></tr>
+      <tr><td>Attacking traits</td><td>Enemy king pressure +5, Enemy pieces attacked +5, Tension seeker +2, Chaos agent +1</td></tr>
+      <tr><td>Move choice</td><td>Blind Conviction: its favourite move 60% of the time, its 2nd, 3rd and 4th 20%, 15% and 5%</td></tr>
+      <tr><td>Safety limits</td><td>CP Budget 150, Hard Floor 250, moves under 1% on Maia are never considered</td></tr>
+      <tr><td>Openings as White</td><td>Danish Gambit 18%, Fried Liver Attack 18%, Smith-Morra Gambit 17%, Blackmar-Diemer Gambit 17%, no set opening 30%</td></tr>
+      <tr><td>Openings as Black</td><td>Hyperaccelerated Pterodactyl 18%, Najdorf 18%, Budapest 17%, Benko Gambit 17%, no set opening 30%</td></tr>
+      <tr><td>Move timing</td><td>Entropy-scaled from the clock (§3); it can weaken under time pressure (§4)</td></tr>
+      <tr><td>Premoves</td><td>On in the preset; off on the Lichess bot</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <p><strong>The two attacking traits</strong> are custom controls. Each counts something on the whole board, before and
+  after a candidate move:</p>
+  <div class="code">Enemy king pressure    = attacks by the bot on the enemy king's square and the squares around it
+Enemy pieces attacked  = attacks by the bot on enemy pieces (a second attacker counts again)
+
+delta    = count after the move − count before
+logBoost += 5 × scale × tanh(delta / 3)</div>
+  <p>Tension seeker favours positions with more contact between the two armies, <code>tanh((after − before) / 4)</code>.
+  Chaos agent is described in §6b.</p>
+
+  <p><strong>How it picks a move.</strong> Every move at least 1% of players at its level would choose (as Maia predicts)
+  is ranked by the personality alone, with popularity settling ties. Stockfish then checks that the chosen move is within
+  150 centipawns of the most popular one. So the style decides which move it wants, and the budget stops it from throwing
+  the game away to get it.</p>
+
+  <p><strong>On Lichess</strong> it matches your rating, and you can adjust it in the game chat: for example
+  <code>ELO1500</code> (strength, 600 to 2775), <code>cp100</code> (how much it may give up for style, 0 to 300),
+  <code>think 5s</code> (move time) or <code>temp 2</code> (0 plays Maia's top move, 10 is pure personality, the default).
+  Type <code>help</code> for the current list.</p>
+
   <!-- 12 -->
   <h2 id="timecontrols">12 · Time Controls</h2>
   <p>Time controls are selected from the bot panel grid, divided into Blitz (≤ 5 min), Rapid (10–30 min),
@@ -756,6 +807,7 @@ if clockInc > 0 AND fullMoveNum ≥ tc.incFromMove:
 
   <p class="note" style="margin-top:36px; border-top:1px solid var(--line); padding-top:16px">
   All ELO values are relative playing strengths within the Blundermind engine; they are not official FIDE ratings.
+  &nbsp;·&nbsp; <a href="https://blundermindchess.com/">blundermindchess.com</a>
   &nbsp;·&nbsp; <a href="#top">Back to top ↑</a></p>
 
 </div>
