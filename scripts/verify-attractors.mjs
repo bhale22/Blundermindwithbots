@@ -95,7 +95,7 @@ console.log('\n2   Panicky takes no share of the centipawn budget');
     r.alone.toFixed(3) + ' vs ' + r.withPressure.toFixed(3));
 }
 
-console.log('\n3   Front-runner / Swindler acts in both directions');
+console.log('\n3   Complicate / Simplify when winning acts in both directions');
 {
   const r = await page.evaluate(() => {
     window._bcpAttractorValues = { compwin: 5 };
