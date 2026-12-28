@@ -89,6 +89,9 @@
     .wide{overflow:visible;}
     @page{margin:16mm 14mm;}
   }
+  .site{background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px 20px; margin:0 0 20px}
+  .site p{margin:0 0 12px}
+  .site a.go{display:inline-block; background:var(--amber); color:#0e1526; font-weight:800; border-radius:8px; padding:10px 18px}
 </style>
 </head>
 <body>
@@ -96,6 +99,14 @@
 
   <h1>♟ Blundermind — Bot Creation &amp; Play Reference</h1>
   <div class="sub">Engine · Personality · Openings · Timing · Pressure</div>
+
+  <div class="site">
+    <p><strong>New here?</strong> Blundermind is a free, open-source chess site: see threats and forks to play games
+    without hanging pieces on the visualization board, design your own bot based on Maia-3 or Flounder (Stockfish
+    calibrated to play between 600 &amp; 2400) with &gt; 100 adjustable controls and adjustable openings (including
+    following main lines from Lichess opening explorer), set up a bot to play on Lichess, or just explore.</p>
+    <a class="go" href="https://blundermindchess.com/">Play at blundermindchess.com →</a>
+  </div>
 
   <p class="lead">A Blundermind bot is a layered configuration that wraps a chess engine in a personality.
   Each layer adds constraints and biases on top of the engine's raw move candidates, producing a bot with a
@@ -246,8 +257,8 @@ argmax (Top move): always picks the single highest-probability move (determinist
   <table>
     <thead><tr><th>Attractor</th><th>Left (−)</th><th>Right (+)</th><th>Mechanism</th></tr></thead>
     <tbody>
-      <tr><td>Chaos Agent</td><td>Simplifier</td><td>Chaos Agent</td><td>Scores via Stockfish MultiPV σ (std-dev of top-N evaluations). High σ = tactical, branching position.</td></tr>
-      <tr><td>Complicate When Winning</td><td>Simplify when winning</td><td>Complicate when winning</td><td>Activates when eval ≥ +100 cp. Boosts (or suppresses) moves that increase MultiPV variance — keeping complications alive vs. trading into a clean win.</td></tr>
+      <tr><td>Chaos Agent</td><td>Clarity</td><td>Chaos Agent</td><td>Scores how hard the position after the move is to judge: how much the engine keeps changing its mind about it as it searches deeper, against the other candidates.</td></tr>
+      <tr><td>Complicate When Winning</td><td>Simplify when winning</td><td>Complicate when winning</td><td>Only once the eval is beyond ±50 cp, and it adjusts temperature rather than scoring moves. Complicate when winning loosens up in complex positions when ahead and plays it safer when behind; Simplify when winning does the reverse: a clean conversion when ahead, muddy water when behind.</td></tr>
       <tr><td>Space Cadet</td><td>Space Waster</td><td>Space Cadet</td><td>Counts weak squares (empty, unattacked) in own camp before/after each candidate using full attack maps. Positive = reduce weak squares; negative = cede space.</td></tr>
       <tr><td>Fort Knox</td><td>Glass Cannon</td><td>Fort Knox</td><td>Sums total defender count across all own pieces. Positive = maximise defensive support; negative = expose pieces aggressively.</td></tr>
       <tr><td>Gambito</td><td>Gambit Shy</td><td>Gambito</td><td>Opening phase only (first 20 moves). Boosts ECO-matched gambit lines; falls back to pawn-sacrifice detection (pawn moving to an opponent-attacked, undefended square).</td></tr>
@@ -307,40 +318,76 @@ argmax (Top move): always picks the single highest-probability move (determinist
   for part of the game. The radar on Move Quality &amp; Strategy draws what runs in each phase: opening green (solid),
   middlegame yellow (dashed), endgame red (dotted).</p>
 
-  <h3>Available Metrics (30+)</h3>
+  <h3>Every Option in the Add Rule List (55)</h3>
   <div class="wide">
   <table>
-    <thead><tr><th>Category</th><th>Metric</th><th>What it measures</th></tr></thead>
+    <thead><tr><th>Option</th><th>What it does</th></tr></thead>
     <tbody>
-      <tr><td>Pawns</td><td>Passed pawns</td><td>Own passed pawns (no enemy pawn ahead on file or adjacent files)</td></tr>
-      <tr><td></td><td>Pawn advancement</td><td>How far own pawns have advanced from the start rank</td></tr>
-      <tr><td></td><td>Doubled pawns</td><td>Own doubled pawns</td></tr>
-      <tr><td></td><td>Isolated pawns</td><td>Own isolated pawns (no friendly pawn on an adjacent file)</td></tr>
-      <tr><td></td><td>Pawn islands</td><td>Number of separate pawn groups</td></tr>
-      <tr><td></td><td>Connected pawns</td><td>Pawns supported by a neighbour (phalanx or chain)</td></tr>
-      <tr><td></td><td>Pawn structure</td><td>Overall health — fewer islands, doubled and isolated pawns</td></tr>
-      <tr><td>Pieces &amp; activity</td><td>Centralization</td><td>Rewards knights, bishops, rooks and queens near the centre</td></tr>
-      <tr><td></td><td>Outposts</td><td>Minor pieces on advanced squares defended by own pawn, unchallenged</td></tr>
-      <tr><td></td><td>Mobility</td><td>Total squares own pieces attack — proxy for activity</td></tr>
-      <tr><td></td><td>Bishop pair</td><td>Whether own side holds both bishops</td></tr>
-      <tr><td></td><td>Rooks on open files</td><td>Own rooks on files with no pawns</td></tr>
-      <tr><td></td><td>Rooks on the 7th</td><td>Own rooks on the enemy's second rank</td></tr>
-      <tr><td></td><td>Development</td><td>Knights and bishops off the back rank. Best gated to the Opening phase.</td></tr>
-      <tr><td>Material</td><td>Material balance</td><td>Own material minus opponent's (P=1, N/B=3, R=5, Q=9)</td></tr>
-      <tr><td></td><td>Pieces on board</td><td>Total pieces — slide left to simplify, right to complicate</td></tr>
-      <tr><td></td><td>Queens on board</td><td>Queens still on the board</td></tr>
-      <tr><td>King</td><td>Enemy king pressure</td><td>Own attacks on the 9 squares around the enemy king</td></tr>
-      <tr><td></td><td>My king safety</td><td>Enemy attacks on the 9 squares around own king</td></tr>
-      <tr><td></td><td>My pawn shield</td><td>Friendly pawns sheltering own king</td></tr>
-      <tr><td></td><td>Gives check</td><td>Boosts moves that put the enemy king in check</td></tr>
-      <tr><td>Threats</td><td>Enemy pieces attacked</td><td>Distinct enemy pieces own side attacks after the move</td></tr>
-      <tr><td></td><td>Loose enemy pieces</td><td>Enemy pieces attacked and undefended — free-material radar</td></tr>
-      <tr><td></td><td>My hanging pieces</td><td>Own undefended attacked pieces</td></tr>
-      <tr><td></td><td>Piece defense</td><td>Total defensive coverage of own pieces</td></tr>
-      <tr><td>Square control</td><td>My weak squares</td><td>Empty squares in own camp no longer controlled</td></tr>
-      <tr><td></td><td>Holes in enemy camp</td><td>Empty squares in the enemy half the opponent doesn't control</td></tr>
-      <tr><td></td><td>Central control</td><td>Control of d4, e4, d5 and e5</td></tr>
-      <tr><td></td><td>Space</td><td>Empty squares in the enemy half own side controls</td></tr>
+      <tr><th colspan="2">Complexity &amp; risk (6)</th></tr>
+      <tr><td>Defuser ↔ Tension seeker</td><td>How much contact there is between the two armies — every piece counted once per enemy attacker bearing on it — in the position the move leaves behind. <code>tanh((tension(after) − tension(before)) / 4)</code>.</td></tr>
+      <tr><td>Clarity ↔ Chaos agent</td><td>Whether the position after the move is hard to judge: how much the engine keeps changing its mind about that move as it searches deeper, against the other candidates. <code>tanh((volatility(move) − average) / 25)</code>.</td></tr>
+      <tr><td>Simplifier ↔ Confounder</td><td>How many replies the opponent has to choose between after the move, as Maia sees it at the bot's rating: its entropy there, against the other candidates. <code>tanh((entropy(after) − average) / 0.5 nats)</code>.</td></tr>
+      <tr><td>Drawish ↔ Sharp</td><td>Maia's chance that the game ends in a draw from the position the move leaves, against the other candidates, as log-odds. <code>tanh((average − logit(draw after)) / 0.1)</code>.</td></tr>
+      <tr><td>Gambit shy ↔ Gambito</td><td>Opening only (first 20 plies). Boosts the next move of a known gambit line (an ECO name containing “gambit”); without the ECO data, a pawn pushed to a square the opponent attacks and the bot does not defend.</td></tr>
+      <tr><td>Simplify when winning ↔ Complicate when winning</td><td>Consulted only once the game has a direction (engine eval beyond ±50 cp), and it adjusts temperature rather than scoring moves. Complicate when winning also plays it safe when behind; Simplify when winning converts cleanly when ahead and also muddies the water when behind. <code>T × exp(±v × 0.08 × tanh((complexity − 0.5) × 4))</code>.</td></tr>
+      <tr><th colspan="2">Attack &amp; king safety (6)</th></tr>
+      <tr><td>Peacemaker ↔ Attacker</td><td>Captures first, then attacks.</td></tr>
+      <tr><td>Bravado ↔ King safety</td><td>Enemy attacks on the nine squares around the bot's own king, before and after the move. <code>tanh(danger(before) − danger(after))</code>.</td></tr>
+      <tr><td>Enemy king pressure<br><span class="note">− Ease off · + Hunt king</span></td><td>The bot’s attacks on the nine squares around the enemy king.</td></tr>
+      <tr><td>My king safety<br><span class="note">− King safe · + Ignore safety</span></td><td>Enemy attacks on the squares around the bot’s own king.</td></tr>
+      <tr><td>My pawn shield<br><span class="note">− No shield · + Pawn shield</span></td><td>Friendly pawns sheltering the bot’s king.</td></tr>
+      <tr><td>Gives check<br><span class="note">− Avoid checks · + Give checks</span></td><td>Boosts moves that put the enemy king in check.</td></tr>
+      <tr><th colspan="2">Defence &amp; threats (6)</th></tr>
+      <tr><td>Glass cannon ↔ Fort Knox</td><td>How many times the bot's pieces defend each other, before and after the move — every piece, attacked or not. <code>tanh((defence(after) − defence(before)) / 3)</code>.</td></tr>
+      <tr><td>Own plans ↔ Prophylaxis</td><td>How much room the move takes away from the opponent — their legal moves, before and after. <code>tanh((theirMoves(before) − theirMoves(after)) / 3)</code>.</td></tr>
+      <tr><td>Enemy pieces attacked<br><span class="note">− Make peace · + Attack more</span></td><td>Attacks by the bot on enemy pieces after the move (a second attacker on the same piece counts again).</td></tr>
+      <tr><td>Loose enemy pieces<br><span class="note">− Ignore loose · + Win loose</span></td><td>Enemy pieces the bot attacks that have no defender — free-material radar.</td></tr>
+      <tr><td>My hanging pieces<br><span class="note">− Stop hanging · + Allow loose</span></td><td>The bot’s own undefended, attacked pieces.</td></tr>
+      <tr><td>My defended pieces<br><span class="note">− Loose pieces · + Defend all</span></td><td>The bot’s pieces that have at least one defender.</td></tr>
+      <tr><th colspan="2">Material &amp; trades (5)</th></tr>
+      <tr><td>Trade avoider ↔ Trade seeker</td><td>Captures, and moves that attack enemy pieces — never more for a threat than for a capture — leaning harder into exchanges when ahead on material and warier when behind: <code>context = 1 + 0.6 × tanh(material balance / 4)</code>.</td></tr>
+      <tr><td>Principled ↔ Pawn grabber</td><td>Materialism weighted by what is won, and drawn to the capture it probably shouldn't make — landing on a square the opponent still attacks. <code>tanh((captured value + 2 × poisoned) / 3)</code>.</td></tr>
+      <tr><td>Material balance<br><span class="note">− Sacrifice · + Win material</span></td><td>Bot material minus the opponent’s (P1 N/B3 R5 Q9).</td></tr>
+      <tr><td>Pieces on board<br><span class="note">− Simplify · + Keep pieces</span></td><td>Total pieces on the board — simplify when ahead, keep tension when not.</td></tr>
+      <tr><td>Queens on board<br><span class="note">− Trade queens · + Keep queens</span></td><td>Queens still on the board.</td></tr>
+      <tr><th colspan="2">Pawn structure (7)</th></tr>
+      <tr><td>Loose pawn structure ↔ Rigid pawn structure</td><td>The bot's pawn formation as a penalty count — islands + doubled + isolated + unconnected pawns — scored on its own pawn moves. <code>tanh(penalty(before) − penalty(after))</code>.</td></tr>
+      <tr><td>Passed pawns<br><span class="note">− Avoid passers · + Push passers</span></td><td>The bot’s passed pawns (no enemy pawn ahead on its file or the adjacent files).</td></tr>
+      <tr><td>Pawn advancement<br><span class="note">− Hold back · + Push forward</span></td><td>How far the bot’s pawns have advanced from their start rank.</td></tr>
+      <tr><td>Doubled pawns<br><span class="note">− Avoid doubling · + Allow doubling</span></td><td>The bot’s doubled pawns.</td></tr>
+      <tr><td>Isolated pawns<br><span class="note">− Avoid isolani · + Allow isolani</span></td><td>The bot’s isolated pawns (no friendly pawn on an adjacent file).</td></tr>
+      <tr><td>Pawn islands<br><span class="note">− Few islands · + Allow islands</span></td><td>Number of separate groups of the bot’s pawns.</td></tr>
+      <tr><td>Connected pawns<br><span class="note">− Allow loose · + Connect pawns</span></td><td>Pawns supported by a neighbour (phalanx or chain).</td></tr>
+      <tr><th colspan="2">Piece activity (7)</th></tr>
+      <tr><td>Piece centralization<br><span class="note">− On the rim · + Centralize</span></td><td>Rewards knights, bishops, rooks and queens near the centre.</td></tr>
+      <tr><td>Knight/bishop outposts<br><span class="note">− Avoid outposts · + Plant outposts</span></td><td>A minor on an advanced square defended by a pawn that no enemy pawn can challenge.</td></tr>
+      <tr><td>Piece mobility<br><span class="note">− Cramped ok · + Max mobility</span></td><td>Total squares the bot’s pieces attack/reach — a cheap proxy for activity.</td></tr>
+      <tr><td>Bishop pair<br><span class="note">− Trade bishop · + Keep pair</span></td><td>Whether the bot holds both bishops.</td></tr>
+      <tr><td>Rooks on open files<br><span class="note">− Rooks anywhere · + Open files</span></td><td>The bot’s rooks on files with no pawns.</td></tr>
+      <tr><td>Rooks on the 7th<br><span class="note">− Rooks back · + To the 7th</span></td><td>The bot’s rooks on the enemy’s second rank.</td></tr>
+      <tr><td>Development<br><span class="note">− Stay home · + Develop</span></td><td>Knights and bishops off their back rank.</td></tr>
+      <tr><th colspan="2">Space &amp; squares (5)</th></tr>
+      <tr><td>Space waster ↔ Space cadet</td><td>A weak square is an empty square the bot attacks zero times; the centre and the squares in front of a castled king count 1.5×. <code>tanh((weak(before) − weak(after)) / 4)</code>.</td></tr>
+      <tr><td>Central control<br><span class="note">− Cede centre · + Take centre</span></td><td>The bot’s control of d4, e4, d5 and e5.</td></tr>
+      <tr><td>Space<br><span class="note">− Cramped ok · + Grab space</span></td><td>Empty squares in the enemy half the bot controls.</td></tr>
+      <tr><td>My weak squares<br><span class="note">− Fewer weak sq · + Allow weak sq</span></td><td>Empty squares in the bot’s camp it no longer controls.</td></tr>
+      <tr><td>Holes in enemy camp<br><span class="note">− Ignore holes · + Make holes</span></td><td>Empty squares in the enemy half the opponent doesn’t control — outpost targets.</td></tr>
+      <tr><th colspan="2">Piece focus (6)</th></tr>
+      <tr><td>Pawn moves<br><span class="note">− Avoid · + Seek</span></td><td>A flat like or dislike for moving the pawn: every pawn move gets the same push, <code>v × scale</code>, whatever the position.</td></tr>
+      <tr><td>Knight moves<br><span class="note">− Avoid · + Seek</span></td><td>A flat like or dislike for moving the knight: every knight move gets the same push, <code>v × scale</code>, whatever the position.</td></tr>
+      <tr><td>Bishop moves<br><span class="note">− Avoid · + Seek</span></td><td>A flat like or dislike for moving the bishop: every bishop move gets the same push, <code>v × scale</code>, whatever the position.</td></tr>
+      <tr><td>Rook moves<br><span class="note">− Avoid · + Seek</span></td><td>A flat like or dislike for moving the rook: every rook move gets the same push, <code>v × scale</code>, whatever the position.</td></tr>
+      <tr><td>Queen moves<br><span class="note">− Avoid · + Seek</span></td><td>A flat like or dislike for moving the queen: every queen move gets the same push, <code>v × scale</code>, whatever the position.</td></tr>
+      <tr><td>King moves<br><span class="note">− Avoid · + Seek</span></td><td>A flat like or dislike for moving the king: every king move gets the same push, <code>v × scale</code>, whatever the position.</td></tr>
+      <tr><th colspan="2">Mood &amp; clock (3)</th></tr>
+      <tr><td>Overthinker ↔ Coffeehouse hustler</td><td>Pure tempo: how long the bot sits before moving, <code>think × (1 − v × 0.15)</code>. Only Entropy-scaled timing reads it — Fixed, Mirror and Instantaneous set the pace themselves.</td></tr>
+      <tr><td>Good day ↔ Bad day</td><td>Slides the Move Distribution Range band by <code>v × 4</code> percentage points.</td></tr>
+      <tr><td>Calm under pressure ↔ Panicky</td><td>How far the temperature curve in Time Pressure climbs as think time runs out.</td></tr>
+      <tr><th colspan="2">Strength (4)</th></tr>
+      <tr><td>CP Budget</td><td>The personality’s style allowance: how many centipawns it may give up, against the engine’s own choice, to play a move it likes.</td></tr>
+      <tr><td>Maia temperature</td><td>How closely a Maia bot follows Maia’s odds.</td></tr>
+      <tr><td>Conviction</td><td>How often the bot plays its favourite move outright.</td></tr>
+      <tr><td>Hard Floor</td><td>The cap on how much any move may lose, whatever the personality wants.</td></tr>
     </tbody>
   </table>
   </div>

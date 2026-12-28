@@ -112,7 +112,7 @@ k&nbsp;used = k &times; phase</span>
   <p class="note" style="margin-top:12px">
     <strong>Four controls take no share of the budget,</strong> because none of them scores a
     move: Panicky scales the time-pressure curve, Coffeehouse hustler scales think time, Bad
-    day slides the distribution band, and Front-runner nudges temperature once the game is won
+    day slides the distribution band, and Complicate when winning nudges temperature once the game is won
     or lost. Everything else splits the budget in proportion to how far its slider is pushed.
   </p>
   <p class="note">
@@ -424,13 +424,13 @@ logBoost += v &times; scale &times; tanh( (theirMoves(before) &minus; theirMoves
   </p>
 
   <div class="a">
-    <h3>Front-runner &middot; Swindler</h3>
-    <p class="poles">&minus;5 Swindler &nbsp;&larr;&nbsp; 0 &nbsp;&rarr;&nbsp; Front-runner +5</p>
+    <h3>Complicate &middot; Simplify when winning</h3>
+    <p class="poles">&minus;5 Simplify when winning &nbsp;&larr;&nbsp; 0 &nbsp;&rarr;&nbsp; Complicate when winning +5</p>
     <p>
       The same measurement as Chaos, but consulted only once the game has a direction &mdash;
-      and it points opposite ways depending on which direction that is. A <strong>front-runner</strong>
-      pushes their luck when ahead and folds when behind. A <strong>swindler</strong> converts
-      cleanly when winning and muddies the water when losing, which is where most saved games
+      and it points opposite ways depending on which direction that is. <strong>Complicate when winning</strong>
+      pushes its luck when ahead and folds when behind. <strong>Simplify when winning</strong> converts
+      cleanly when ahead and muddies the water when losing, which is where most saved games
       come from.
     </p>
     <span class="f">when the bot is better than +50 cp:

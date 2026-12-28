@@ -5048,7 +5048,7 @@ const ATTRACTOR_DESCS = {
   entropy:    `How many replies the opponent has to choose between after the move, as Maia sees it at the bot's rating: its entropy there, against the other candidates. <code>tanh((entropy(after) − average) / 0.5 nats)</code>. People think longer, and slip more, when many moves look playable. Confounder leaves them a hard choice; Simplifier leaves one obvious reply. Reads the Maia 3 model whatever the engine, about 0.1 s a candidate on a desktop, for the most popular candidates up to 8.`,
   sharpness:  `Maia's chance that the game ends in a draw from the position the move leaves, against the other candidates, as log-odds. <code>tanh((average − logit(draw after)) / 0.1)</code>. Between the moves of one position Maia's draw chance differs only a little, so this steers gently, move after move — most in endings and at higher ratings, where draws are likelier. Sharp heads for lines unlikely to be drawn; Drawish for ones that peter out. Reads the Maia 3 model, as Confounder does (one look serves both).`,
   complexity: `Whether the position after the move is hard to judge: how much the engine keeps changing its mind about that move as it searches deeper, against the other candidates. <code>tanh((volatility(move) − average) / 25)</code>. Chaos agent heads for murky positions; Clarity for clear ones.`,
-  compwin:    `Consulted only once the game has a direction (engine eval beyond ±50 cp), and it adjusts temperature rather than scoring moves. Front-runner complicates when ahead and plays safe when behind; Swindler converts cleanly when ahead and muddies the water when behind. <code>T × exp(±v × 0.08 × tanh((complexity − 0.5) × 4))</code>. Takes no share of the CP Budget.`,
+  compwin:    `Consulted only once the game has a direction (engine eval beyond ±50 cp), and it adjusts temperature rather than scoring moves. Complicate when winning also plays it safe when behind; Simplify when winning converts cleanly when ahead and also muddies the water when behind. <code>T × exp(±v × 0.08 × tanh((complexity − 0.5) × 4))</code>. Takes no share of the CP Budget.`,
   spacecadet: `A weak square is an empty square the bot attacks zero times; the centre and the squares in front of a castled king count 1.5×. <code>tanh((weak(before) − weak(after)) / 4)</code>. Space cadet takes squares over; Space waster cedes them for other priorities.`,
   fortkx:     `How many times the bot's pieces defend each other, before and after the move — every piece, attacked or not. <code>tanh((defence(after) − defence(before)) / 3)</code>. Fort Knox won't step onto an undefended square; Glass cannon is glad to.`,
   gambito:    `Opening only (first 20 plies). Boosts the next move of a known gambit line (an ECO name containing “gambit”); without the ECO data, a pawn pushed to a square the opponent attacks and the bot does not defend. Gambit shy suppresses the same moves.`,
@@ -5077,7 +5077,7 @@ const ATTRACTORS = [
   { id:'complexity', labelLeft:'Clarity',             labelRight:'Chaos agent',           default:0 },
   { id:'entropy',    labelLeft:'Simplifier',          labelRight:'Confounder',            default:0 },
   { id:'sharpness',  labelLeft:'Drawish',             labelRight:'Sharp',                 default:0 },
-  { id:'compwin',    labelLeft:'Swindler',            labelRight:'Front-runner',          default:0 },
+  { id:'compwin',    labelLeft:'Simplify when winning', labelRight:'Complicate when winning',         default:0 },
   { id:'spacecadet', labelLeft:'Space waster',  labelRight:'Space cadet', default:0 },
   { id:'fortkx',     labelLeft:'Glass cannon',  labelRight:'Fort Knox',   default:0 },
   { id:'gambito',    labelLeft:'Gambit shy',    labelRight:'Gambito',     default:0 },
@@ -9401,7 +9401,7 @@ function drawStyleGauge(val){
 ══════════════════════════════════════════════════════════════ */
 // Controls that take no share of the centipawn budget, because they do not
 // score moves: Panicky scales the time-pressure curve, Hustle think time, Bad
-// day the distribution band, Front-runner the temperature when the game is won
+// day the distribution band, Complicate when winning the temperature when the game is won
 // or lost. Leaving them in the split meant a bot that merely called itself a
 // hustler quietly took centipawns away from every control that does choose
 // moves. Their rows show no cp figure. Mirrors BUDGETLESS_ATTRACTORS in
@@ -15288,8 +15288,8 @@ const RADAR_AXES = [
   { label:'Bad day',   key:'luck' },
   { label:'Panicky',   key:'pressure' },
   // The positive pole, like every other axis. This read "Grinder", a name the
-  // slider it drives has not carried since it became Swindler ↔ Front-runner.
-  { label:'Front-runner', key:'compwin' },
+  // slider it drives has not carried since it was renamed.
+  { label:'Complicate', key:'compwin' },
 ];
 
 let _radarDragIdx  = -1;   // axis index currently being dragged (-1 = none)
