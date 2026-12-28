@@ -52,3 +52,5 @@ bot-runner/profiles/
 # Lives on the Desktop. A copy landed here once and was committed by accident,
 # publishing 60-odd private files plus an API token. It never belongs in git.
 BlunderStash/
+# The small bot runner's copy of the site's model and Stockfish.
+bot-lite/cache/
