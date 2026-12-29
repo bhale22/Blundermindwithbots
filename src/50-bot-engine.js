@@ -4416,6 +4416,8 @@ function botRepPrepared(slots, ecoRows) {
 // The bot's move, with this move's rules in effect (botRulesInstall) for the
 // whole of it, think time included, and the bot's own values back afterwards.
 async function botMakeMove() {
+  // A move made by voice can still be corrected: the reply waits for that.
+  if (typeof voiceHoldBot === 'function' && voiceHoldBot()) return;
   let restore = null;
   try {
     const botColor = botPlayerColor === 'white' ? 'b' : 'w';
@@ -5925,6 +5927,7 @@ function botPostMoveHook() {
       // A premove committed before the human moved fires instantly — no think
       // time, no engine call. If the human's actual move made it illegal the
       // trap landed, and the bot falls through to thinking normally.
+      if (typeof voiceHoldBot === 'function' && voiceHoldBot()) return;
       if (botActivePremove) {
         if (botPremoveTryFire()) return; // executeMove re-enters this hook
       }

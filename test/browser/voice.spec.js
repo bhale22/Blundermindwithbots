@@ -154,4 +154,28 @@ describe('voice moves', { concurrency: 1 }, () => {
     r = await hear('yes');
     assert.deepStrictEqual(r.moves, ['d4']);
   });
+
+  test('at once, bot waits: the reply is held, and "no, delta four" changes the move', async () => {
+    await page.evaluate(() => {
+      resetGame(); selSpeech.value = 'off'; selVoiceMoves.value = 'never'; selVoiceDelay.value = 'hold3';
+      botActive = true; botPlayerColor = 'white'; _voice.key = null;
+      window.__ran = 0; window.__run = _botMakeMoveRun; _botMakeMoveRun = async () => { __ran++; };
+      __said.length = 0;
+    });
+    let r = await hear('d four');
+    assert.deepStrictEqual(r.moves, ['d4']);
+    assert.deepStrictEqual(r.said, ['D four']);
+    await page.waitForTimeout(600);
+    assert.strictEqual(await page.evaluate(() => __ran), 0);
+    r = await hear('no echo four');
+    assert.deepStrictEqual(r.moves, ['e4']);
+    r = await hear('no');
+    assert.deepStrictEqual(r.moves, []);
+    assert.deepStrictEqual(r.said, ['Say the move']);
+    await hear('knight f three');
+    await page.waitForTimeout(3400);
+    assert.strictEqual(await page.evaluate(() => __ran), 1);
+    assert.strictEqual(await page.evaluate(() => botTakebacksUsed), 0);
+    await page.evaluate(() => { _botMakeMoveRun = __run; botActive = false; selVoiceDelay.value = '3'; resetGame(); });
+  });
 });

@@ -242,12 +242,18 @@ function voiceDecide({ heard, legal, phonetic, second, probs }){
 
 // ── The page ────────────────────────────────────────────────────────────
 let _voice = { model:null, loading:false, stream:null, ctx:null, node:null, rec:null, key:'',
-  phrases:null, legal:[], pending:null, chunks:[], quietUntil:0, note:'', partial:'', partialAt:0, pre:null, armed:null, take:null, asking:null };
+  phrases:null, legal:[], pending:null, chunks:[], quietUntil:0, note:'', partial:'', partialAt:0, pre:null, armed:null, take:null, asking:null, hold:null };
 
 const _VOICE_PREFS = [['selVoiceMoves', 'bm_voiceMoves'], ['selVoiceDelay', 'bm_voiceDelay'], ['selVoiceClips', 'bm_voiceClips']];
 function voiceMode(){ return _speechPref('selVoiceMoves', 'off'); }
 // "Play what it hears" says the move, then waits this long to be corrected.
-function voiceDelay(){ return voiceMode() === 'never' ? Number(_speechPref('selVoiceDelay', '3')) * 1000 : 0; }
+function voiceDelay(){ return voiceMode() === 'never' ? (Number(_speechPref('selVoiceDelay', '3')) || 0) * 1000 : 0; }
+// "At once, bot waits": played straight away, and the bot's reply is held this
+// long so that "no, delta four" can still change it.
+function voiceHoldMs(){
+  const m = voiceMode() === 'never' && /^hold(\d+)$/.exec(_speechPref('selVoiceDelay', '3'));
+  return m ? Number(m[1]) * 1000 : 0;
+}
 
 // Your own turn, on a board where the move is yours to make. Not two-player or
 // Lichess: what Maia adds would be help against a person.
@@ -338,10 +344,12 @@ function _voicePremoveLists(){
 // A recognizer holds its word list for life, so each new position gets one.
 function _voiceRefresh(){
   _voiceCountdown();
+  _voiceHoldTick();
   if(!_voice.model || !_voice.ctx) return;
   _voicePlayPremove();
-  const mine = voiceTurnOpen(), theirs = !mine && _voicePremoveOpen();
-  const key = mine || theirs ? (theirs ? 'pre ' : '') + positionKey(board, turn, castling, epSq) : '';
+  const H = _voice.hold;
+  const mine = !H && voiceTurnOpen(), theirs = !H && !mine && _voicePremoveOpen();
+  const key = H ? 'hold ' + H.ply : mine || theirs ? (theirs ? 'pre ' : '') + positionKey(board, turn, castling, epSq) : '';
   if(key === _voice.key) return;
   // Halfway through "if … then …" when they move: let the sentence finish.
   if(_voice.rec && _voice.partial.startsWith('if') && Date.now() - _voice.partialAt < 2500) return;
@@ -349,7 +357,14 @@ function _voiceRefresh(){
   if(_voice.rec){ _voice.rec.remove(); _voice.rec = null; }
   if(!key){ if(_voice.stream) voiceStatus(_voice.note + '🎤 Waiting'); return; }
   let words;
-  if(mine){
+  if(H){
+    // The bot's turn already, so a premove may be said as well.
+    _voice.pre = _voicePremoveLists();
+    _voice.pre.ply = gameMovesAlgebraic.length;
+    const which = H.legal.flatMap(m => { const g = voiceGroup(m, H.legal); return g.length > 1 ? voiceWho(m, g) : []; });
+    words = [...new Set(['no', 'undo', 'if', 'then', 'yes', 'cancel', 'repeat', ...VOICE_RESIGN, ...VOICE_DRAW,
+      ...H.phrases.keys(), ...which, ..._voice.pre.map.keys(), ..._voice.pre.mine])];
+  } else if(mine){
     _voice.pre = null;
     _voice.legal = _voiceLegal();
     _voice.phrases = voiceAddTake(voiceBuildPhrases(_voice.legal), _voice.legal, lastMoveTo);
@@ -369,7 +384,7 @@ function _voiceRefresh(){
     if(rec === _voice.rec && p !== _voice.partial){ _voice.partial = p; _voice.partialAt = Date.now(); }
   });
   _voice.rec = rec;
-  voiceStatus(_voice.note + (mine ? '🎤 Listening' : '🎤 Their turn: "if … then …"'));
+  voiceStatus(_voice.note + (H ? '🎤 "no …" changes it' : mine ? '🎤 Listening' : '🎤 Their turn: "if … then …"'));
   _voice.note = '';
 }
 
@@ -378,6 +393,17 @@ function _voiceRefresh(){
 function _voiceHurry(){
   const p = _voice.partial;
   if(!p || !_voice.rec) return;
+  if(_voice.hold){
+    // A bare "no" waits longer, in case the move is still coming.
+    const fix = /^(?:no|undo)(?: (.+))?$/.exec(p);
+    const done = fix ? !fix[1] || _voice.hold.phrases.has(fix[1]) : p === 'repeat';
+    const still = fix && fix[1] && (_voice.hold.phrases.has(fix[1] + ' check') || _voice.hold.phrases.has(fix[1] + ' en passant'));
+    if(done && !still && Date.now() - _voice.partialAt > (fix && !fix[1] ? 1100 : 300)){
+      _voice.partial = '';
+      _voice.rec.retrieveFinalResult();
+    }
+    return;
+  }
   // Nothing on the list matches: it would otherwise sit through a long silence.
   if(p.includes('[unk]') && !_voice.pre && Date.now() - _voice.partialAt > 900){
     _voice.partial = '';
@@ -482,6 +508,76 @@ function _voiceCountdown(){
   if(Date.now() >= P.due) _voicePlay(P.order[P.i], P);
 }
 
+// ── Correcting a move already played ────────────────────────────────────
+// Bot games only: there is nobody to be unfair to. It is not a takeback and
+// does not count as one.
+function voiceHoldBot(){ return !!_voice.hold; }
+// Called before the move is made, so the bot is held from the first moment.
+function _voiceHoldStart(){
+  const ms = voiceHoldMs();
+  if(!ms || !(typeof botActive !== 'undefined' && botActive)) return;
+  const live = clockActive && _clockAnchorMs
+    ? Math.max(0, _clockAnchorSec - Math.floor((Date.now() - _clockAnchorMs) / 1000))
+    : (turn === 'w' ? clockTimeW : clockTimeB);
+  _voice.hold = { ms, due:Date.now() + ms, ply:gameMovesAlgebraic.length + 1, gen:_botGameGen,
+    color:turn, clock:live, legal:_voice.legal, phrases:_voice.phrases };
+}
+function _voiceHoldTick(){
+  const H = _voice.hold;
+  if(!H) return;
+  // Taken back, restarted or over by some other route: nothing left to hold.
+  if(H.ply !== gameMovesAlgebraic.length || H.gen !== _botGameGen || gameOver){ _voice.hold = null; return; }
+  const ss = window.speechSynthesis;
+  const talking = _voice.partial.replace(/\[unk\]/g, '').trim() && Date.now() - _voice.partialAt < 1500;
+  if((ss && (ss.speaking || ss.pending)) || talking){ H.due = Date.now() + H.ms; return; }
+  if(Date.now() >= H.due) _voiceRelease();
+}
+function _voiceRelease(){
+  if(!_voice.hold) return;
+  _voice.hold = null;
+  if(botOnMove() && !(botActivePremove && botPremoveTryFire())) botMakeMove();
+}
+// The move comes off and the clock goes back, so the increment is not paid twice.
+function _voiceUndo(){
+  const H = _voice.hold;
+  _voice.hold = null;
+  if(!botRewind(1)) return false;
+  if(clockActive){
+    if(H.color === 'w') clockTimeW = H.clock; else clockTimeB = H.clock;
+    _clockAnchorMs = Date.now(); _clockAnchorSec = H.clock;
+    clockUpdateDisplay();
+  }
+  _voice.armed = null; _voice.take = null; _voice.readback = null; _voice.pre = null;
+  _voice.legal = H.legal; _voice.phrases = H.phrases;
+  return true;
+}
+async function _voiceHeldHeard(text, clip, conf){
+  const fix = /^(?:no|undo)(?: (.+))?$/.exec(text);
+  if(fix){
+    const rest = fix[1];
+    if(!_voiceUndo()) return;
+    if(!rest){ _voiceSay('Say the move'); return; }
+    // The rest is heard as if said on its own, against the position restored.
+    _voice.key = positionKey(board, turn, castling, epSq);
+    // A whole phrase that is no move here: say that back. A second listen to
+    // the clip would hear the "no" as something else ("knight").
+    if(!rest.includes('[unk]') && !_voice.phrases.has(rest) && voiceSoundsLikeMove(rest)){
+      _voiceMissed(text, clip, conf);
+      _voiceSayAs('Heard ' + voiceEchoSpeech(rest) + '. Say again', 'Heard "' + voiceEchoShown(rest) + '". Say again');
+      return;
+    }
+    _voice.chunks = [clip.pcm];
+    await _voiceHeard({ text:rest === '[unk]' ? '[unk] [unk]' : rest, result:[{ conf }] });
+    // A fresh word list for the position, unless a question is now open.
+    if(!_voice.pending && !_voice.hold) _voice.key = null;
+    return;
+  }
+  if(text === 'repeat'){ speechRepeat(); return; }
+  if(_voiceCommand(text, clip, conf)) return;
+  if(_voice.pre && (text.startsWith('if') || text === 'cancel')){ _voiceArm(text); return; }
+  if(_voice.hold.phrases.has(text)) voiceStatus('Heard "' + voiceEchoShown(text) + '". Say "no" first to change the move');
+}
+
 // ── Conditional premoves ────────────────────────────────────────────────
 function _voiceArm(text){
   const pre = _voice.pre, split = voiceSplitPremove(text);
@@ -527,6 +623,10 @@ function _voiceClip(){
   return { pcm, rate: _voice.ctx ? _voice.ctx.sampleRate : 16000 };
 }
 
+async function _voiceMaia(){
+  if(!(typeof botActive !== 'undefined' && botActive && typeof _maiaReady !== 'undefined' && _maiaReady)) return null;
+  return ghostMaiaProbs(boardToFen(board, turn, castling, epSq), lcSelectedRating);
+}
 async function _voiceHeard(result){
   const text = String(result.text || '').trim();
   if(!text) return;
@@ -534,6 +634,7 @@ async function _voiceHeard(result){
   if(/^((en|on)( passant)?|passant)? ?(check|checkmate|mate)?$/.test(text)){ _voice.chunks = []; return; }
   const clip = _voiceClip(); _voice.chunks = [];
   const conf = Math.min(1, ...(result.result || []).map(w => w.conf));
+  if(_voice.hold){ await _voiceHeldHeard(text, clip, conf); return; }
   const key = _voice.key;
   // Part of it was not a phrase on the list. What is left over could be a
   // different move ("bishop c four" with no such move leaves "c four").
@@ -556,6 +657,12 @@ async function _voiceHeard(result){
     // With a countdown running, "no" only stops it: nothing is played unsaid.
     if(text === 'no' && P.delay){ _voiceLog(P, null); _voice.pending = null; _voiceSay('Say the move'); return; }
     if(text === 'no'){
+      if(!P.ranked){
+        P.ranked = true;
+        const probs = await _voiceMaia();
+        if(_voice.pending !== P) return;
+        if(probs) P.order = [P.order[0], ...P.order.slice(1).sort((a, b) => (probs[b.uci] || 0) - (probs[a.uci] || 0))];
+      }
       if(++P.i < Math.min(P.order.length, 3)){ _voiceAsk(P, P.order[P.i], '?'); return; }
       _voiceLog(P, null); _voice.pending = null; _voiceSay('Say the move again'); return;
     }
@@ -581,12 +688,12 @@ async function _voiceHeard(result){
   if(doubtful && voiceSecondOpinion){
     try{ second = await voiceSecondOpinion(clip, _voice.legal); }catch(e){ console.warn('second opinion', e); }
   }
-  if(doubtful && typeof botActive !== 'undefined' && botActive && typeof _maiaReady !== 'undefined' && _maiaReady){
-    probs = await ghostMaiaProbs(boardToFen(board, turn, castling, epSq), lcSelectedRating);
-  }
+  // Maia only puts choices in order. With two pieces to pick from that is
+  // needed now; otherwise not until a "no" asks for the next one.
+  if(heard.length > 1) probs = await _voiceMaia();
   if(key !== _voice.key) return;   // the position moved on while we thought
   const d = voiceDecide({ heard, legal:_voice.legal, phonetic, second, probs });
-  const entry = { take: VOICE_TAKE.includes(text), order:d.order, i:0, clip, text, conf, byMaia:d.byMaia, key };
+  const entry = { take: VOICE_TAKE.includes(text), order:d.order, i:0, clip, text, conf, byMaia:d.byMaia, key, ranked:heard.length > 1 };
   const which = heard.length > 1;
   // With two pieces to choose from, the question has to say which one.
   if(!which) entry.said = text;
@@ -603,6 +710,7 @@ function _voicePlay(move, entry){
   if(entry.key !== positionKey(board, turn, castling, epSq) || !voiceTurnOpen()) return;
   _voiceLog(entry, move.san);
   const color = turn;
+  _voiceHoldStart();
   const echo = entry.said && voiceEcho(entry.said, move, _voice.phrases);
   // After a countdown it has been said already.
   if(entry.delay){ if(_speechWanted(color)) _voice.readback = { san: move.san, color, text: ' ' }; }
@@ -699,6 +807,7 @@ async function voiceStart(){
   }finally{ _voice.loading = false; }
 }
 function voiceStop(){
+  _voiceRelease();
   if(_voice.node) _voice.node.disconnect();
   if(_voice.stream) _voice.stream.getTracks().forEach(t => t.stop());
   if(_voice.ctx) _voice.ctx.close().catch(() => {});
@@ -710,6 +819,7 @@ function saveVoicePrefs(){
   for(const [id, key] of _VOICE_PREFS){
     try{ localStorage.setItem(key, document.getElementById(id).value); }catch(e){}
   }
+  if(!voiceHoldMs()) _voiceRelease();
   if(voiceMode() === 'off'){ voiceStop(); voiceStatus(''); }
   else voiceStart();
 }

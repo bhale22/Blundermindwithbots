@@ -2048,7 +2048,7 @@ canvas{
    no more: the upper third and left quarter of the screen stay visible, so
    the board is still there behind it and the panel reads as a thing that
    opened rather than a page you navigated to. Same slide-in, quicker. */
-#boardSettingsPanel{
+#boardSettingsPanel,#blindfoldPanel{
   top:auto;bottom:0;right:-420px;
   /* 86vh, not 68: the panel holds three appearance rows, five checkbox rows
      and the ghost control, and at 68vh that was a list you had to scroll to
@@ -2062,7 +2062,7 @@ canvas{
   box-shadow:-10px -10px 30px -16px rgba(0,0,0,0.55);
   transition:right 0.18s cubic-bezier(0.32,0.72,0,1);
 }
-#boardSettingsPanel.open{right:0;}
+#boardSettingsPanel.open,#blindfoldPanel.open{right:0;}
 
 /* The Expert board draws pieces and the last move, and nothing else — see
    indActive(), which returns false outright in pro mode. The two
@@ -2450,15 +2450,15 @@ body.pz-eval-on #pzEval{display:block;}
   font-size:10px;letter-spacing:0.1em;text-transform:uppercase;
   color:var(--text-dim);font-weight:700;margin-bottom:2px;
 }
-#boardSettingsPanel .s-row{padding:9px 0;flex-wrap:nowrap;}
-#boardSettingsPanel .s-lbl{
+#boardSettingsPanel .s-row,#blindfoldPanel .s-row{padding:9px 0;flex-wrap:nowrap;}
+#boardSettingsPanel .s-lbl,#blindfoldPanel .s-lbl{
   font-size:13px;text-transform:none;letter-spacing:0;
   color:var(--text-secondary);white-space:normal;
   flex:1 1 auto;min-width:0;
 }
-#boardSettingsPanel .s-row label{flex:0 0 auto;}
-#boardSettingsPanel .s-row label{font-size:13px;gap:6px;}
-#boardSettingsPanel .s-row label input{width:15px;height:15px;}
+#boardSettingsPanel .s-row label,#blindfoldPanel .s-row label{flex:0 0 auto;}
+#boardSettingsPanel .s-row label,#blindfoldPanel .s-row label{font-size:13px;gap:6px;}
+#boardSettingsPanel .s-row label input,#blindfoldPanel .s-row label input{width:15px;height:15px;}
 
 @media(max-width:760px){
   /* ── Board first, and as large as the screen allows ──
@@ -4439,7 +4439,8 @@ body.pro-mode #chatBox #chatInput{ color:var(--pt1); }
     <div class="pro-actions pro-idle" id="proIdleActions" style="display:none;">
       <div class="pro-abtn" onclick="openBotModal()">🤖 Play / Build Bot</div>
       <div class="pro-abtn" onclick="openPanel('mpPanel')">⚔ 2-Player</div>
-      <div class="pro-abtn pro-wide" onclick="peOpen()">♟ Set up a position</div>
+      <div class="pro-abtn" onclick="peOpen()">♟ Set up position</div>
+      <div class="pro-abtn" id="proBlindfoldBtn" onclick="openPanel('blindfoldPanel')">🎧 Blindfold &amp; voice</div>
       <div class="pro-abtn" onclick="savePgnAs()">💾 Save game</div>
       <div class="pro-abtn" onclick="document.getElementById('pgnFileInput').click()">▶ Load game</div>
       <div class="pro-abtn" id="proSaveBotBtn" onclick="proSaveCurrentBot()" style="display:none;">💾 Save bot</div>
@@ -5415,6 +5416,55 @@ body.pro-mode #chatBox #chatInput{ color:var(--pt1); }
         <span class="s-spacer"></span>
         <label><input type="checkbox" id="cbSound" onchange="saveSoundPref()" checked> On</label>
       </div>
+      <div class="s-row">
+        <span class="s-lbl">🎧 Blindfold &amp; voice:</span>
+        <span class="s-spacer"></span>
+        <button type="button" class="gbtn" onclick="openPanel('blindfoldPanel')" style="flex:0 0 auto;width:auto;padding:4px 10px;font-size:12px;">Open</button>
+      </div>
+      <div class="s-row">
+        <span class="s-lbl">Show legal moves:</span>
+        <span class="s-spacer"></span>
+        <label><input type="checkbox" id="cbLegalToggle" checked onchange="render()"> On</label>
+      </div>
+      <!-- Off unless turned on here (Nov 2026, Ben): the point is to check a
+           move before playing it. Bot games only, never 2-player; the bot's own
+           builder setting still says how many it accepts. -->
+      <div class="s-row">
+        <span class="s-lbl">↶ Take-back button (bot games):</span>
+        <span class="s-spacer"></span>
+        <label><input type="checkbox" id="cbTakeback" onchange="saveTakebackPref()"> On</label>
+      </div>
+      <div class="s-row bs-vision">
+        <span class="s-lbl">Show influence while exploring:</span>
+        <span class="s-spacer"></span>
+        <label><input type="checkbox" id="cbInfluenceToggle" onchange="saveInfluencePref();render()"> On</label>
+      </div>
+      <!-- These two used to sit under a "What counts as a threat" heading. They
+           are two more board rules among the three above them, and the heading
+           split one short list into two shorter ones for no gain. -->
+      <div class="s-row bs-vision">
+        <span class="s-lbl">Batteries in threat counts:<span class="ib-help" onmousedown="event.stopPropagation();event.preventDefault();openHelp('batteriessetting',event)" style="margin-left:4px;">?</span></span>
+        <span class="s-spacer"></span>
+        <label><input type="checkbox" id="cbBattery" onchange="rebuildAtk()" checked> On</label>
+      </div>
+      <div class="s-row bs-vision">
+        <span class="s-lbl">Include queen pins:<span class="ib-help" onmousedown="event.stopPropagation();event.preventDefault();openHelp('queenpinssetting',event)" style="margin-left:4px;">?</span></span>
+        <span class="s-spacer"></span>
+        <label><input type="checkbox" id="cbQPins" onchange="rebuildAtk()"> On</label>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Blindfold play and voice, in a panel of their own: the Plain Board has a
+     button for it beside Set up a position, the Visualization Board reaches it
+     from Board settings. -->
+<div class="slide-panel" id="blindfoldPanel">
+  <div class="panel-header">
+    <span class="panel-title">🎧 Blindfold &amp; voice</span>
+    <button class="panel-close" onclick="closeAllPanels()">✕</button>
+  </div>
+  <div class="panel-body">
       <!-- Blindfold play (32-speech.js, Dec 2026). -->
       <div class="s-row">
         <span class="s-lbl">🗣 Spoken moves:</span>
@@ -5466,6 +5516,8 @@ body.pro-mode #chatBox #chatInput{ color:var(--pt1); }
         <span class="s-spacer"></span>
         <select id="selVoiceDelay" onchange="saveVoicePrefs()" aria-label="With Play what it hears, how long to wait before playing">
           <option value="0">At once</option>
+          <option value="hold3">At once, bot waits 3 s</option>
+          <option value="hold5">At once, bot waits 5 s</option>
           <option value="2">2 seconds</option>
           <option value="3" selected>3 seconds</option>
           <option value="4">4 seconds</option>
@@ -5489,38 +5541,6 @@ body.pro-mode #chatBox #chatInput{ color:var(--pt1); }
           <option value="hidden">Hidden until the game ends</option>
         </select>
       </div>
-      <div class="s-row">
-        <span class="s-lbl">Show legal moves:</span>
-        <span class="s-spacer"></span>
-        <label><input type="checkbox" id="cbLegalToggle" checked onchange="render()"> On</label>
-      </div>
-      <!-- Off unless turned on here (Nov 2026, Ben): the point is to check a
-           move before playing it. Bot games only, never 2-player; the bot's own
-           builder setting still says how many it accepts. -->
-      <div class="s-row">
-        <span class="s-lbl">↶ Take-back button (bot games):</span>
-        <span class="s-spacer"></span>
-        <label><input type="checkbox" id="cbTakeback" onchange="saveTakebackPref()"> On</label>
-      </div>
-      <div class="s-row bs-vision">
-        <span class="s-lbl">Show influence while exploring:</span>
-        <span class="s-spacer"></span>
-        <label><input type="checkbox" id="cbInfluenceToggle" onchange="saveInfluencePref();render()"> On</label>
-      </div>
-      <!-- These two used to sit under a "What counts as a threat" heading. They
-           are two more board rules among the three above them, and the heading
-           split one short list into two shorter ones for no gain. -->
-      <div class="s-row bs-vision">
-        <span class="s-lbl">Batteries in threat counts:<span class="ib-help" onmousedown="event.stopPropagation();event.preventDefault();openHelp('batteriessetting',event)" style="margin-left:4px;">?</span></span>
-        <span class="s-spacer"></span>
-        <label><input type="checkbox" id="cbBattery" onchange="rebuildAtk()" checked> On</label>
-      </div>
-      <div class="s-row bs-vision">
-        <span class="s-lbl">Include queen pins:<span class="ib-help" onmousedown="event.stopPropagation();event.preventDefault();openHelp('queenpinssetting',event)" style="margin-left:4px;">?</span></span>
-        <span class="s-spacer"></span>
-        <label><input type="checkbox" id="cbQPins" onchange="rebuildAtk()"> On</label>
-      </div>
-    </div>
   </div>
 </div>
 

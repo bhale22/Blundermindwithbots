@@ -1075,10 +1075,9 @@ function syncTakebackBtns() {
     el.setAttribute('aria-disabled', st.enabled ? 'false' : 'true');
   });
 }
-function botRequestTakeback() {
-  const st = botTakebackUi();
-  if (!st.show || !st.enabled) return false;
-  const k = st.k;
+// Undo the last k plies and everything the bot had in hand for them. Used by
+// Take back, and by a voice correction (33-voice.js), which counts for nothing.
+function botRewind(k) {
   // Whatever the bot was working on is for a position about to go: its move
   // in flight (every resume point checks _botGameGen), and a premove it armed.
   _botGameGen++;
@@ -1092,10 +1091,24 @@ function botRequestTakeback() {
   const _dt = document.getElementById('bm-bot-draw'); if (_dt) _dt.remove();
   const before = gameMovesAlgebraic.length;
   const n = gameRewindPlies(k);
-  if (!n) { updatePlayerBoxes(); return false; }
+  if (!n) return 0;
   botMoveHistory.length = Math.max(0, botMoveHistory.length - n);
   botSanHistory.length  = Math.max(0, botSanHistory.length - n);
   botRestorePlyState(before - n);
+  // The player is on move again: time this turn for Mirror, and let the bot
+  // arm a premove for its reply, as after any bot move.
+  botUserTurnStartMs = Date.now();
+  if (typeof botPremoveArm === 'function') botPremoveArm();
+  updatePlayerBoxes();
+  render();
+  return n;
+}
+
+function botRequestTakeback() {
+  const st = botTakebackUi();
+  if (!st.show || !st.enabled) return false;
+  const n = botRewind(st.k);
+  if (!n) { updatePlayerBoxes(); return false; }
   botTakebacksUsed++;
   console.log('[Takeback] ' + n + ' move' + (n === 1 ? '' : 's') + ' taken back (' + botTakebacksUsed +
     (botTakebackLimit > 0 ? ' of ' + botTakebackLimit : '') + ' this game)');
@@ -1103,12 +1116,6 @@ function botRequestTakeback() {
   const bs = document.getElementById('botStatus');
   if (bs) bs.textContent = '↶ ' + (n === 2 ? 'Took back your move and the bot’s reply' : 'Took back your move') +
     (left === null ? '' : left ? ' · ' + left + ' left' : ' · that was the last one');
-  // The player is on move again: time this turn for Mirror, and let the bot
-  // arm a premove for its reply, as after any bot move.
-  botUserTurnStartMs = Date.now();
-  if (typeof botPremoveArm === 'function') botPremoveArm();
-  updatePlayerBoxes();
-  render();
   return true;
 }
 
