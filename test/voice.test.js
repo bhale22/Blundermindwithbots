@@ -116,3 +116,10 @@ test("an offer is put in the player's own words", () => {
   assert.strictEqual(ctx.voiceEchoSpeech('a two to a four'), 'ay two to ay four');
   assert.strictEqual(ctx.voiceEchoShown('pawn to d four'), 'pawn to D4');
 });
+
+test('the second listen knows every move, and a noise is not a move', () => {
+  const all = new Set(ctx.voiceAnyPhrases());
+  for (const p of ['bishop c four', 'e five', 'queen h five', 'takes d five', 'long castles']) assert.ok(all.has(p), p);
+  assert.strictEqual(ctx.voiceSoundsLikeMove('knight b five'), true);
+  assert.strictEqual(ctx.voiceSoundsLikeMove('knight'), false);
+});

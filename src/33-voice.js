@@ -458,7 +458,8 @@ async function _voiceCantAct(text, clip, conf){
   let said = await _voiceHearAny(clip);
   if(key !== _voice.key) return;
   const own = text.replace(/\[unk\]/g, '').replace(/\s+/g, ' ').trim();
-  if(!voiceSoundsLikeMove(said)) said = voiceSoundsLikeMove(own) ? own : '';
+  // What is left of a half-understood phrase could be a different move.
+  if(!voiceSoundsLikeMove(said)) said = !text.includes('[unk]') && voiceSoundsLikeMove(own) ? own : '';
   if(!said && text === '[unk]') return;   // a cough, not a move: any countdown goes on
   _voice.pending = null;
   if(!said){ voiceStatus('Didn\'t catch that. Say again'); speechSay('Say that again'); return; }

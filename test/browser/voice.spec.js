@@ -103,7 +103,7 @@ describe('voice moves', { concurrency: 1 }, () => {
 
   test('two knights: asked, then picked by name', async () => {
     await page.evaluate(() => {
-      resetGame(); selVoiceMoves.value = 'never'; selSpeech.value = 'off'; _voice.key = null;
+      resetGame(); selVoiceMoves.value = 'never'; selVoiceDelay.value = '0'; selSpeech.value = 'off'; _voice.key = null;
       for (const [a, b] of [['d2', 'd4'], ['d7', 'd5'], ['g1', 'f3'], ['g8', 'f6']]) tryCommit(fileRankToSq(a), fileRankToSq(b));
       __said.length = 0;
     });
@@ -133,5 +133,25 @@ describe('voice moves', { concurrency: 1 }, () => {
     assert.deepStrictEqual(r.moves, []);
     assert.deepStrictEqual(r.said, ['Say that again']);
     assert.deepStrictEqual(errs, []);
+  });
+
+  test('play after a pause: said first, played later, and it can be changed or stopped', async () => {
+    await page.evaluate(() => { resetGame(); botActive = false; selSpeech.value = 'off'; selVoiceMoves.value = 'never'; selVoiceDelay.value = '2'; __said.length = 0; });
+    let r = await hear('d four');
+    assert.deepStrictEqual(r.said, ['D four']);
+    assert.deepStrictEqual(r.moves, []);
+    r = await hear('no');
+    assert.deepStrictEqual(r.said, ['Say the move']);
+    await page.waitForTimeout(2500);
+    assert.deepStrictEqual(await page.evaluate(() => gameMovesAlgebraic), []);
+    await hear('d four');
+    r = await hear('e four');   // a correction starts the wait again
+    assert.deepStrictEqual(r.moves, []);
+    await page.waitForTimeout(2500);
+    assert.deepStrictEqual(await page.evaluate(() => gameMovesAlgebraic), ['e4']);
+    await page.evaluate(() => { resetGame(); __said.length = 0; });
+    await hear('d four');
+    r = await hear('yes');
+    assert.deepStrictEqual(r.moves, ['d4']);
   });
 });
