@@ -593,7 +593,9 @@ app.get('/bot-control-panel.html', (req, res) => {
 // Style Fit sample reports, linked from the doppelganger window (69-style-fit.js).
 ['style-fit-magnus.html',
  'style-fit-gingergm.html',
- 'style-fit-club-player.html'].forEach((file) => {
+ 'style-fit-agadmator.html',
+ 'style-fit-club-player.html',
+ 'style-fit-1200-player.html'].forEach((file) => {
   app.get('/samples/' + file, (req, res) => {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=300');

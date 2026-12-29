@@ -1017,7 +1017,9 @@ function openStyleFit(opts) {
     '<div style="margin-bottom:10px;">See a sample report: ' +
     '<a href="/samples/style-fit-magnus.html" target="_blank" rel="noopener" style="color:inherit;">Magnus Carlsen</a> \u00b7 ' +
     '<a href="/samples/style-fit-gingergm.html" target="_blank" rel="noopener" style="color:inherit;">GingerGM (Simon Williams)</a> \u00b7 ' +
-    '<a href="/samples/style-fit-club-player.html" target="_blank" rel="noopener" style="color:inherit;">a 1500 club player</a></div>' +
+    '<a href="/samples/style-fit-agadmator.html" target="_blank" rel="noopener" style="color:inherit;">agadmator</a> \u00b7 ' +
+    '<a href="/samples/style-fit-club-player.html" target="_blank" rel="noopener" style="color:inherit;">a 1500 club player</a> \u00b7 ' +
+    '<a href="/samples/style-fit-1200-player.html" target="_blank" rel="noopener" style="color:inherit;">a 1200 club player</a></div>' +
     '<div style="margin-bottom:6px;font-weight:600;">Analyse a Lichess player</div>' +
     '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' +
     '<input id="sfUser" placeholder="Lichess username" style="flex:1;min-width:140px;padding:5px;" autocomplete="off">' +
