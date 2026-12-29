@@ -378,6 +378,12 @@ function _voiceRefresh(){
 function _voiceHurry(){
   const p = _voice.partial;
   if(!p || !_voice.rec) return;
+  // Nothing on the list matches: it would otherwise sit through a long silence.
+  if(p.includes('[unk]') && !_voice.pre && Date.now() - _voice.partialAt > 900){
+    _voice.partial = '';
+    _voice.rec.retrieveFinalResult();
+    return;
+  }
   const command = VOICE_RESIGN.includes(p) || VOICE_DRAW.includes(p) || (!!_voice.asking && ['yes', 'no', 'cancel'].includes(p));
   const whole = command || (_voice.pre
     ? p === 'cancel' || !!(voiceSplitPremove(p) && _voice.pre.map.has(voiceSplitPremove(p).theirs) && _voice.pre.mine.has(voiceSplitPremove(p).mine))
