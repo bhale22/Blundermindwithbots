@@ -1,0 +1,137 @@
+// Voice moves on the real page, from the recognizer's result onward. The
+// recognizer itself is not run here (40 MB model, a microphone).
+const { test, before, after, describe } = require('node:test');
+const assert = require('node:assert');
+const { chromium } = require('playwright');
+const H = require('./_harness');
+
+describe('voice moves', { concurrency: 1 }, () => {
+  let server, browser, page;
+  const errs = [];
+  before(async () => {
+    server = await H.startServer();
+    browser = await chromium.launch();
+    page = await browser.newPage({ viewport: { width: 1300, height: 900 } });
+    page.on('pageerror', (e) => errs.push(e.message));
+    await page.addInitScript(() => {
+      window.__said = [];
+      window.SpeechSynthesisUtterance = function (t) { this.text = t; };
+      Object.defineProperty(window, 'speechSynthesis', { value: {
+        speak: (u) => { if (u.text.trim()) window.__said.push(u.text); }, cancel() {}, getVoices: () => [], pending: false, speaking: false,
+      } });
+    });
+    await page.goto(server.baseUrl, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#cv');
+    await page.waitForTimeout(1600);
+    await H.dismissLanding(page);
+  });
+  after(async () => { if (browser) await browser.close(); H.stopServer(server); });
+
+  // Stand in for the recognizer: give it the position, then a result.
+  const hear = (text) => page.evaluate(async (text) => {
+    const key = positionKey(board, turn, castling, epSq);
+    if (_voice.key !== key) {
+      _voice.key = key; _voice.pending = null;
+      _voice.legal = _voiceLegal(); _voice.phrases = voiceAddTake(voiceBuildPhrases(_voice.legal), _voice.legal, lastMoveTo);
+    }
+    await _voiceHeard({ text, result: [{ conf: 1 }] });
+    return { said: __said.splice(0), moves: gameMovesAlgebraic.slice() };
+  }, text);
+
+  test('the model and library are served', async () => {
+    for (const p of ['models/vosk-model-small-en-us-0.15.tar.gz', 'vendor/vosk-browser-0.0.8.js']) {
+      const r = await page.request.head(server.baseUrl + p);
+      assert.strictEqual(r.status(), 200, p);
+    }
+  });
+
+  test('a clear move plays; a doubtful one is asked, and can be refused', async () => {
+    await page.evaluate(() => { selVoiceMoves.value = 'unsure'; });
+    let r = await hear('knight f three');
+    assert.deepStrictEqual(r.moves, ['Nf3']);
+    r = await hear('e five');
+    assert.deepStrictEqual(r.said, ['E five?']);
+    assert.deepStrictEqual(r.moves, ['Nf3']);
+    r = await hear('cancel');
+    assert.deepStrictEqual(r.moves, ['Nf3']);
+    await hear('e five');
+    r = await hear('no');
+    assert.match(r.said[0], /\?$/);
+    await hear('cancel');
+    await hear('echo five');
+    assert.deepStrictEqual(await page.evaluate(() => gameMovesAlgebraic), ['Nf3', 'e5']);
+  });
+
+  test('"ask before every move" waits for yes', async () => {
+    await page.evaluate(() => { resetGame(); selVoiceMoves.value = 'always'; });
+    let r = await hear('knight f three');
+    assert.deepStrictEqual(r.moves, []);
+    r = await hear('yes');
+    assert.deepStrictEqual(r.moves, ['Nf3']);
+  });
+
+  test('"take" recaptures, and a recapture in reply is read as "Take"', async () => {
+    await page.evaluate(() => {
+      resetGame(); selVoiceMoves.value = 'unsure'; selSpeech.value = 'opponent';
+      botActive = false;
+      for (const [a, b] of [['e2', 'e4'], ['d7', 'd5']]) tryCommit(fileRankToSq(a), fileRankToSq(b));
+      __said.length = 0;
+    });
+    const r = await hear('take');
+    assert.strictEqual(r.moves[2], 'exd5');
+    await page.evaluate(() => tryCommit(fileRankToSq('d8'), fileRankToSq('d5')));
+    await page.waitForTimeout(100);
+    assert.ok((await page.evaluate(() => __said)).includes('Take'));
+  });
+
+  test('a conditional premove plays only if they play that move', async () => {
+    const run = (their) => page.evaluate(async (their) => {
+      resetGame(); selVoiceMoves.value = 'unsure';
+      for (const [a, b] of [['e2', 'e4'], ['d7', 'd5']]) tryCommit(fileRankToSq(a), fileRankToSq(b));
+      // Our move made, theirs to come: the lists a premove is heard against.
+      tryCommit(fileRankToSq('b1'), fileRankToSq('c3'));
+      _voice.pre = _voicePremoveLists(); _voice.pre.ply = gameMovesAlgebraic.length;
+      _voiceArm('if d takes e four then knight takes pawn');
+      _voice.pre = null;
+      tryCommit(fileRankToSq(their[0]), fileRankToSq(their[1]));
+      _voicePlayPremove();
+      return gameMovesAlgebraic.slice(3);
+    }, their);
+    assert.deepStrictEqual(await run(['d5', 'e4']), ['dxe4', 'Nxe4']);
+    assert.deepStrictEqual(await run(['g8', 'f6']), ['Nf6']);
+  });
+
+  test('two knights: asked, then picked by name', async () => {
+    await page.evaluate(() => {
+      resetGame(); selVoiceMoves.value = 'never'; selSpeech.value = 'off'; _voice.key = null;
+      for (const [a, b] of [['d2', 'd4'], ['d7', 'd5'], ['g1', 'f3'], ['g8', 'f6']]) tryCommit(fileRankToSq(a), fileRankToSq(b));
+      __said.length = 0;
+    });
+    let r = await hear('knight to d two');
+    assert.strictEqual(r.moves.length, 4);
+    assert.match(r.said[0], /Or say which/);
+    r = await hear('b');
+    assert.strictEqual(r.moves[4], 'Nbd2');
+  });
+
+  test('resign and draw are asked first', async () => {
+    await page.evaluate(() => { resetGame(); botActive = true; botPlayerColor = 'white'; _voice.key = null; __said.length = 0; });
+    let r = await hear('offer a draw');
+    assert.deepStrictEqual(r.said, ['Offer a draw?']);
+    r = await hear('no');
+    r = await hear('resign');
+    assert.deepStrictEqual(r.said, ['Resign the game?']);
+    assert.strictEqual(await page.evaluate(() => gameOver), false);
+    await hear('yes');
+    assert.match(await page.evaluate(() => gameOverMsg), /White resigned/);
+    await page.evaluate(() => { botActive = false; resetGame(); });
+  });
+
+  test('a half-understood phrase plays nothing', async () => {
+    await page.evaluate(() => { resetGame(); selVoiceMoves.value = 'unsure'; selSpeech.value = 'off'; __said.length = 0; });
+    const r = await hear('[unk] c four');
+    assert.deepStrictEqual(r.moves, []);
+    assert.deepStrictEqual(r.said, ['Say that again']);
+    assert.deepStrictEqual(errs, []);
+  });
+});

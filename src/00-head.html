@@ -2766,6 +2766,8 @@ body.pz-eval-on #pzEval{display:block;}
 #board-col > #chatBox          { order: 9; }
 #board-col > #distPanel        { order: 10; }
 #board-col > #pzCard           { order: 6; }   /* after whichever player box is underneath (DOM order) */
+#board-col > #speechRepeatBtn  { order: 6; }   /* likewise */
+#board-col > #voiceStatus      { order: 6; }
 /* Flipped (the human is playing Black, or has turned the board round): white's
    box goes on top and black's underneath, so a player's clock is always
    adjacent to their own pieces. */
@@ -3338,6 +3340,8 @@ body.pro-mode #chatBox #chatInput{ color:var(--pt1); }
      the opponent's clock. It belongs directly under your own clock. */
   body.pro-mode #proChipMount      { order:4; }
   body.pro-mode #pzCard            { order:4; }
+  body.pro-mode #speechRepeatBtn   { order:4; }
+  body.pro-mode #voiceStatus       { order:4; }
   body.pro-mode #replayControls    { order:5; }
   /* The result and what to do about it sit with the board, before the move
      list: the result shares 5 with the replay controls, which are never up
@@ -3926,6 +3930,10 @@ body.pro-mode #chatBox #chatInput{ color:var(--pt1); }
       </div>
       <div class="pb-chip-mount" id="chipMountW"></div>
     </div>
+
+    <!-- Shown only while Spoken moves is on. Under the board, so it never moves it. -->
+    <button type="button" class="gbtn" id="speechRepeatBtn" onclick="speechRepeat()" style="display:none;flex:0 0 auto;align-self:center;width:auto;min-height:0;padding:6px 14px;font-size:13px;" title="Hear the last move again (R)">🔊 Hear last move</button>
+    <div id="voiceStatus" role="status" aria-live="polite" onclick="voiceStart()" style="display:none;align-self:center;font-size:17px;font-weight:700;color:#111;background:#fff;border:2px solid #333;border-radius:8px;cursor:pointer;padding:6px 14px;margin:4px 0;text-align:center;"></div>
 
     <!-- Premove puzzle: what you are solving and its controls, under your own
          clock. Shown only while puzzles are open (68-premove-puzzles.js). -->
@@ -5406,6 +5414,80 @@ body.pro-mode #chatBox #chatInput{ color:var(--pt1); }
         <span class="s-lbl">🔊 Move sounds:</span>
         <span class="s-spacer"></span>
         <label><input type="checkbox" id="cbSound" onchange="saveSoundPref()" checked> On</label>
+      </div>
+      <!-- Blindfold play (32-speech.js, Dec 2026). -->
+      <div class="s-row">
+        <span class="s-lbl">🗣 Spoken moves:</span>
+        <span class="s-spacer"></span>
+        <select id="selSpeech" onchange="saveSpeechPrefs('mode')" aria-label="Spoken moves">
+          <option value="off">Off</option>
+          <option value="opponent">Opponent's moves</option>
+          <option value="both">Both sides</option>
+        </select>
+      </div>
+      <div class="s-row">
+        <span class="s-lbl">Voice:</span>
+        <span class="s-spacer"></span>
+        <select id="selVoice" onchange="saveSpeechVoice()" aria-label="Voice for spoken moves" style="max-width:190px;">
+          <option value="">Automatic</option>
+        </select>
+      </div>
+      <div class="s-row">
+        <span class="s-lbl">Speech speed:</span>
+        <span class="s-spacer"></span>
+        <select id="selSpeechRate" onchange="saveSpeechPrefs('names')" aria-label="Speech speed">
+          <option value="1">Normal</option>
+          <option value="1.25" selected>Fast</option>
+          <option value="1.6">Very fast</option>
+        </select>
+      </div>
+      <div class="s-row">
+        <span class="s-lbl">Spoken square names:</span>
+        <span class="s-spacer"></span>
+        <select id="selSquareNames" onchange="saveSpeechPrefs('names')" aria-label="Spoken square names">
+          <option value="plain">E 4</option>
+          <option value="nato">Echo 4</option>
+          <option value="anna">Eva 4</option>
+        </select>
+      </div>
+      <!-- Voice moves (33-voice.js, Dec 2026). -->
+      <div class="s-row">
+        <span class="s-lbl">🎤 Voice moves:</span>
+        <span class="s-spacer"></span>
+        <select id="selVoiceMoves" onchange="saveVoicePrefs()" aria-label="Voice moves" style="max-width:190px;">
+          <option value="off">Off</option>
+          <option value="always">Ask before every move</option>
+          <option value="unsure">Ask only when unsure</option>
+          <option value="never">Play what it hears</option>
+        </select>
+      </div>
+      <div class="s-row">
+        <span class="s-lbl">Move plays after:</span>
+        <span class="s-spacer"></span>
+        <select id="selVoiceDelay" onchange="saveVoicePrefs()" aria-label="With Play what it hears, how long to wait before playing">
+          <option value="0">At once</option>
+          <option value="2">2 seconds</option>
+          <option value="3" selected>3 seconds</option>
+          <option value="4">4 seconds</option>
+          <option value="5">5 seconds</option>
+        </select>
+      </div>
+      <div class="s-row">
+        <span class="s-lbl">Voice clips:</span>
+        <span class="s-spacer"></span>
+        <select id="selVoiceClips" onchange="saveVoicePrefs()" aria-label="Voice clips">
+          <option value="no">Don't save</option>
+          <option value="save">Save on this device</option>
+        </select>
+        <button type="button" class="gbtn" onclick="voiceDownloadClips()" style="flex:0 0 auto;width:auto;padding:4px 8px;font-size:12px;">Download</button>
+      </div>
+      <div class="s-row">
+        <span class="s-lbl">Pieces (blindfold):</span>
+        <span class="s-spacer"></span>
+        <select id="selPieces" onchange="saveSpeechPrefs('pieces')" aria-label="Pieces shown or hidden">
+          <option value="shown">Shown</option>
+          <option value="hidden">Hidden until the game ends</option>
+        </select>
       </div>
       <div class="s-row">
         <span class="s-lbl">Show legal moves:</span>

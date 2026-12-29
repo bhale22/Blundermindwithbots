@@ -117,6 +117,7 @@ function executeMove(from,to,promo){
   // Detect capture before board is modified (includes en passant). A Chess960
   // castle lands on the king's own rook, which is not one.
   const isCapture=moveCaptures(board,from,to,epSq);
+  const enPassant=board[from]?.piece==='P'&&to===epSq&&from%8!==to%8;
   const isPawnMove=p.piece==='P';
   // Record move in algebraic notation before applying
   try{ gameMovesAlgebraic.push(moveToSAN(from,to,promo,board,epSq,castling)); }catch(e){}
@@ -191,6 +192,7 @@ function executeMove(from,to,promo){
   // On Lichess, the bot's move goes to the server from here (65-lichess-bridge)
   if(typeof lichessOnLocalMove==='function') lichessOnLocalMove(from,to,promo,p);
   if(quiet) return;   // drawn once, by quietMovesDone()
+  if(typeof speechOnMove==='function') speechOnMove(gameMovesAlgebraic[gameMovesAlgebraic.length-1],p.color,enPassant);
   updatePlayerBoxes();
   if(typeof clockAfterMove==='function') clockAfterMove();
   if(typeof IND!=='undefined'&&typeof indApply==='function')indApply();
@@ -1058,6 +1060,12 @@ function render(){
     }
   }
 
+  if(typeof piecesHidden==='function'&&piecesHidden()){
+    drawCoordinates(_boardFlipped);
+    if(promotionPending)drawPromoModal();
+    return;
+  }
+
   if(showInfluence){
     const iSq=isPreviewing?premoveTo:(selSq>=0?selSq:-1);
     const iBoard=isPreviewing?previewBoard:board;
@@ -1651,6 +1659,11 @@ function render(){
   // Premove puzzle arrows: the queued premove, the answer, a busted try.
   if(typeof pzDrawOverlay==='function') pzDrawOverlay(ctx);
   // (no canvas flip to restore)
+  drawCoordinates(_boardFlipped);
+  if(promotionPending)drawPromoModal();
+}
+
+function drawCoordinates(_boardFlipped){
   // Draw rank/file labels in screen coords (after restore so not flipped)
   // Coordinates were 9px at 30% black: about 2.9:1 on a light square and
   // 1.9:1 on a dark one, both under the 4.5:1 AA floor — on the one label a
@@ -1688,7 +1701,6 @@ function render(){
     }
   }
   ctx.restore();
-  if(promotionPending)drawPromoModal();
 }
 
 function drawPieceUnder(sq,p,atk,showLayers,showBull){

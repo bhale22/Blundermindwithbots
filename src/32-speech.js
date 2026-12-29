@@ -1,0 +1,221 @@
+// ── Spoken moves and hidden pieces (Dec 2026) ───────────────────────────
+// For blindfold play and players who cannot see the board. The browser's own
+// voice reads each move as it is made, from the SAN executeMove records.
+// Two more preferences ride along: how squares are pronounced, and whether
+// the pieces are drawn. All three are dropdowns in Board settings, off /
+// plain / shown by default. The clock never waits for the voice.
+
+const SPEECH_FILES = {
+  // "a" alone is read as the article, so the plain style spells it out.
+  plain: { a:'ay', b:'B', c:'C', d:'D', e:'E', f:'F', g:'G', h:'H' },
+  nato:  { a:'alpha', b:'bravo', c:'charlie', d:'delta', e:'echo', f:'foxtrot', g:'golf', h:'hotel' },
+  anna:  { a:'anna', b:'bella', c:'cesar', d:'david', e:'eva', f:'felix', g:'gustav', h:'hector' },
+};
+const SPEECH_PIECES = { K:'King', Q:'Queen', R:'Rook', B:'Bishop', N:'Knight' };
+
+// SAN → the words to say. Pure, so the tests can read it under Node.
+function speechText(san, style){
+  const files = SPEECH_FILES[style] || SPEECH_FILES.plain;
+  const suffix = /#$/.test(san) ? ', checkmate' : /\+$/.test(san) ? ', check' : '';
+  const s = String(san).replace(/[+#!?]+$/, '');
+  if(s === 'O-O')   return 'Castles kingside' + suffix;
+  if(s === 'O-O-O') return 'Castles queenside' + suffix;
+  const m = s.match(/^([KQRBN])?([a-h])?([1-8])?(x)?([a-h])([1-8])(?:=([QRBN]))?$/);
+  if(!m) return s + suffix;
+  const [, piece, fromFile, fromRank, takes, file, rank, promo] = m;
+  const words = [];
+  if(piece) words.push(SPEECH_PIECES[piece]);
+  if(piece && (fromFile || fromRank)){
+    words.push('from');
+    if(fromFile) words.push(files[fromFile]);
+    if(fromRank) words.push(fromRank);
+  } else if(fromFile){
+    words.push(files[fromFile]);   // the capturing pawn's file
+  }
+  if(takes) words.push('takes'); else if(piece && (fromFile || fromRank)) words.push('to');
+  words.push(files[file], rank);
+  return words.join(' ') + (promo ? ', promotes to ' + SPEECH_PIECES[promo].toLowerCase() : '') + suffix;
+}
+
+// "Stalemate — Draw! ½-½" → "Stalemate. Draw!"
+function speechResultText(msg){
+  return String(msg || '').replace(/½-½|1-0|0-1|[♔-♟]/g, '').replace(/\s*—\s*/g, '. ').trim();
+}
+
+function _speechPref(id, fallback){
+  const el = (typeof document !== 'undefined') && document.getElementById(id);
+  return (el && el.value) || fallback;
+}
+function speechAvailable(){
+  return typeof window !== 'undefined' && !!window.speechSynthesis &&
+         typeof window.SpeechSynthesisUtterance === 'function';
+}
+function speechMode(){ return speechAvailable() ? _speechPref('selSpeech', 'off') : 'off'; }
+// ── Which voice ─────────────────────────────────────────────────────────
+// A device's default voice is often its oldest one, so "Automatic" picks the
+// best-sounding English voice by name; the dropdown lists them all.
+function speechVoiceScore(v){
+  let n = 0;
+  if(/natural|neural/i.test(v.name)) n += 8;          // Edge
+  if(/premium|enhanced|siri/i.test(v.name)) n += 6;   // Apple's downloads
+  if(/google/i.test(v.name)) n += 4;                  // Chrome, Android
+  if(/samantha|daniel|karen|moira/i.test(v.name)) n += 2;
+  if(/^en[-_]US/i.test(v.lang)) n += 1;
+  if(/compact|eloquence|espeak/i.test(v.name + ' ' + (v.voiceURI || ''))) n -= 6;
+  return n;
+}
+function speechEnglishVoices(){
+  if(!speechAvailable() || !window.speechSynthesis.getVoices) return [];
+  return window.speechSynthesis.getVoices()
+    .filter(v => /^en([-_]|$)/i.test(v.lang))
+    .sort((a, b) => speechVoiceScore(b) - speechVoiceScore(a) || a.name.localeCompare(b.name));
+}
+// The saved name, kept apart from the dropdown: voices arrive late, and a
+// saved one must not be lost to an empty list.
+let _speechVoiceName = '';
+function speechVoice(){
+  const all = speechEnglishVoices();
+  return all.find(v => v.name === _speechVoiceName) || all[0] || null;
+}
+function fillSpeechVoices(){
+  const el = document.getElementById('selVoice');
+  if(!el) return;
+  const all = speechEnglishVoices();
+  el.length = 1;   // keep "Automatic"
+  for(const v of all) el.add(new Option(v.name.replace(/^Microsoft /, '').replace(/ - English.*$/, ''), v.name));
+  el.value = all.some(v => v.name === _speechVoiceName) ? _speechVoiceName : '';
+}
+function saveSpeechVoice(){
+  _speechVoiceName = document.getElementById('selVoice').value;
+  try{ localStorage.setItem('bm_voiceName', _speechVoiceName); }catch(e){}
+  window.speechSynthesis.cancel();
+  speechSay(speechText('Nf3', _speechPref('selSquareNames', 'plain')));
+}
+
+function speechSay(text){
+  if(!speechAvailable() || !text) return;
+  const u = new SpeechSynthesisUtterance(text);
+  const voice = speechVoice();
+  if(voice) u.voice = voice;
+  u.rate = Number(_speechPref('selSpeechRate', '1.25')) || 1;
+  u.lang = voice ? voice.lang : 'en-US';   // the words are English whatever the device's language
+  window.speechSynthesis.speak(u);
+}
+
+// Pieces come back once the game is over, and in review.
+function piecesHidden(){
+  return _speechPref('selPieces', 'shown') === 'hidden' && !gameOver && !inReplay;
+}
+
+// "Opponent's" means moves not made by the person at this screen. With no bot
+// and no opponent, both sides are theirs, so every move is read.
+function _speechWanted(color){
+  const mode = speechMode();
+  if(mode === 'off') return false;
+  if(mode === 'both') return true;
+  const versus = (typeof botActive !== 'undefined' && botActive) ||
+                 (typeof mpInGame === 'function' && mpInGame());
+  return !versus || color !== playerColor();
+}
+
+let _speechBatch = [];
+
+// Called by executeMove. Spoken a tick later: a rejoin or restore plays the
+// whole game in one go, and only its last move is worth hearing.
+function speechOnMove(san, color, passant){
+  if(!san) return;
+  // A castle's notation has no "+"; say it anyway.
+  const check = /^O-O(-O)?$/.test(san) && typeof inCheck === 'function' && inCheck(board, turn);
+  _speechBatch.push({ san, color, passant, check });
+  if(_speechBatch.length > 1) return;
+  setTimeout(() => {
+    const batch = _speechBatch; _speechBatch = [];
+    const moves = batch.length > 2 ? batch.slice(-1) : batch;
+    const wanted = moves.filter(m => _speechWanted(m.color));
+    if(!wanted.length || inReplay) return;
+    // Never fall behind the game: drop what is still waiting to be read.
+    if(window.speechSynthesis.pending) window.speechSynthesis.cancel();
+    const style = _speechPref('selSquareNames', 'plain');
+    wanted.forEach(m => speechSay((typeof voiceReadback === 'function' && voiceReadback(m.san, m.color)) ||
+      (typeof voiceShortReply === 'function' && voiceShortReply(m.san, m.color)) ||
+      speechText(m.san, style) + (m.passant ? ', en passant' : '') + (m.check ? ', check' : '')));
+  }, 0);
+}
+
+// The Hear last move buttons and the R key. Either side's move, whatever the
+// Spoken moves choice: asking is asking.
+function speechRepeat(){
+  if(!speechAvailable()) return;
+  window.speechSynthesis.cancel();
+  const san = gameMovesAlgebraic.length ? gameMovesAlgebraic[gameMovesAlgebraic.length - 1] : null;
+  speechSay(san ? speechText(san, _speechPref('selSquareNames', 'plain')) : 'No moves yet');
+  if(san && gameOver) speechSay(speechResultText(gameOverMsg));
+}
+
+function syncSpeechButtons(){
+  const show = speechMode() !== 'off';
+  const el = document.getElementById('speechRepeatBtn');
+  if(el) el.style.display = show ? '' : 'none';
+}
+
+const _SPEECH_PREFS = [['selSpeechRate', 'bm_speechRate'], ['selSpeech', 'bm_speech'], ['selSquareNames', 'bm_squareNames'], ['selPieces', 'bm_pieces']];
+function saveSpeechPrefs(changed){
+  for(const [id, key] of _SPEECH_PREFS){
+    const el = document.getElementById(id);
+    if(el) try{ localStorage.setItem(key, el.value); }catch(e){}
+  }
+  syncSpeechButtons();
+  if(changed === 'pieces'){
+    if(typeof clearGhostPieces === 'function') clearGhostPieces();
+    render();
+  } else if(speechMode() !== 'off'){
+    // Speaking from the tap itself is also what lets an iPhone talk later.
+    window.speechSynthesis.cancel();
+    speechSay(changed === 'names' ? speechText('Nf3', _speechPref('selSquareNames', 'plain')) : 'Spoken moves on');
+  } else if(speechAvailable()){
+    window.speechSynthesis.cancel();
+  }
+}
+
+function initSpeech(){
+  for(const [id, key] of _SPEECH_PREFS){
+    const el = document.getElementById(id);
+    let v = null; try{ v = localStorage.getItem(key); }catch(e){}
+    if(el && v && [...el.options].some(o => o.value === v)) el.value = v;
+  }
+  if(!speechAvailable()){
+    const el = document.getElementById('selSpeech');
+    if(el){ el.value = 'off'; el.disabled = true; el.title = 'This browser cannot speak'; }
+  }
+  syncSpeechButtons();
+  try{ _speechVoiceName = localStorage.getItem('bm_voiceName') || ''; }catch(e){}
+  if(speechAvailable()){
+    fillSpeechVoices();
+    if(window.speechSynthesis.addEventListener) window.speechSynthesis.addEventListener('voiceschanged', fillSpeechVoices);
+  }
+  if(piecesHidden()) render();   // the board was drawn before this file ran
+  // A saved "on" has had no tap yet this visit; an iPhone stays silent until
+  // one has spoken.
+  document.addEventListener('pointerdown', () => {
+    if(speechMode() !== 'off' && !window.speechSynthesis.speaking) speechSay(' ');
+  }, { once: true });
+  document.addEventListener('keydown', e => {
+    if((e.key !== 'r' && e.key !== 'R') || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+    const t = e.target;
+    if(t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    if(speechMode() !== 'off') speechRepeat();
+  });
+  // Games end in many places (resign, flag, agreed draw, the server); one
+  // watcher reads the result and brings hidden pieces back for all of them.
+  let wasOver = gameOver;
+  setInterval(() => {
+    if(gameOver === wasOver) return;
+    wasOver = gameOver;
+    if(_speechPref('selPieces', 'shown') === 'hidden') render();
+    if(gameOver && speechMode() !== 'off' && !inReplay) speechSay(speechResultText(gameOverMsg));
+  }, 250);
+}
+
+// Here, not with the other startup loads in 30-board-ui.js: the constants
+// above do not exist until this file runs.
+if(typeof document !== 'undefined') initSpeech();

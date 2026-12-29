@@ -313,6 +313,7 @@ async function _botDecideDraw(atMove) {
   const onLichess = typeof lichessGameLive === 'function' && lichessGameLive();
   const decline = (why) => {
     _botDrawReadRetries = 0;
+    if (!onLichess && typeof voiceOnDrawDeclined === 'function') voiceOnDrawDeclined();
     if (onLichess) lichessAnswerDraw(false, why);
     _botDrawToast(_BOT_DECLINE_LINES[Math.floor(Math.random() * _BOT_DECLINE_LINES.length)]);
     return false;
@@ -5251,6 +5252,7 @@ function _drawGhostReply(bd, fromSq, toSq, rank) {
 
 function _drawGhost(bd, fromSq, toSq, alpha, outlineColor) {
   if (!ghostCtx || !ghostCv) return;
+  if (typeof piecesHidden === 'function' && piecesHidden()) return;
   var piece = bd[fromSq];
   if (!piece) return;
 

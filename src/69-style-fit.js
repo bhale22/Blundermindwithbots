@@ -989,6 +989,9 @@ function openStyleFit(opts) {
   const form = document.createElement('div');
   form.style.cssText = 'margin-top:12px;border-top:1px solid var(--border,#444);padding-top:10px;';
   form.innerHTML =
+    '<div style="margin-bottom:10px;">See a sample report: ' +
+    '<a href="/samples/style-fit-magnus.html" target="_blank" rel="noopener" style="color:inherit;">Magnus Carlsen</a> \u00b7 ' +
+    '<a href="/samples/style-fit-club-player.html" target="_blank" rel="noopener" style="color:inherit;">a 1500 club player</a></div>' +
     '<div style="margin-bottom:6px;font-weight:600;">Analyse a Lichess player</div>' +
     '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' +
     '<input id="sfUser" placeholder="Lichess username" style="flex:1;min-width:140px;padding:5px;" autocomplete="off">' +
