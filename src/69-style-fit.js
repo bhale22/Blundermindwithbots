@@ -697,22 +697,34 @@ async function styleFitAnalyse(opts) {
 // is the one that makes the biggest of them come out right. Temperature is the
 // fit's. (The builder applies Maia's temperature first and the personality
 // after it, which is the order the fit was done in.)
-function styleFitBotConfig(res, seriesId, withOpenings) {
-  const s = res.series.filter(function (x) { return x.id === seriesId; })[0];
-  if (!s || !s.fit) throw new Error('That part of the game has too few moves to build a bot from.');
-  const f = s.fit, beta = {};
+// The slider values a fit turns into, in the order the fit picked the controls:
+// the one that explains most first, then whatever adds most on top of those
+// already in. The sizes come from fitting them all together.
+function styleFitBotValues(f) {
+  const beta = {};
   f.selected.forEach(function (k) { beta[k] = f.beta[k]; });
-  const keys = Object.keys(beta);
-  const mx = Math.max.apply(null, keys.map(function (k) { return Math.abs(beta[k]); }).concat([1e-9]));
-  const attractors = {}, pieces = {};
+  const mx = Math.max.apply(null, f.selected.map(function (k) { return Math.abs(beta[k]); }).concat([1e-9]));
   let sumAbs = 0;
-  keys.forEach(function (k) {
-    const v = Math.round(5 * beta[k] / mx);
-    (SF_PIECES.indexOf(k) >= 0 ? pieces : attractors)[k] = v; sumAbs += Math.abs(v);
+  const list = f.selected.map(function (k) {
+    const v = Math.round(5 * beta[k] / mx), z = f.z0[k] || 0;
+    sumAbs += Math.abs(v);
+    // "offset": on its own this control is within noise or leans the other way;
+    // it is here to adjust what the others do.
+    return { k: k, v: v, offset: v !== 0 && (Math.abs(z) < 3 || z * v < 0) };
   });
   let budget = Math.round(150 * sumAbs * mx / 5 / 5) * 5, capped = false;
   if (budget > 300) { budget = 300; capped = true; }
-  if (!keys.length) budget = 0;
+  if (!f.selected.length) budget = 0;
+  return { list: list, budget: budget, capped: capped };
+}
+
+function styleFitBotConfig(res, seriesId, withOpenings) {
+  const s = res.series.filter(function (x) { return x.id === seriesId; })[0];
+  if (!s || !s.fit) throw new Error('That part of the game has too few moves to build a bot from.');
+  const f = s.fit, vals = styleFitBotValues(f);
+  const attractors = {}, pieces = {};
+  vals.list.forEach(function (c) { (SF_PIECES.indexOf(c.k) >= 0 ? pieces : attractors)[c.k] = c.v; });
+  const budget = vals.budget, capped = vals.capped;
   const temp = Math.max(0.3, Math.min(3.0, +(1 / f.alpha).toFixed(2)));
   const base = window._lastAppliedBotConfig ? JSON.parse(JSON.stringify(window._lastAppliedBotConfig)) : {};
   const av = Object.assign({}, base.attractorValues || {}), pv = Object.assign({}, base.pieceValues || {});
@@ -865,6 +877,18 @@ function styleFitExportHTML(res, partsHTML, allOn) {
     '<script>' + script + '<\/script></body></html>';
 }
 
+// The last column of the per-part table: slider values, or why there are none.
+function styleFitBotCell(s) {
+  if (!s.fit) return 'too few moves';
+  if (!s.fit.selected.length) return s.tail ? 'none \u2014 no clear lean' : 'none \u2014 plays like Maia';
+  const name = function (k) { return STYLEFIT_CTRL_NAMES[k] || k; };
+  if (s.tail) return '<span style="opacity:.6;">not used for a bot (leans: ' + s.fit.selected.map(name).join(', ') + ')</span>';
+  const vals = styleFitBotValues(s.fit);
+  return vals.list.map(function (c) {
+    return '<span style="white-space:nowrap;">' + name(c.k) + ' <b>' + (c.v > 0 ? '+' : '') + c.v + '</b>' + (c.offset ? '*' : '') + '</span>';
+  }).join(', ') + '<span style="opacity:.6;"> \u00b7 CP Budget ' + vals.budget + (vals.capped ? ' (capped)' : '') + '</span>';
+}
+
 // The whole report: summary, chips, chart, per-part table, openings, bot button.
 function styleFitReport(res, host) {
   const on = {}; res.series.forEach(function (s) { on[s.id] = s.id === 'all' && !!s.fit; });
@@ -909,14 +933,15 @@ function styleFitReport(res, host) {
   });
   draw();
   const parts = host.querySelector('#sfParts');
-  parts.innerHTML = '<table style="font-size:12px;border-collapse:collapse;"><tr style="opacity:.7;"><td style="padding-right:12px;">Part of the game</td><td style="padding-right:12px;text-align:right;">Moves</td><td style="padding-right:12px;text-align:right;">Temperature</td><td>Controls kept</td></tr>' +
+  parts.innerHTML = '<table style="font-size:12px;border-collapse:collapse;"><tr style="opacity:.7;"><td style="padding-right:12px;">Part of the game</td><td style="padding-right:12px;text-align:right;">Moves</td><td style="padding-right:12px;text-align:right;">Temperature</td><td>What the bot would use</td></tr>' +
     res.series.map(function (s) {
       return '<tr><td style="padding:2px 12px 2px 0;"><span style="display:inline-block;width:9px;height:9px;border-radius:5px;background:' + s.color + ';margin-right:6px;"></span>' + s.label + '</td>' +
         '<td style="text-align:right;padding-right:12px;">' + s.n + '</td>' +
         '<td style="text-align:right;padding-right:12px;">' + (s.fit && !s.tail ? (1 / s.fit.alpha).toFixed(2) : '\u2014') + '</td>' +
-        '<td>' + (s.fit ? (s.fit.selected.length ? s.fit.selected.map(function (k) { return STYLEFIT_CTRL_NAMES[k] || k; }).join(', ') : (s.tail ? 'none \u2014 no clear lean' : 'none \u2014 plays like Maia')) : 'too few moves') + '</td></tr>';
+        '<td>' + styleFitBotCell(s) + '</td></tr>';
     }).join('') + '</table>' +
-    '<div style="opacity:.6;font-size:11px;margin-top:4px;">Temperature 1.00 is Maia\u2019s own spread of choices. Time-pressure rows need the game\u2019s clock times (' + res.nClocks + ' of ' + res.nGames + ' games had them); slips use Lichess\u2019s own computer analysis, which only ' + res.nAnalysed + ' of ' + res.nGames + ' games had. ' +
+    '<div style="opacity:.6;font-size:11px;margin-top:4px;">Slider values run from \u22125 to +5 and are listed in the order the fit picked them: first the control that explains most, then whichever adds most on top of it. They work as a set, so read them together, not one by one. * = on its own this control is within noise or leans the other way; it is there to adjust the others (for example, to take back part of what Attack over-does). The chart above shows each control on its own. A 0 is too small to move a slider.</div>' +
+      '<div style="opacity:.6;font-size:11px;margin-top:4px;">Temperature 1.00 is Maia\u2019s own spread of choices. Time-pressure rows need the game\u2019s clock times (' + res.nClocks + ' of ' + res.nGames + ' games had them); slips use Lichess\u2019s own computer analysis, which only ' + res.nAnalysed + ' of ' + res.nGames + ' games had. ' +
     'The two \u201cunusual moves\u201d rows take the moves the player chose from the least likely end of Maia\u2019s distribution (the moves that together hold the lowest 10% or 5% of its probability) and ask which of those it picked: a dot to the right means their unusual choices lean that way compared with the other unusual moves. They need many games (the 10% part about 150 or more, the 5% part about 300 or more) and are not used for the bot.</div>';
   const exportDoc = function (allOn) { return styleFitExportHTML(res, host.querySelector('#sfParts').innerHTML, allOn); };
   host.querySelector('#sfSaveHtml').onclick = function () {
@@ -989,6 +1014,12 @@ function openStyleFit(opts) {
   const form = document.createElement('div');
   form.style.cssText = 'margin-top:12px;border-top:1px solid var(--border,#444);padding-top:10px;';
   form.innerHTML =
+    '<div style="margin-bottom:10px;">See a sample report: ' +
+    '<a href="/samples/style-fit-magnus.html" target="_blank" rel="noopener" style="color:inherit;">Magnus Carlsen</a> \u00b7 ' +
+    '<a href="/samples/style-fit-gingergm.html" target="_blank" rel="noopener" style="color:inherit;">GingerGM (Simon Williams)</a> \u00b7 ' +
+    '<a href="/samples/style-fit-agadmator.html" target="_blank" rel="noopener" style="color:inherit;">agadmator</a> \u00b7 ' +
+    '<a href="/samples/style-fit-club-player.html" target="_blank" rel="noopener" style="color:inherit;">a 1500 club player</a> \u00b7 ' +
+    '<a href="/samples/style-fit-1200-player.html" target="_blank" rel="noopener" style="color:inherit;">a 1200 club player</a></div>' +
     '<div style="margin-bottom:6px;font-weight:600;">Analyse a Lichess player</div>' +
     '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' +
     '<input id="sfUser" placeholder="Lichess username" style="flex:1;min-width:140px;padding:5px;" autocomplete="off">' +

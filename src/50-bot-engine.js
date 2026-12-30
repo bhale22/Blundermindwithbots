@@ -313,6 +313,7 @@ async function _botDecideDraw(atMove) {
   const onLichess = typeof lichessGameLive === 'function' && lichessGameLive();
   const decline = (why) => {
     _botDrawReadRetries = 0;
+    if (!onLichess && typeof voiceOnDrawDeclined === 'function') voiceOnDrawDeclined();
     if (onLichess) lichessAnswerDraw(false, why);
     _botDrawToast(_BOT_DECLINE_LINES[Math.floor(Math.random() * _BOT_DECLINE_LINES.length)]);
     return false;
@@ -486,6 +487,7 @@ async function botMaybeOfferDraw() {
     _botDrawToast('🤖 The bot offers a draw on Lichess.');
     return;
   }
+  if (typeof speechOffer === 'function') speechOffer('The bot offers a draw');
   _botDrawToast('🤖 The bot offers a draw.', [
     { label: 'Accept ½-½', fn: _botAgreeDraw },
     { label: 'Decline', fn: () => {} },
@@ -4415,6 +4417,8 @@ function botRepPrepared(slots, ecoRows) {
 // The bot's move, with this move's rules in effect (botRulesInstall) for the
 // whole of it, think time included, and the bot's own values back afterwards.
 async function botMakeMove() {
+  // A move made by voice can still be corrected: the reply waits for that.
+  if (typeof voiceHoldBot === 'function' && voiceHoldBot()) return;
   let restore = null;
   try {
     const botColor = botPlayerColor === 'white' ? 'b' : 'w';
@@ -4456,7 +4460,8 @@ async function _botMakeMoveRun() {
   // a restarted game sets it right back to true).
   const _myGen = _botGameGen;
 
-  const _botMoveStartMs = Date.now(); // for inference-time accounting
+  // (for inference-time accounting; a voice correction window already counts)
+  const _botMoveStartMs = Date.now() - (typeof voiceThinkCredit === 'function' ? voiceThinkCredit() : 0);
   lastBotMoveDetail = '';              // each path below names itself
   if (typeof sfTurnChecks !== 'undefined') sfTurnChecks = [];   // this turn's engine checks
   // Real move counters, not the frozen "0 1": halfmoveClock is maintained by
@@ -5251,6 +5256,7 @@ function _drawGhostReply(bd, fromSq, toSq, rank) {
 
 function _drawGhost(bd, fromSq, toSq, alpha, outlineColor) {
   if (!ghostCtx || !ghostCv) return;
+  if (typeof piecesHidden === 'function' && piecesHidden()) return;
   var piece = bd[fromSq];
   if (!piece) return;
 
@@ -5923,6 +5929,7 @@ function botPostMoveHook() {
       // A premove committed before the human moved fires instantly — no think
       // time, no engine call. If the human's actual move made it illegal the
       // trap landed, and the bot falls through to thinking normally.
+      if (typeof voiceHoldBot === 'function' && voiceHoldBot()) return;
       if (botActivePremove) {
         if (botPremoveTryFire()) return; // executeMove re-enters this hook
       }

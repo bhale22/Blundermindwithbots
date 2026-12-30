@@ -117,6 +117,7 @@ function executeMove(from,to,promo){
   // Detect capture before board is modified (includes en passant). A Chess960
   // castle lands on the king's own rook, which is not one.
   const isCapture=moveCaptures(board,from,to,epSq);
+  const enPassant=board[from]?.piece==='P'&&to===epSq&&from%8!==to%8;
   const isPawnMove=p.piece==='P';
   // Record move in algebraic notation before applying
   try{ gameMovesAlgebraic.push(moveToSAN(from,to,promo,board,epSq,castling)); }catch(e){}
@@ -191,6 +192,7 @@ function executeMove(from,to,promo){
   // On Lichess, the bot's move goes to the server from here (65-lichess-bridge)
   if(typeof lichessOnLocalMove==='function') lichessOnLocalMove(from,to,promo,p);
   if(quiet) return;   // drawn once, by quietMovesDone()
+  if(typeof speechOnMove==='function') speechOnMove(gameMovesAlgebraic[gameMovesAlgebraic.length-1],p.color,enPassant);
   updatePlayerBoxes();
   if(typeof clockAfterMove==='function') clockAfterMove();
   if(typeof IND!=='undefined'&&typeof indApply==='function')indApply();
@@ -1012,6 +1014,8 @@ function render(){
   ctx.clearRect(0,0,480,480);
   ctx.setLineDash([]); ctx.globalAlpha=1; ctx.shadowBlur=0; ctx.lineWidth=1; // reset state
   const _boardFlipped = boardViewFlipped();
+  // Blindfold: a blank board, with nothing on it that says what was played.
+  const _blind = typeof piecesHidden==='function'&&piecesHidden();
 
   for(let r=0;r<8;r++)for(let c=0;c<8;c++){
     // For black: display row r,c → board square at mirrored position
@@ -1037,6 +1041,7 @@ function render(){
     // these two yellows are never on the board at the same time.)
     else if(isPreviewing){if(sq===premoveFrom)fill=light?'#d8d860':'#b0b020';else if(sq===premoveTo)fill=light?'#f6f669':'#baca2b';}
     else{if(sq===selSq)fill=light?'#f6f669':'#baca2b';else if(sq===dragFrom&&isDragging)fill=light?'#d0d0d0':'#aaa';}
+    if(_blind) fill=sqColor(r,c);
     ctx.fillStyle=fill;ctx.fillRect(c*SQ,r*SQ,SQ,SQ);
     // Subtle texture — stable per-square grain
     const theme=BOARD_THEMES[currentBoardTheme]||BOARD_THEMES.classic;
@@ -1056,6 +1061,12 @@ function render(){
       ctx.globalAlpha=1;
       ctx.restore();
     }
+  }
+
+  if(_blind){
+    drawCoordinates(_boardFlipped);
+    if(promotionPending)drawPromoModal();
+    return;
   }
 
   if(showInfluence){
@@ -1651,6 +1662,11 @@ function render(){
   // Premove puzzle arrows: the queued premove, the answer, a busted try.
   if(typeof pzDrawOverlay==='function') pzDrawOverlay(ctx);
   // (no canvas flip to restore)
+  drawCoordinates(_boardFlipped);
+  if(promotionPending)drawPromoModal();
+}
+
+function drawCoordinates(_boardFlipped){
   // Draw rank/file labels in screen coords (after restore so not flipped)
   // Coordinates were 9px at 30% black: about 2.9:1 on a light square and
   // 1.9:1 on a dark one, both under the 4.5:1 AA floor — on the one label a
@@ -1688,7 +1704,6 @@ function render(){
     }
   }
   ctx.restore();
-  if(promotionPending)drawPromoModal();
 }
 
 function drawPieceUnder(sq,p,atk,showLayers,showBull){
@@ -1930,6 +1945,8 @@ function confirmResign(){
   // Who resigned? Online/solo uses side-to-move; vs a bot it's always the human
   // (botPlayerColor is the human's colour), regardless of whose turn it is.
   let loser = turn;
+  // Online it is you, whichever side is to move.
+  if (typeof mpInGame === 'function' && mpInGame() && mpRole) loser = mpRole === 'white' ? 'w' : 'b';
   if (typeof botActive !== 'undefined' && botActive && typeof botPlayerColor !== 'undefined')
     loser = (botPlayerColor === 'white') ? 'w' : 'b';
   gameOver=true;

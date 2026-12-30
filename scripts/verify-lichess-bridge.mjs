@@ -40,6 +40,36 @@ async function until(fn, ms, label) {
   return false;
 }
 
+// The game a challenge of ours led to. No game (declined, or nothing within
+// GAME_START_MS) is a failed check, with what each host page was doing; the
+// checks after it have nothing to work on, so the run ends there.
+const GAME_START_MS = 30000;
+async function gameFor(id) {
+  const ch = M.challenges[id], t0 = Date.now();
+  await until(() => ch.gameId || ch.declined, GAME_START_MS);
+  const ms = Date.now() - t0;
+  if (ch.gameId) {
+    if (ms > 5000) console.log('    (challenge ' + id + ' took ' + ms + ' ms to start a game)');
+    return M.games[ch.gameId];
+  }
+  const hosts = [];
+  for (const p of browser.contexts().flatMap(c => c.pages())) {
+    hosts.push(await p.evaluate(() => ({ state: lbState, game: lbGame && lbGame.id, accepting: lbAccepting,
+      starting: !!lbStarting, engines: _lbEnginesReady(), log: lbLogLines.slice(-12) })).catch(e => e.message));
+  }
+  check(false, 'challenge ' + id + ' started a game', { declined: ch.declined, accepted: ch.accepted, waitedMs: ms,
+    eventStreams: M.eventStreams.size, posts: M.posts.slice(-6), hosts });
+  console.log('\nStopping here: the checks after this need that game.');
+  await done();
+}
+// The tally, and out.
+async function done() {
+  console.log('\n' + pass + ' passed, ' + fail + ' failed');
+  await browser.close();
+  server.close();
+  process.exit(fail ? 1 : 0);
+}
+
 // ── Chess rules for the stand-in: the app's own core, run in a vm ──────────
 const core = { document: { getElementById: () => null }, indActive: () => false, console };
 vm.createContext(core);
@@ -724,9 +754,8 @@ check(/^Waiting for challenges/.test(await lbStatusText()), 'when they finish, t
 
 console.log('\n3. Game 1: bot is Black — draw offer, takeback, refused move, dropped stream, resignation');
 const c1 = newChallenge({ color: 'white', opts: { takebackAtPly: 4, rejectAtPly: 7, dropStreamAtPly: 10, drawOfferAtPly: 14, resignAtPly: 22, avoidMateInOne: true } });   // a quick mate ended it before the draw offer (Nov 25)
-await until(() => M.challenges[c1].gameId, 5000);
+const g1 = await gameFor(c1);
 check(!!M.challenges[c1].gameId, 'accepted a casual blitz challenge');
-const g1 = M.games[M.challenges[c1].gameId];
 await until(async () => (await lbState()) === 'playing', 5000);
 check(await lbState() === 'playing', 'panel says playing');
 // The engine's measured speed, and what that means for its checks, in the log
@@ -796,8 +825,7 @@ check(await lbState() === 'waiting', 'back to waiting');
 
 console.log('\n4. Game 2: bot is White — first move, and no local flag');
 const c2 = newChallenge({ color: 'black', tc: { type: 'clock', limit: 120, increment: 1 }, opts: { flagAtPly: 7, flagAfterMs: 3500 } });
-await until(() => M.challenges[c2].gameId, 5000);
-const g2 = M.games[M.challenges[c2].gameId];
+const g2 = await gameFor(c2);
 await until(() => g2.moves.length >= 1, 30000, 'first move');
 check(g2.moves.length >= 1 && g2.botPosts[0] === g2.moves[0], 'bot made the first move', g2.moves);
 const side2 = await sideOf();
@@ -821,8 +849,7 @@ check(waits[0] === 420000 && waits[1] === 900000 && waits[2] === 420000,
 // The rest of this section runs on a 4 s wait.
 await page.evaluate(() => { window._lbClaimWaitReal = _lbClaimWaitMs; _lbClaimWaitMs = () => 4000; });
 const c3 = newChallenge({ color: 'white', opts: { goneAtPly: 4 } });
-await until(() => M.challenges[c3].gameId, 5000);
-const g3 = M.games[M.challenges[c3].gameId];
+const g3 = await gameFor(c3);
 await until(() => g3.moves.length >= 1, 30000, 'game 3 under way');
 check((await sideOf()).flipped, 'the bot playing Black again: Black at the bottom again');
 await until(() => g3.goneAt, 60000, 'opponent gone');
@@ -839,8 +866,7 @@ check(goneLog.length === 2 && /claiming the win in 4 s unless they return/.test(
 
 console.log('\n5b. Opponent leaves and comes back inside the wait — no claim');
 const c3b = newChallenge({ color: 'white', opts: { goneAtPly: 4, goneBackAfterMs: 2500, resignAtPly: 10 } });
-await until(() => M.challenges[c3b].gameId, 5000);
-const g3b = M.games[M.challenges[c3b].gameId];
+const g3b = await gameFor(c3b);
 await until(() => g3b.backAt, 60000, 'opponent back');
 const pliesBack = g3b.moves.length;
 await sleep(4000);   // past the 4 s wait from when they left
@@ -855,8 +881,7 @@ await page.evaluate(() => { _lbClaimWaitMs = window._lbClaimWaitReal; });
 
 console.log('\n6. Game 4: page reloads mid-game and picks it back up');
 const c4 = newChallenge({ color: 'random', opts: { resignAtPly: 16 } });
-await until(() => M.challenges[c4].gameId, 5000);
-const g4 = M.games[M.challenges[c4].gameId];
+const g4 = await gameFor(c4);
 await until(() => g4.moves.length >= 6, 90000, 'six plies');
 const pliesAtReload = g4.moves.length;
 check(await page.evaluate(() => !localStorage.getItem('bm_liveGame')), 'a Lichess game writes no resume-a-local-game snapshot');
@@ -883,9 +908,8 @@ console.log('\n6c. Chess960: accepted only when ticked; Lichess\'s position, cas
   // king and rook trading squares (f1g1: king takes rook). The opponent castles
   // whenever it can.
   const c = newChallenge({ variant: 'chess960', color: 'white', opts: { sp: 3, preferCastle: true, resignAtPly: 24 } });
-  await until(() => M.challenges[c].gameId || M.challenges[c].declined, 5000);
+  const g = await gameFor(c);
   check(!!M.challenges[c].gameId, 'a Chess960 challenge is accepted once ticked', M.challenges[c].declined);
-  const g = M.games[M.challenges[c].gameId];
   await until(() => g && g.moves.length >= 2, 30000, 'two plies');
   const p960 = await page.evaluate(() => ({ on: chess960, start: _gameStartFen, tag: (document.getElementById('variantTag') || {}).textContent }));
   check(p960.on && p960.start === g.startFen, 'the page plays Chess960 from Lichess\'s position', p960);
@@ -910,9 +934,8 @@ console.log('\n6p. Set positions: played from the challenger\'s position while t
   // A back-rank position, Black (the bot) to move at move 30.
   const FEN = '6k1/5ppp/8/8/8/8/5PPP/3R2K1 b - - 0 30';
   const c = newChallenge({ variant: 'fromPosition', initialFen: FEN, color: 'white', opts: { resignAtPly: 12 } });
-  await until(() => M.challenges[c].gameId || M.challenges[c].declined, 5000);
+  const g = await gameFor(c);
   check(!!M.challenges[c].gameId, 'a From Position challenge is accepted', M.challenges[c].declined);
-  const g = M.games[M.challenges[c].gameId];
   await until(() => g && g.moves.length >= 1, 30000, 'the bot\'s first move');
   check(g.botPosts[0] === g.moves[0], 'Black to move, so the bot moved first, from the set position', { moves: g.moves, posts: g.botPosts });
   const pp = await page.evaluate(() => ({ start: _gameStartFen, c960: chess960, flipped: boardViewFlipped(),
@@ -951,9 +974,8 @@ console.log('\n6q. Set positions castle as on Lichess: king takes rook, and as C
   // thread ("Unexpected move d1e1 from Lichess — rebuilding", then a fallback).
   const FEN960 = 'r2kr3/pppppppp/8/8/8/8/PPPPPPPP/3KR3 w Kkq - 0 1';
   const c = newChallenge({ variant: 'fromPosition', initialFen: FEN960, color: 'white', opts: { preferCastle: true, resignAtPly: 16 } });
-  await until(() => M.challenges[c].gameId || M.challenges[c].declined, 5000);
+  const g = await gameFor(c);
   check(!!M.challenges[c].gameId, 'a set position castling from d1 is accepted', M.challenges[c].declined);
-  const g = M.games[M.challenges[c].gameId];
   await until(() => g && g.moves.length >= 2, 30000, 'two plies');
   check(g.castles[0] === 'w:d1e1', 'the opponent castled at once, king takes rook (d1e1)', g.castles);
   const pp = await page.evaluate(() => ({ c960: chess960, log: lbLogLines.filter(l => /set position/.test(l)).slice(-1)[0] || '' }));
@@ -972,8 +994,7 @@ console.log('\n6q. Set positions castle as on Lichess: king takes rook, and as C
   const keep = await page.evaluate(() => ({ tb: botTimeBehavior, ms: botFixedDelayMs }));
   await page.evaluate(() => { botTimeBehavior = 'fixed'; botFixedDelayMs = 4000; });
   const c2 = newChallenge({ variant: 'fromPosition', initialFen: FENstd, color: 'white', opts: { preferCastle: true, resignAtPly: 12 } });
-  await until(() => M.challenges[c2].gameId || M.challenges[c2].declined, 5000);
-  const g2 = M.games[M.challenges[c2].gameId];
+  const g2 = await gameFor(c2);
   await until(() => g2 && g2.moves.length >= 1, 30000, 'the opponent\'s castle');
   check(/^w:e1[ha]1$/.test(g2.castles[0] || ''), 'the opponent castled, written king takes rook (' + g2.castles[0] + ')', g2.castles);
   await sleep(600);
@@ -1006,8 +1027,7 @@ console.log('\n6s. A game nobody starts is aborted');
   await page.evaluate(() => { LB_NO_START_MS = 3000; LB_NO_START_WARN_MS = 1500; });
   // The opponent is White and never moves.
   const c = newChallenge({ color: 'white', opts: { silentFromPly: 0 } });
-  await until(() => M.challenges[c].gameId, 5000);
-  const g = M.games[M.challenges[c].gameId];
+  const g = await gameFor(c);
   await until(() => g.status !== 'started', 10000, 'the abort');
   check(g.status === 'aborted' && g.moves.length === 0, 'no first move from White: the bot aborts (' + g.status + ')', g.moves);
   check(g.chat.some(l => /No move yet: this game will be aborted in 2 seconds/.test(l.text)), 'after a warning in the chat', g.chat);
@@ -1017,15 +1037,13 @@ console.log('\n6s. A game nobody starts is aborted');
   check((await lbState()) === 'waiting', 'and the bot is free for the next challenge');
   // The bot is White: it moves, the opponent never replies.
   const c2 = newChallenge({ color: 'black', opts: { silentFromPly: 1 } });
-  await until(() => M.challenges[c2].gameId, 5000);
-  const g2 = M.games[M.challenges[c2].gameId];
+  const g2 = await gameFor(c2);
   await until(() => g2.status !== 'started', 30000, 'the abort after the bot\'s move');
   check(g2.status === 'aborted' && g2.moves.length === 1, 'no reply to the bot\'s first move: aborted (' + g2.moves.join(' ') + ')', g2.status);
   await until(async () => (await lbState()) === 'waiting', 5000);
   // A slow first move, inside the limit, starts the game as usual.
   const c3 = newChallenge({ color: 'white', opts: { oppDelayMs: 1800, resignAtPly: 4 } });
-  await until(() => M.challenges[c3].gameId, 5000);
-  const g3 = M.games[M.challenges[c3].gameId];
+  const g3 = await gameFor(c3);
   await until(() => g3.status !== 'started', 60000, 'the slow-starting game');
   check(g3.status === 'resign' && g3.moves.length >= 4, 'a first move inside the limit is played on (' + g3.status + ', ' + g3.moves.length + ' plies)', g3.moves);
   await page.evaluate(() => { LB_NO_START_MS = 180000; LB_NO_START_WARN_MS = 20000; });
@@ -1039,8 +1057,7 @@ console.log('\n6t. Takebacks: the builder\'s limit answers the opponent');
   const playTb = async (limit, opts, fixedMs, ch) => {
     await page.evaluate(([l, ms]) => { botTakebackLimit = l; if (ms) { botTimeBehavior = 'fixed'; botFixedDelayMs = ms; } }, [limit, fixedMs || 0]);
     const c = newChallenge(Object.assign({ color: 'white', opts }, ch));
-    await until(() => M.challenges[c].gameId, 5000);
-    const g = M.games[M.challenges[c].gameId];
+    const g = await gameFor(c);
     await until(() => g.status !== 'started', 180000, 'takeback game to finish');
     await sleep(800);
     return g;
@@ -1118,8 +1135,7 @@ const pace = (ms, premove) => page.evaluate(([ms, premove]) => { botTimeBehavior
 // from another browser 0.4 s into its think.
 await pace(3000, false);
 const cElse = newChallenge({ color: 'white', opts: { playForBotAtPly: 5, playForBotDelayMs: 400, resignAtPly: 14 } });
-await until(() => M.challenges[cElse].gameId, 5000);
-const gElse = M.games[M.challenges[cElse].gameId];
+const gElse = await gameFor(cElse);
 await until(() => gElse.status !== 'started', 120000, 'game 6a to finish');
 await sleep(800);
 const rbElse = await rbOf(gElse.id), logElse = await logOf(gElse.id);
@@ -1135,8 +1151,7 @@ check(await pageBoard() === placement(gElse.bd), 'board matches the server');
 // server's arrives. One rebuild, silent, and the refusal adds nothing to it.
 await pace(300, false);
 const cRace = newChallenge({ color: 'white', opts: { raceForBotAtPly: 5, resignAtPly: 14 } });
-await until(() => M.challenges[cRace].gameId, 5000);
-const gRace = M.games[M.challenges[cRace].gameId];
+const gRace = await gameFor(cRace);
 await until(() => gRace.status !== 'started', 120000, 'game 6a race to finish');
 await sleep(800);
 const rbRace = await rbOf(gRace.id), logRace = await logOf(gRace.id);
@@ -1152,8 +1167,7 @@ check(gRace.refused.length === 1 && await pageBoard() === placement(gRace.bd), '
 // The race, refusal first: the resync reopens the stream at once, and the
 // state that follows joins its rebuild.
 const cRace2 = newChallenge({ color: 'white', opts: { raceForBotAtPly: 5, raceRefuseFirst: true, resignAtPly: 14 } });
-await until(() => M.challenges[cRace2].gameId, 5000);
-const gRace2 = M.games[M.challenges[cRace2].gameId];
+const gRace2 = await gameFor(cRace2);
 await until(() => gRace2.status !== 'started', 120000, 'game 6a refusal-first race to finish');
 await sleep(800);
 const rbRace2 = await rbOf(gRace2.id), logRace2 = await logOf(gRace2.id);
@@ -1171,8 +1185,7 @@ console.log('\n6b. Draw offers the bot must answer before it moves');
 // that move would decline the offer unread.
 await page.evaluate(() => { window._keepAdv = botPerceivedAdvantageCp; window.botPerceivedAdvantageCp = async () => -900; });
 const c5 = newChallenge({ color: 'white', opts: { drawWithMoveAtPly: 4 } });
-await until(() => M.challenges[c5].gameId, 5000);
-const g5 = M.games[M.challenges[c5].gameId];
+const g5 = await gameFor(c5);
 await until(() => g5.status !== 'started', 90000, 'game 5 to finish');
 await sleep(600);
 check(g5.offered && g5.status === 'draw' && g5.draws.includes('yes'),
@@ -1182,8 +1195,7 @@ check(!g5.movedOverOffer, 'its move never went out over the offer', g5.movedOver
 // Slow the bot down so the offer lands while it is thinking.
 await page.evaluate(() => { botTimeBehavior = 'fixed'; botFixedDelayMs = 2500; });
 const c6 = newChallenge({ color: 'white', opts: { drawMidThinkAtPly: 4, midThinkDelayMs: 600 } });
-await until(() => M.challenges[c6].gameId, 5000);
-const g6 = M.games[M.challenges[c6].gameId];
+const g6 = await gameFor(c6);
 await until(() => g6.status !== 'started', 90000, 'game 6 to finish');
 await sleep(600);
 check(g6.offered && g6.status === 'draw' && g6.draws.includes('yes'),
@@ -1315,8 +1327,7 @@ check(/@BMTestBot/.test(conn.text) && /Update Lichess bot/.test(conn.start), 'th
 // challenges ("later").
 await until(() => p2.evaluate(() => _lbEnginesReady()), 30000, 'the engines');
 const c8 = newChallenge({ color: 'white', opts: { resignAtPly: 10 } });
-await until(() => M.challenges[c8].gameId, 5000);
-const g8 = M.games[M.challenges[c8].gameId];
+const g8 = await gameFor(c8);
 check(g8, 'the challenge is accepted once the engines are ready', { declined: M.challenges[c8].declined });
 await until(() => g8.moves.length >= 2, 30000, 'game under way');
 await fr.evaluate(() => { setElo(1500); startGame(); });
@@ -1327,7 +1338,7 @@ check(mid.next && mid.applied === 1200 && /next game/.test(mid.plays) && mid.mod
   'an update during a game waits for the next one (the board says so)', mid);
 await until(() => g8.status !== 'started', 90000, 'game 8 to finish');
 const c9 = newChallenge({ color: 'black', opts: { resignAtPly: 4 } });
-await until(() => M.challenges[c9].gameId, 5000);
+await gameFor(c9);
 await until(() => p2.evaluate(() => window._lastAppliedBotConfig.elo === 1500), 10000);
 check(await p2.evaluate(() => window._lastAppliedBotConfig.elo === 1500 && !lichessBuilderState().nextPending),
   'the next game plays with the update');
@@ -1415,8 +1426,7 @@ await fr.evaluate(() => { lbcClose(); startGame(); });
 await until(() => p2.evaluate(() => window._lastAppliedBotConfig.lichessMatchRating === true), 5000, 'the update');
 const playMatched = async (challenger, seenAt) => {
   const id = newChallenge({ color: 'black', challenger, opts: { resignAtPly: 4 } });
-  await until(() => M.challenges[id].gameId, 5000, 'the challenge accepted');
-  const g = M.games[M.challenges[id].gameId];
+  const g = await gameFor(id);
   await until(() => g.moves.length >= 1, 60000, 'the bot\'s first move');
   const seen = await p2.evaluate(() => ({ flounder: flounderSliderElo(), maia: maia3SelectedRating, name: botGenerateName(),
     panel: document.getElementById('lbBot').textContent, log: lbLogLines.slice(-20).join(' | '),
@@ -1480,8 +1490,7 @@ let B = await builtCp();
 // a random mover was sometimes mated mid-way (Maia 2600 after ELO4000).
 const openGame = async (challenger, oppDelayMs = 1500) => {
   const id = newChallenge({ color: 'black', challenger, opts: { oppDelayMs, avoidMateInOne: true } });
-  await until(() => M.challenges[id].gameId, 5000, 'the challenge accepted');
-  const g = M.games[M.challenges[id].gameId];
+  const g = await gameFor(id);
   await until(() => g.moves.length >= 1, 60000, 'the bot\'s first move');
   return g;
 };
@@ -1959,8 +1968,7 @@ await endGame(bk);
 const was960 = await p2.evaluate(() => !!lbSettings.chess960);
 await p2.evaluate(() => lichessSetOpt('chess960', true));
 const bkC9 = newChallenge({ variant: 'chess960', color: 'black', challenger: bkUser, opts: { sp: 3, oppDelayMs: 1500, avoidMateInOne: true } });
-await until(() => M.challenges[bkC9].gameId || M.challenges[bkC9].declined, 5000, 'the Chess960 challenge answered');
-const bk9 = M.games[M.challenges[bkC9].gameId];
+const bk9 = await gameFor(bkC9);
 await until(() => bk9 && bk9.moves.length >= 1 && chatOf(bk9).includes(ANSWERS), 60000, "the Chess960 game under way, greeted");
 bn = await bookNow();
 check(/, book on$/.test(chatOf(bk9)[0]) && bn.book === true && bn.m960 === 'top',
@@ -2251,8 +2259,7 @@ console.log('\nNext game: a request in the chat');
   await page.evaluate(() => { LBQ_REMATCH_WAIT_MS = 2500; LBQ_CHALLENGE_WAIT_MS = 4000; lbqRuns.clear(); });
   M.sentChallenges = [];
   const c = newChallenge({ opts: { oppDelayMs: 2000, resignAtPly: 6 } });
-  await until(() => M.challenges[c].gameId, 10000);
-  const g = M.games[M.challenges[c].gameId];
+  const g = await gameFor(c);
   await until(() => g.invites.length > 0, 20000, 'the invitation');
   check(g.invites.length === 1 && /when TestHuman and I are finished/.test(g.invites[0].text) && g.invites[0].text.length <= 140,
     'spectators are told how to ask for the next game', g.invites);
@@ -2290,8 +2297,7 @@ console.log('\nNext game: a request in the chat');
   M.answer = { dan: 'silent' };
   await page.evaluate(() => { LBQ_REMATCH_WAIT_MS = 500; });
   const c2 = newChallenge({ opts: { oppDelayMs: 1500, resignAtPly: 4 } });
-  await until(() => M.challenges[c2].gameId, 10000);
-  const g2 = M.games[M.challenges[c2].gameId];
+  const g2 = await gameFor(c2);
   await until(() => g2.moves.length > 0, 30000);
   chatLine(g2, 'Dan', 'next 60+0', 'spectator');
   await until(() => g2.spect.some(l => /Too long for me/.test(l.text)), 5000);
@@ -2302,7 +2308,4 @@ console.log('\nNext game: a request in the chat');
     'an unanswered challenge is withdrawn and the line moves on', M.cancelled);
 }
 
-console.log(`\n${pass} passed, ${fail} failed`);
-await browser.close();
-server.close();
-process.exit(fail ? 1 : 0);
+await done();

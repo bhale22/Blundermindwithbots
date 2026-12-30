@@ -2048,7 +2048,7 @@ canvas{
    no more: the upper third and left quarter of the screen stay visible, so
    the board is still there behind it and the panel reads as a thing that
    opened rather than a page you navigated to. Same slide-in, quicker. */
-#boardSettingsPanel{
+#boardSettingsPanel,#blindfoldPanel{
   top:auto;bottom:0;right:-420px;
   /* 86vh, not 68: the panel holds three appearance rows, five checkbox rows
      and the ghost control, and at 68vh that was a list you had to scroll to
@@ -2062,7 +2062,7 @@ canvas{
   box-shadow:-10px -10px 30px -16px rgba(0,0,0,0.55);
   transition:right 0.18s cubic-bezier(0.32,0.72,0,1);
 }
-#boardSettingsPanel.open{right:0;}
+#boardSettingsPanel.open,#blindfoldPanel.open{right:0;}
 
 /* The Expert board draws pieces and the last move, and nothing else — see
    indActive(), which returns false outright in pro mode. The two
@@ -2450,15 +2450,15 @@ body.pz-eval-on #pzEval{display:block;}
   font-size:10px;letter-spacing:0.1em;text-transform:uppercase;
   color:var(--text-dim);font-weight:700;margin-bottom:2px;
 }
-#boardSettingsPanel .s-row{padding:9px 0;flex-wrap:nowrap;}
-#boardSettingsPanel .s-lbl{
+#boardSettingsPanel .s-row,#blindfoldPanel .s-row{padding:9px 0;flex-wrap:nowrap;}
+#boardSettingsPanel .s-lbl,#blindfoldPanel .s-lbl{
   font-size:13px;text-transform:none;letter-spacing:0;
   color:var(--text-secondary);white-space:normal;
   flex:1 1 auto;min-width:0;
 }
-#boardSettingsPanel .s-row label{flex:0 0 auto;}
-#boardSettingsPanel .s-row label{font-size:13px;gap:6px;}
-#boardSettingsPanel .s-row label input{width:15px;height:15px;}
+#boardSettingsPanel .s-row label,#blindfoldPanel .s-row label{flex:0 0 auto;}
+#boardSettingsPanel .s-row label,#blindfoldPanel .s-row label{font-size:13px;gap:6px;}
+#boardSettingsPanel .s-row label input,#blindfoldPanel .s-row label input{width:15px;height:15px;}
 
 @media(max-width:760px){
   /* ── Board first, and as large as the screen allows ──
@@ -2766,6 +2766,8 @@ body.pz-eval-on #pzEval{display:block;}
 #board-col > #chatBox          { order: 9; }
 #board-col > #distPanel        { order: 10; }
 #board-col > #pzCard           { order: 6; }   /* after whichever player box is underneath (DOM order) */
+#board-col > #speechRepeatBtn  { order: 6; }   /* likewise */
+#board-col > #voiceStatus      { order: 6; }
 /* Flipped (the human is playing Black, or has turned the board round): white's
    box goes on top and black's underneath, so a player's clock is always
    adjacent to their own pieces. */
@@ -3224,17 +3226,17 @@ body.pro-mode #proSide{
 .pro-mhi{ background:rgba(200,146,42,0.18);color:var(--pa)!important;border-radius:3px;font-weight:600; }
 .pro-mat{ font-size:11px;line-height:1.2;margin-top:1px;height:16px;overflow:hidden; }
 
-.pro-actions{ display:flex;gap:7px;align-items:stretch; }
+.pro-actions{ display:flex;flex-wrap:wrap;gap:7px;align-items:stretch; }
 .pro-abtn{
   flex:1;display:flex;align-items:center;justify-content:center;gap:5px;
   padding:9px 6px;border-radius:4px;cursor:pointer;
-  font-family:var(--pfu);font-size:9.5px;font-weight:500;letter-spacing:0.07em;text-transform:uppercase;
-  background:var(--pc-surface);border:0.5px solid var(--pbd);color:var(--pt2);transition:all 0.13s;
+  font-family:var(--pfu);font-size:13px;font-weight:600;
+  background:var(--pc-surface);border:0.5px solid var(--pbd);color:var(--pt1);transition:all 0.13s;
   white-space:nowrap;
 }
 .pro-abtn:hover{ border-color:var(--pbd-a);color:var(--pt1); }
-.pro-abtn.danger{ color:#d98080; }
-.pro-abtn.danger:hover{ border-color:rgba(200,74,74,0.6);color:#e89090; }
+.pro-abtn.danger{ color:color-mix(in srgb,#d63a3a 65%,var(--pt1)); }
+.pro-abtn.danger:hover{ border-color:rgba(200,74,74,0.6); }
 .pro-abtn.draw:hover{ border-color:rgba(93,173,226,0.5);color:#9fd4f0; }
 .pro-abtn.disabled{ opacity:0.28; pointer-events:none; cursor:default; }
 /* Idle action grid: shown when no game is live — wraps into two columns */
@@ -3250,7 +3252,7 @@ body.pro-mode #proPostGame{
 }
 #proPostGame .pro-abtn{ flex:1 1 auto; }
 #proPostGame .pro-abtn.pro-wide{ flex:1.6 1 auto; }
-.pro-abtn.accent{ color:var(--pa);border-color:var(--pbd-a); }
+.pro-abtn.accent{ color:color-mix(in srgb,var(--pa) 55%,var(--pt1));border-color:var(--pbd-a); }
 .pro-abtn.accent:hover{ color:var(--pa-bright,#e8aa40); }
 #proResultBar{
   display:none;
@@ -3262,6 +3264,10 @@ body.pro-mode #proPostGame{
   border-radius:4px;
 }
 .pro-abtn.icon{ flex:0 0 40px;font-size:14px; }
+/* The in-game row carries six buttons; tightened so they stay on one line. */
+#proLiveActions{ gap:5px; }
+#proLiveActions .pro-abtn{ padding-left:3px;padding-right:3px;font-size:12px; }
+#proLiveActions .pro-abtn.icon{ flex:0 0 32px;font-size:14px; }
 
 /* Relocated chat, restyled for the pro column.
    Visibility stays governed by chatShow() — only shows during 2-player games. */
@@ -3272,8 +3278,8 @@ body.pro-mode #proChipMount{ margin-top:5px; }
 body.pro-mode #proChipMount{ display:flex; }
 body.pro-mode #proChipMount .commit-chip{
   width:100%;justify-content:center;text-align:center;
-  font-family:var(--pfu);font-size:8px;letter-spacing:0.06em;text-transform:uppercase;
-  background:var(--pc);border:0.5px solid var(--pbd);color:var(--ptd);padding:4px 6px;
+  font-family:var(--pfu);font-size:12px;font-weight:600;
+  background:var(--pc);border:0.5px solid var(--pbd);color:var(--pt1);padding:5px 6px;
 }
 body.pro-mode #proChipMount .commit-chip:hover{ border-color:var(--pbd-a);color:var(--pt2); }
 body.pro-mode #proChipMount .commit-chip.on{
@@ -3338,6 +3344,8 @@ body.pro-mode #chatBox #chatInput{ color:var(--pt1); }
      the opponent's clock. It belongs directly under your own clock. */
   body.pro-mode #proChipMount      { order:4; }
   body.pro-mode #pzCard            { order:4; }
+  body.pro-mode #speechRepeatBtn   { order:4; }
+  body.pro-mode #voiceStatus       { order:4; }
   body.pro-mode #replayControls    { order:5; }
   /* The result and what to do about it sit with the board, before the move
      list: the result shares 5 with the replay controls, which are never up
@@ -3373,6 +3381,53 @@ body.pro-mode #chatBox #chatInput{ color:var(--pt1); }
   body.pro-mode #proNotationCard.open .pro-note-peek{ display:none; }
   body.pro-mode #proNotationCard.open .pro-note-caret{ transform:rotate(180deg);margin-left:auto; }
   body.pro-mode #proNotationCard.open #proMoves{ display:block; }
+}
+/* Blindfold & voice: a centred window, two columns in a browser and one on a
+   phone. Every size is a multiple of --bf, so one number resizes the lot. */
+#blindfoldPanel{--bf:0.5;display:none;top:0;bottom:0;left:0;right:0;margin:auto;
+  width:min(calc(1180px * var(--bf)),96vw);height:fit-content;max-height:94vh;
+  border:1px solid var(--border);border-radius:calc(16px * var(--bf));transition:none;
+  box-shadow:0 20px 60px rgba(0,0,0,0.45);}
+#blindfoldPanel.open{display:flex;}
+#blindfoldPanel .panel-header{padding:calc(16px * var(--bf)) calc(24px * var(--bf));}
+#blindfoldPanel .panel-title{font-size:calc(28px * var(--bf));font-weight:700;}
+#blindfoldPanel .panel-close{font-size:calc(26px * var(--bf));width:calc(52px * var(--bf));height:calc(52px * var(--bf));}
+#blindfoldPanel .panel-body{padding:calc(14px * var(--bf)) calc(24px * var(--bf)) calc(20px * var(--bf));overflow-y:auto;color:var(--text-primary);}
+.beta-pill{display:inline-block;margin-left:calc(12px * var(--bf));padding:calc(6px * var(--bf)) calc(22px * var(--bf));border-radius:999px;background:#1e7f3c;color:#fff;font-size:calc(22px * var(--bf));font-weight:800;letter-spacing:0.08em;vertical-align:middle;}
+.bf-cols{display:grid;grid-template-columns:1fr 1fr;gap:calc(18px * var(--bf));}
+.bf-cols section{border:1px solid var(--border);border-radius:calc(12px * var(--bf));padding:calc(4px * var(--bf)) calc(16px * var(--bf)) calc(12px * var(--bf));min-width:0;}
+#blindfoldPanel h3{font-size:calc(19px * var(--bf));text-transform:uppercase;letter-spacing:0.06em;margin:calc(12px * var(--bf)) 0 0;}
+.bf-row{padding:calc(10px * var(--bf)) 0;}
+.bf-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:calc(12px * var(--bf)) calc(16px * var(--bf));}
+.bf-pair{display:flex;align-items:center;gap:calc(14px * var(--bf));}
+.bf-pair .bf-lbl{margin:0;}
+.bf-pair .bf-seg{flex-wrap:nowrap;}
+.bf-pair .bf-seg button{min-width:calc(100px * var(--bf));}
+#blindfoldPanel.bf-off .bf-cols .bf-lbl,#blindfoldPanel.bf-off .bf-cols .bf-seg,#blindfoldPanel.bf-off #selVoice{opacity:0.5;}
+.bf-lbl{font-size:calc(21px * var(--bf));font-weight:700;margin-bottom:calc(8px * var(--bf));}
+.bf-sub{display:block;font-size:calc(16px * var(--bf));font-weight:400;}
+.bf-seg{display:flex;flex-wrap:wrap;gap:calc(8px * var(--bf));}
+.bf-seg ~ .bf-seg{margin-top:calc(8px * var(--bf));}
+.bf-seg button,#selVoice{min-height:calc(56px * var(--bf));font:600 calc(19px * var(--bf)) var(--pfu,system-ui),sans-serif;background:var(--bg-panel);color:var(--text-primary);border:1px solid var(--text-secondary);border-radius:calc(10px * var(--bf));cursor:pointer;}
+.bf-seg button{flex:1 1 0;min-width:max-content;padding:0 calc(14px * var(--bf));}
+.bf-seg button[aria-pressed="true"]{background:var(--text-primary);border-color:var(--text-primary);color:var(--bg-panel);}
+.bf-seg button[aria-pressed="true"]::before{content:"✓ ";}
+.bf-seg button:disabled{opacity:0.35;cursor:default;}
+.bf-seg button.bf-info{flex:0 0 calc(56px * var(--bf));min-width:0;padding:0;border-radius:50%;font:800 calc(26px * var(--bf)) Georgia,serif;}
+#selVoice{width:100%;padding:0 calc(10px * var(--bf));}
+.bf-pop,.bf-note{font-size:calc(18px * var(--bf));line-height:1.45;margin-top:calc(8px * var(--bf));}
+.bf-pop{padding:calc(14px * var(--bf)) calc(16px * var(--bf));border:1px solid var(--text-secondary);border-radius:calc(10px * var(--bf));}
+.bf-pop a{color:inherit;font-weight:700;}
+.bf-pop dt{font-weight:700;margin-top:calc(8px * var(--bf));}
+.bf-pop dt:first-child{margin-top:0;}
+.bf-pop dd{margin:0;}
+.bf-pop[hidden]{display:none;}
+@media(max-width:760px){
+  #blindfoldPanel{--bf:0.78;width:96vw;}
+  #blindfoldPanel .panel-title{font-size:19px;white-space:nowrap;}
+  .bf-cols{display:block;}
+  .bf-cols section{border:none;padding:0;}
+  #blindfoldPanel h3{display:none;}
 }
 </style>
 </head>
@@ -3927,6 +3982,10 @@ body.pro-mode #chatBox #chatInput{ color:var(--pt1); }
       <div class="pb-chip-mount" id="chipMountW"></div>
     </div>
 
+    <!-- Shown only while Announce moves is on. Under the board, so it never moves it. -->
+    <button type="button" class="gbtn" id="speechRepeatBtn" onclick="speechRepeat()" style="display:none;flex:0 0 auto;align-self:center;width:auto;min-height:0;padding:6px 14px;font-size:13px;" title="Hear the last move again (R)">🔊 Hear last move</button>
+    <div id="voiceStatus" role="status" aria-live="polite" onclick="voiceStart()" style="display:none;align-self:center;font-size:17px;font-weight:700;color:#111;background:#fff;border:2px solid #333;border-radius:8px;cursor:pointer;padding:6px 14px;margin:4px 0;text-align:center;"></div>
+
     <!-- Premove puzzle: what you are solving and its controls, under your own
          clock. Shown only while puzzles are open (68-premove-puzzles.js). -->
     <div id="pzCard" aria-live="polite"></div>
@@ -4431,7 +4490,8 @@ body.pro-mode #chatBox #chatInput{ color:var(--pt1); }
     <div class="pro-actions pro-idle" id="proIdleActions" style="display:none;">
       <div class="pro-abtn" onclick="openBotModal()">🤖 Play / Build Bot</div>
       <div class="pro-abtn" onclick="openPanel('mpPanel')">⚔ 2-Player</div>
-      <div class="pro-abtn pro-wide" onclick="peOpen()">♟ Set up a position</div>
+      <div class="pro-abtn" onclick="peOpen()">♟ Set up position</div>
+      <div class="pro-abtn" id="proBlindfoldBtn" onclick="openPanel('blindfoldPanel')">🎧 Blindfold &amp; voice</div>
       <div class="pro-abtn" onclick="savePgnAs()">💾 Save game</div>
       <div class="pro-abtn" onclick="document.getElementById('pgnFileInput').click()">▶ Load game</div>
       <div class="pro-abtn" id="proSaveBotBtn" onclick="proSaveCurrentBot()" style="display:none;">💾 Save bot</div>
@@ -5408,6 +5468,11 @@ body.pro-mode #chatBox #chatInput{ color:var(--pt1); }
         <label><input type="checkbox" id="cbSound" onchange="saveSoundPref()" checked> On</label>
       </div>
       <div class="s-row">
+        <span class="s-lbl">🎧 Blindfold &amp; voice:</span>
+        <span class="s-spacer"></span>
+        <button type="button" class="gbtn" onclick="openPanel('blindfoldPanel')" style="flex:0 0 auto;width:auto;padding:4px 10px;font-size:12px;">Open</button>
+      </div>
+      <div class="s-row">
         <span class="s-lbl">Show legal moves:</span>
         <span class="s-spacer"></span>
         <label><input type="checkbox" id="cbLegalToggle" checked onchange="render()"> On</label>
@@ -5438,6 +5503,94 @@ body.pro-mode #chatBox #chatInput{ color:var(--pt1); }
         <span class="s-spacer"></span>
         <label><input type="checkbox" id="cbQPins" onchange="rebuildAtk()"> On</label>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- Blindfold play and voice, in a panel of their own: the Plain Board has a
+     button for it beside Set up a position, the Visualization Board reaches it
+     from Board settings. -->
+<div class="slide-panel" id="blindfoldPanel" role="dialog" aria-label="Blindfold and voice settings">
+  <div class="panel-header">
+    <span class="panel-title">🎧 Blindfold &amp; voice <span class="beta-pill">BETA</span></span>
+    <button class="panel-close" onclick="closeAllPanels()" aria-label="Close">✕</button>
+  </div>
+  <div class="panel-body">
+    <!-- Blindfold play (32-speech.js) and voice moves (33-voice.js), Dec 2026.
+         The hidden selects hold the values; bfSync() draws a button for each
+         option, so every choice is named and easy to press. -->
+    <div class="bf-row bf-top">
+      <div class="bf-pair bf-master">
+        <div class="bf-lbl">Blindfold &amp; voice</div>
+        <div class="bf-seg" data-for="selBlindfold" role="group" aria-label="Blindfold and voice"></div>
+        <select id="selBlindfold" onchange="saveBlindfoldSwitch()" hidden><option value="on">On</option><option value="off" selected>Off</option></select>
+      </div>
+      <div class="bf-pair">
+        <div class="bf-lbl">Recommended settings:</div>
+        <div class="bf-seg"><button type="button" id="btnBlindfoldRecommended" onclick="useRecommendedBlindfold()">Reset</button></div>
+      </div>
+    </div>
+    <div class="bf-note" id="bfRecommendedNote" role="status" style="display:none;"></div>
+    <div class="bf-cols">
+    <section>
+      <h3>Playing</h3>
+      <div class="bf-row">
+        <div class="bf-lbl">Pieces</div>
+        <div class="bf-seg" data-for="selPieces" role="group" aria-label="Pieces"></div>
+        <select id="selPieces" onchange="saveSpeechPrefs('pieces')" hidden><option value="shown">Shown</option><option value="hidden">Hidden until game end</option></select>
+      </div>
+      <div class="bf-row">
+        <div class="bf-lbl">Announce moves<span class="bf-sub">Recommended: Both sides</span></div>
+        <div class="bf-seg" data-for="selSpeech" role="group" aria-label="Announce moves"></div>
+        <select id="selSpeech" onchange="saveSpeechPrefs('mode')" hidden><option value="off">Off</option><option value="opponent">Opponent's</option><option value="both">Both sides</option></select>
+      </div>
+      <div class="bf-row">
+        <div class="bf-lbl">Move by voice<span class="bf-sub">Say your moves</span></div>
+        <div class="bf-seg" data-for="selVoiceMoves" role="group" aria-label="Move by voice"></div>
+        <select id="selVoiceMoves" onchange="saveVoicePrefs()" hidden><option value="off">Off</option><option value="on">On</option></select>
+        <div class="bf-seg"><button type="button" id="bfKeyBtn" aria-expanded="false" onclick="bfShow('bfKey',this)">What can I say?</button></div>
+        <dl class="bf-pop" id="bfKey" hidden><dt>A move</dt><dd>“e four” · “knight f three” · “pawn to d four” · “e two to e four”</dd><dt>A capture</dt><dd>“knight takes e five” · “knight takes queen” · “takes queen” · “e takes d five”</dd><dt>Just take</dt><dd>“take” or “recapture” takes back on the square just played</dd><dt>Castling</dt><dd>“castle king side” · “short castle” · “castle queen side” · “long castle”</dd><dt>Two pieces can go there</dt><dd>“queen’s knight to d two” · “knight g to e two” · or answer the question with “g” or “from g one”</dd><dt>Promoting</dt><dd>“e eight” makes a queen · “e eight knight”</dd><dt>Easier letters</dt><dd>“alpha, bravo, charlie, delta, echo…” or “anna, bella, caesar, david, eva…”</dd><dt>Fixing a move</dt><dd>“no” · “no, delta four” · “cancel” · “repeat”</dd><dt>Answering</dt><dd>“yes” · “no” when asked to confirm</dd><dt>Ahead of time</dt><dd>On their turn: “if e five then knight f three” · “if takes then take”</dd><dt>Game</dt><dd>“resign” · “offer a draw” · “accept” · “decline”</dd></dl>
+      </div>
+      <div class="bf-row">
+        <div class="bf-lbl">Confirm<span class="bf-sub">Ask “yes?” before playing</span></div>
+        <div class="bf-seg" data-for="selVoiceConfirm" role="group" aria-label="Confirm"></div>
+        <select id="selVoiceConfirm" onchange="saveVoicePrefs()" hidden><option value="off">Off</option><option value="always">Always</option><option value="unsure">If sounds alike</option></select>
+      </div>
+      <div class="bf-row">
+        <div class="bf-lbl">Correction window<span class="bf-sub">Seconds to say “no” until move is committed</span></div>
+        <div class="bf-seg" data-for="selVoiceDelay" role="group" aria-label="Correction window in seconds"></div>
+        <select id="selVoiceDelay" onchange="saveVoicePrefs()" hidden><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3" selected>3</option><option value="4">4</option><option value="5">5</option></select>
+      </div>
+    </section>
+    <section>
+      <h3>Sound and troubleshooting</h3>
+      <div class="bf-row">
+        <div class="bf-lbl">Voice</div>
+        <select id="selVoice" onchange="saveSpeechVoice()" aria-label="Voice for spoken moves"><option value="">Automatic</option></select>
+      </div>
+      <div class="bf-row">
+        <div class="bf-lbl">Speech speed</div>
+        <div class="bf-seg" data-for="selSpeechRate" role="group" aria-label="Speech speed"></div>
+        <select id="selSpeechRate" onchange="saveSpeechPrefs('names')" hidden><option value="1">Normal</option><option value="1.25" selected>Fast</option><option value="1.6">Very fast</option></select>
+      </div>
+      <div class="bf-row">
+        <div class="bf-lbl">Spoken square names</div>
+        <div class="bf-seg" data-for="selSquareNames" role="group" aria-label="Spoken square names"></div>
+        <select id="selSquareNames" onchange="saveSpeechPrefs('names')" hidden><option value="plain">E 4</option><option value="nato">Echo 4</option><option value="anna">Eva 4</option></select>
+      </div>
+      <div class="bf-row">
+        <div class="bf-lbl">Read chat aloud<span class="bf-sub">2-player games</span></div>
+        <div class="bf-seg" data-for="selReadChat" role="group" aria-label="Read chat aloud"></div>
+        <select id="selReadChat" onchange="saveSpeechPrefs('chat')" hidden><option value="off" selected>Off</option><option value="on">On</option></select>
+      </div>
+      <div class="bf-row">
+        <div class="bf-lbl">Save voice clips</div>
+        <div class="bf-seg" data-for="selVoiceClips" role="group" aria-label="Save voice clips"></div>
+        <select id="selVoiceClips" onchange="saveVoicePrefs()" hidden><option value="no">Don't save</option><option value="save">Save</option></select>
+        <div class="bf-seg"><button type="button" onclick="voiceDownloadClips()">⬇ Download</button><button type="button" class="bf-info" id="bfClipInfoBtn" aria-label="About voice clips" aria-expanded="false" onclick="bfShow('bfClipPop',this)">i</button></div>
+        <div class="bf-pop" id="bfClipPop" hidden>If voice commands are not working well, choose <b>Save</b>, play a game, press <b>Download</b>, and email me the file so I can find the problem: <a href="mailto:contact@blundermindchess.com">contact@blundermindchess.com</a></div>
+      </div>
+    </section>
     </div>
   </div>
 </div>

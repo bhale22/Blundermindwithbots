@@ -24,6 +24,8 @@ const SRC_PARTS = [
   '10-app-shell.js',  // shared state, panels, chat, clock, multiplayer, prefs, replay
   '20-chess-core.js', // FEN, attacks, pins, legality, SAN — pure chess facts
   '30-board-ui.js',   // sounds, moves/premoves, preview, render, overlays, indicators
+  '32-speech.js',     // spoken moves and hidden pieces (blindfold play)
+  '33-voice.js',      // voice moves (Vosk, in the tab)
   '35-setup-position.js', // set up a position by hand, then play from it
   '40-engines.js',    // Stockfish workers, Maia3, Lichess explorer, ECO, opening book
   '50-bot-engine.js', // pressure curves, attractors, think time, botMakeMove, ghost

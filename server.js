@@ -158,6 +158,19 @@ for (const sig of ['SIGTERM', 'SIGINT']) {
 }
 
 // Serve Maia3 model and support files
+// The speech model for voice moves (Vosk small English, Apache-2.0). Its own
+// route, ahead of Maia's, whose download tally it must not join.
+app.get('/models/vosk-model-small-en-us-0.15.tar.gz', (req, res) => {
+  res.setHeader('Content-Type', 'application/gzip');
+  res.setHeader('Cache-Control', 'public, max-age=2592000');
+  res.sendFile(path.join(__dirname, 'models', 'vosk-model-small-en-us-0.15.tar.gz'));
+});
+app.get('/vendor/vosk-browser-0.0.8.js', (req, res) => {
+  res.setHeader('Content-Type', 'application/javascript');
+  res.setHeader('Cache-Control', 'public, max-age=2592000');
+  res.sendFile(path.join(__dirname, 'vendor', 'vosk-browser-0.0.8.js'));
+});
+
 app.get('/models/:file', (req, res) => {
   const file = req.params.file;
   if (!/^maia3[a-z0-9_\-.]*\.onnx$/.test(file)) { res.status(404).end(); return; }
@@ -574,6 +587,19 @@ app.get('/bot-control-panel.html', (req, res) => {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=300');
     res.sendFile(path.join(__dirname, file));
+  });
+});
+
+// Style Fit sample reports, linked from the doppelganger window (69-style-fit.js).
+['style-fit-magnus.html',
+ 'style-fit-gingergm.html',
+ 'style-fit-agadmator.html',
+ 'style-fit-club-player.html',
+ 'style-fit-1200-player.html'].forEach((file) => {
+  app.get('/samples/' + file, (req, res) => {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.sendFile(path.join(__dirname, 'samples', file));
   });
 });
 
