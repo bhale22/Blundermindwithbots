@@ -3984,6 +3984,7 @@ function mpHandleMessage(msg) {
       mpSetMode('ingame');
       mpShowStatus('✓ Joined as ' + (msg.role === 'white' ? 'White ♔' : 'Black ♚') + '. Starting…');
       mpStartGame(mpSelectedTC);
+      speechEvent('Game started. You are ' + (mpRole === 'white' ? 'White' : 'Black'));
       break;
 
     case 'opponent_joined':
@@ -4006,6 +4007,7 @@ function mpHandleMessage(msg) {
       mpSetMode('ingame');
       mpShowStatus('✓ Opponent joined! You are ' + (mpRole === 'white' ? 'White ♔' : 'Black ♚'));
       mpStartGame(mpSelectedTC);
+      speechEvent('Opponent joined. You are ' + (mpRole === 'white' ? 'White' : 'Black'));
       break;
 
     case 'lobby_list':
@@ -4018,6 +4020,7 @@ function mpHandleMessage(msg) {
 
     case 'chat':
       chatAppend('Opponent', msg.text || '', false);
+      speechChat(msg.text || '');
       break;
 
     case 'resign':
@@ -4049,6 +4052,7 @@ function mpHandleMessage(msg) {
           '<button onclick="mpAcceptRematch()" style="padding:2px 8px;font-size:9px;background:rgba(34,168,90,0.15);border:0.5px solid #22a85a;border-radius:3px;color:#5ad490;cursor:pointer;margin-right:4px;">Accept</button>' +
           '<button onclick="mpDeclineRematch()" style="padding:2px 8px;font-size:9px;background:rgba(200,40,40,0.08);border:0.5px solid rgba(200,40,40,0.3);border-radius:3px;color:#c84040;cursor:pointer;">Decline</button>';
       }
+      speechOffer('Your opponent wants a rematch');
       break;
 
     case 'rematch':
@@ -4056,10 +4060,12 @@ function mpHandleMessage(msg) {
       mpRole = mpOriginalRole || mpRole;
       mpStartGame(mpSelectedTC);
       mpShowStatus('Rematch! ' + (mpRole === 'white' ? 'You are White ♔' : 'You are Black ♚'));
+      speechEvent('Rematch. You are ' + (mpRole === 'white' ? 'White' : 'Black'));
       break;
 
     case 'rematch_declined':
       mpShowStatus('Rematch declined. Thanks for playing!');
+      speechEvent('Rematch declined');
       break;
 
     case 'draw_offer': {
@@ -4069,17 +4075,20 @@ function mpHandleMessage(msg) {
           '<button onclick="mpAcceptDraw()" style="padding:2px 8px;font-size:9px;background:rgba(34,168,90,0.15);border:0.5px solid #22a85a;border-radius:3px;color:#5ad490;cursor:pointer;margin-right:4px;">Accept</button>' +
           '<button onclick="mpDeclineDraw()" style="padding:2px 8px;font-size:9px;background:rgba(200,40,40,0.08);border:0.5px solid rgba(200,40,40,0.3);border-radius:3px;color:#c84040;cursor:pointer;">Decline</button>';
       }
+      speechOffer('Your opponent offers a draw');
       break;
     }
 
     case 'draw_accept':
       gameOver = true;
       gameOverMsg = 'Draw by agreement ½-½';
+      speechEvent('Draw offer accepted');
       updatePlayerBoxes(); render(); showRematchBtn(true);
       break;
 
     case 'draw_decline':
       mpShowStatus('Draw offer declined.');
+      speechEvent('Draw offer declined');
       // Re-enable the draw button
       const drawBtn = document.querySelector('#gameActions .draw-btn');
       if (drawBtn) drawBtn.disabled = false;
@@ -4108,6 +4117,7 @@ function mpHandleMessage(msg) {
       mpStopWaitForOpponent();
       mpSetPresenceDot('green');
       mpShowStatus('✓ Opponent is back.');
+      speechEvent('Your opponent is back');
       mpUpdateTurnIndicator();
       break;
 
@@ -4116,6 +4126,7 @@ function mpHandleMessage(msg) {
       // back; ending the game here used to throw away hours of play because
       // someone's phone locked.
       mpSetPresenceDot('red');
+      speechEvent('Your opponent disconnected');
       if (mpMode === 'ingame' && !gameOver) mpStartWaitForOpponent();
       else mpShowStatus('Opponent disconnected.', true);
       updatePlayerBoxes();
@@ -6137,6 +6148,7 @@ function startReplayOfCurrentGame(){
     if(typeof mpSetMode==='function')mpSetMode('idle');
   }
   if(typeof clockStop==='function') clockStop();
+  if(typeof speechResult==='function') speechResult();
   gameOver=false;gameOverMsg='';
   selSq=-1;legalMoves=[];clearPreview();
   replayBaseFen=baseFen;

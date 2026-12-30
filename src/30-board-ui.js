@@ -1945,6 +1945,8 @@ function confirmResign(){
   // Who resigned? Online/solo uses side-to-move; vs a bot it's always the human
   // (botPlayerColor is the human's colour), regardless of whose turn it is.
   let loser = turn;
+  // Online it is you, whichever side is to move.
+  if (typeof mpInGame === 'function' && mpInGame() && mpRole) loser = mpRole === 'white' ? 'w' : 'b';
   if (typeof botActive !== 'undefined' && botActive && typeof botPlayerColor !== 'undefined')
     loser = (botPlayerColor === 'white') ? 'w' : 'b';
   gameOver=true;

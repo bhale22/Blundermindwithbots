@@ -247,7 +247,7 @@ let _voice = { model:null, loading:false, stream:null, ctx:null, node:null, rec:
 const _VOICE_PREFS = [['selVoiceMoves', 'bm_voiceMoves'], ['selVoiceConfirm', 'bm_voiceConfirm'], ['selVoiceDelay', 'bm_voiceDelay'], ['selVoiceClips', 'bm_voiceClips']];
 // 'off', or how moves are confirmed: 'never', 'always', 'unsure'.
 function voiceMode(){
-  if(_speechPref('selVoiceMoves', 'off') !== 'on') return 'off';
+  if(!blindfoldOn() || _speechPref('selVoiceMoves', 'off') !== 'on') return 'off';
   const c = _speechPref('selVoiceConfirm', 'off');
   return c === 'off' ? 'never' : c;
 }
@@ -262,11 +262,11 @@ function _voiceVsBot(){ return typeof botActive !== 'undefined' && !!botActive; 
 function voiceDelay(){ return _voiceVsBot() ? 0 : _voiceWindowMs(); }
 function voiceHoldMs(){ return _voiceVsBot() ? _voiceWindowMs() : 0; }
 
-// Your own turn, on a board where the move is yours to make. Not two-player or
-// Lichess: what Maia adds would be help against a person.
+// Your own turn, on a board where the move is yours to make. Not a Lichess
+// game: there the board belongs to the bot.
 function voiceTurnOpen(){
   if(gameOver || inReplay || promotionPending) return false;
-  if(typeof mpInGame === 'function' && mpInGame()) return false;
+  if(_voiceVsPerson() && !mpIsMyTurn()) return false;
   if(typeof lichessBoardLocked === 'function' && lichessBoardLocked()) return false;
   if(typeof lichessGameLive === 'function' && lichessGameLive()) return false;
   return !botOnMove();
@@ -286,7 +286,7 @@ function _voiceSayAs(spoken, shown){
   voiceStatus(shown);
   speechSay(spoken);
 }
-// The player's own move, read back the way they said it. "Spoken moves" picks
+// The player's own move, read back the way they said it. "Announce moves" picks
 // it up through voiceReadback; otherwise it is said here.
 function _voiceReadBack(move, words){
   const tail = /#$/.test(move.san) ? 'checkmate' : /\+$/.test(move.san) || move.check ? 'check' : '';
@@ -329,10 +329,14 @@ function _voiceLegal(bd = board, side = turn, ep = epSq, cst = castling){
   return out;
 }
 
-// Their turn against a bot: the only thing worth hearing is a conditional
+// A two-player game. Maia must have no say in one: that would be help against
+// a person.
+function _voiceVsPerson(){ return typeof mpInGame === 'function' && mpInGame(); }
+
+// Their turn: the only thing worth hearing is a conditional
 // premove, "if rook takes knight then pawn takes rook".
 function _voicePremoveOpen(){
-  return !gameOver && !inReplay && typeof botActive !== 'undefined' && botActive && botOnMove() &&
+  return !gameOver && !inReplay && ((_voiceVsBot() && botOnMove()) || (_voiceVsPerson() && !mpIsMyTurn())) &&
          !(typeof lichessGameLive === 'function' && lichessGameLive());
 }
 // Their possible moves, and every way of answering each.
@@ -356,7 +360,8 @@ function _voiceRefresh(){
   _voicePlayPremove();
   const H = _voice.hold;
   const mine = !H && voiceTurnOpen(), theirs = !H && !mine && _voicePremoveOpen();
-  const key = H ? 'hold ' + H.ply : mine || theirs ? (theirs ? 'pre ' : '') + positionKey(board, turn, castling, epSq) : '';
+  const offer = !H && !mine && !theirs && _voiceOfferButtons().length > 0;
+  const key = H ? 'hold ' + H.ply : mine || theirs ? (theirs ? 'pre ' : '') + positionKey(board, turn, castling, epSq) : offer ? 'offer' : '';
   if(key === _voice.key) return;
   // Halfway through "if … then …" when they move: let the sentence finish.
   if(_voice.rec && _voice.partial.startsWith('if') && Date.now() - _voice.partialAt < 2500) return;
@@ -364,7 +369,10 @@ function _voiceRefresh(){
   if(_voice.rec){ _voice.rec.remove(); _voice.rec = null; }
   if(!key){ if(_voice.stream) voiceStatus(_voice.note + '🎤 Waiting'); return; }
   let words;
-  if(H){
+  if(offer){
+    _voice.pre = null; _voice.phrases = new Map(); _voice.legal = [];
+    words = VOICE_ANSWERS;
+  } else if(H){
     // The bot's turn already, so a premove may be said as well.
     _voice.pre = _voicePremoveLists();
     _voice.pre.ply = gameMovesAlgebraic.length;
@@ -383,7 +391,7 @@ function _voiceRefresh(){
     _voice.pre.ply = gameMovesAlgebraic.length;
     words = [...new Set(['if', 'then', 'yes', 'no', 'cancel', 'repeat', ...VOICE_RESIGN, ...VOICE_DRAW, ..._voice.pre.map.keys(), ..._voice.pre.mine])];
   }
-  const rec = new _voice.model.KaldiRecognizer(_voice.ctx.sampleRate, JSON.stringify(words.concat('[unk]')));
+  const rec = new _voice.model.KaldiRecognizer(_voice.ctx.sampleRate, JSON.stringify([...new Set(words.concat(VOICE_ANSWERS, '[unk]'))]));
   rec.setWords(true);
   rec.on('result', msg => { if(rec === _voice.rec){ _voice.partial = ''; _voiceHeard(msg.result); } });
   rec.on('partialresult', msg => {
@@ -446,14 +454,34 @@ function _voiceCommand(text, clip, conf){
   }
   const what = VOICE_RESIGN.includes(text) ? 'resign' : VOICE_DRAW.includes(text) ? 'draw' : null;
   if(!what) return false;
-  if(!(typeof botActive !== 'undefined' && botActive) || gameOver){ voiceStatus('Heard "' + text + '". Bot games only'); return true; }
+  if(!(_voiceVsBot() || _voiceVsPerson()) || gameOver){ voiceStatus('Heard "' + text + '". No game to ' + what); return true; }
   _voice.asking = what; _voice.pending = null;
   _voiceSay(what === 'resign' ? 'Resign the game?' : 'Offer a draw?');
   return true;
 }
 // Called by the bot when it turns a draw down.
 function voiceOnDrawDeclined(){
-  if(voiceMode() !== 'off'){ _voice.note = 'Draw declined · '; speechSay('Draw declined'); voiceStatus('Draw declined'); }
+  if(voiceMode() !== 'off'){ _voice.note = 'Draw declined · '; voiceStatus('Draw declined'); }
+  speechEvent('Draw declined');
+}
+
+// ── Answering an offer ──────────────────────────────────────────────────
+// A draw from the bot or an opponent, or a rematch: "accept" or "decline"
+// presses the button on screen, so it can do nothing the button could not.
+const VOICE_ANSWERS = ['accept', 'decline'];
+function _voiceOfferButtons(){
+  const bot = document.querySelectorAll('#bm-bot-draw button');
+  if(bot.length) return gameOver ? [] : bot;
+  const mp = document.querySelectorAll('#mpStatus button[onclick^="mp"]');
+  const rematch = mp.length && /Rematch/.test(mp[0].getAttribute('onclick'));
+  return mp.length && !!gameOver === rematch ? mp : [];
+}
+function _voiceAnswerOffer(text){
+  const buttons = _voiceOfferButtons();
+  if(buttons.length < 2){ voiceStatus('Heard "' + text + '". No offer to answer'); return; }
+  const yes = text === 'accept';
+  buttons[yes ? 0 : 1].click();
+  _voiceSay(yes ? 'Accepted' : 'Declined');
 }
 // What was said and not understood is worth keeping too: it is where the
 // recognizer fails.
@@ -639,16 +667,18 @@ function _voiceClip(){
 }
 
 async function _voiceMaia(){
-  if(!(typeof botActive !== 'undefined' && botActive && typeof _maiaReady !== 'undefined' && _maiaReady)) return null;
+  if(_voiceVsPerson() || !(typeof botActive !== 'undefined' && botActive && typeof _maiaReady !== 'undefined' && _maiaReady)) return null;
   return ghostMaiaProbs(boardToFen(board, turn, castling, epSq), lcSelectedRating);
 }
 async function _voiceHeard(result){
-  const text = String(result.text || '').trim();
+  // "take take take", said in one breath, is one take.
+  const text = String(result.text || '').trim().replace(/^(take|takes)( (take|takes))+$/, 'take');
   if(!text) return;
   // A "check" or "en passant" after a pause, when the move has already gone.
   if(/^((en|on)( passant)?|passant)? ?(check|checkmate|mate)?$/.test(text)){ _voice.chunks = []; return; }
   const clip = _voiceClip(); _voice.chunks = [];
   const conf = Math.min(1, ...(result.result || []).map(w => w.conf));
+  if(VOICE_ANSWERS.includes(text)){ _voiceAnswerOffer(text); return; }
   if(_voice.hold){ await _voiceHeldHeard(text, clip, conf); return; }
   const key = _voice.key;
   // Part of it was not a phrase on the list. What is left over could be a
@@ -818,7 +848,7 @@ async function voiceStart(){
     console.warn('voice start', e);
     voiceStop();
     voiceStatus(e && e.name === 'NotAllowedError' ? 'Microphone blocked. Allow it, then tap here'
-              : 'Voice moves could not start. Tap here to retry');
+              : 'Move by voice could not start. Tap here to retry');
   }finally{ _voice.loading = false; }
 }
 function voiceStop(){

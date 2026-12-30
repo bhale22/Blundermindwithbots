@@ -1113,6 +1113,7 @@ function botRequestTakeback() {
   console.log('[Takeback] ' + n + ' move' + (n === 1 ? '' : 's') + ' taken back (' + botTakebacksUsed +
     (botTakebackLimit > 0 ? ' of ' + botTakebackLimit : '') + ' this game)');
   const left = botTakebackLimit > 0 ? Math.max(0, botTakebackLimit - botTakebacksUsed) : null;
+  if (typeof speechEvent === 'function') speechEvent(n === 2 ? 'Took back your move and the reply' : 'Took back your move');
   const bs = document.getElementById('botStatus');
   if (bs) bs.textContent = '↶ ' + (n === 2 ? 'Took back your move and the bot’s reply' : 'Took back your move') +
     (left === null ? '' : left ? ' · ' + left + ' left' : ' · that was the last one');

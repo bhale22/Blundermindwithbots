@@ -24,7 +24,8 @@ describe('voice moves', { concurrency: 1 }, () => {
     await page.waitForSelector('#cv');
     await page.waitForTimeout(1600);
     await H.dismissLanding(page);
-    await page.evaluate(() => { selVoiceDelay.value = '0'; });
+    await page.evaluate(() => { window.__run = _botMakeMoveRun; });
+    await page.evaluate(() => { selBlindfold.value = 'on'; selVoiceDelay.value = '0'; });
   });
   after(async () => { if (browser) await browser.close(); H.stopServer(server); });
 
@@ -206,6 +207,81 @@ describe('voice moves', { concurrency: 1 }, () => {
     });
     assert.deepStrictEqual(got, ['on', 'off', '3']);
     await page.evaluate(() => closeAllPanels());
+    assert.deepStrictEqual(errs, []);
+  });
+
+  test('one switch turns it all off and keeps the choices', async () => {
+    await page.evaluate(() => { resetGame(); openPanel('blindfoldPanel'); useRecommendedBlindfold(); });
+    await page.click('[data-for=selPieces] [data-value=hidden]');
+    await page.click('[data-for=selBlindfold] [data-value=off]');
+    const state = () => page.evaluate(() => [piecesHidden(), speechMode(), voiceMode(), selPieces.value, selSpeech.value]);
+    assert.deepStrictEqual(await state(), [false, 'off', 'off', 'hidden', 'both']);
+    await page.click('[data-for=selBlindfold] [data-value=on]');
+    assert.deepStrictEqual(await state(), [true, 'both', 'never', 'hidden', 'both']);
+    await page.evaluate(() => { useRecommendedBlindfold(); closeAllPanels(); });
+  });
+
+  test('a two-player game: moves on your own turn only', async () => {
+    const got = await page.evaluate(() => {
+      resetGame(); botActive = false;
+      const was = [mpInGame, mpIsMyTurn, mpSendMove];
+      let mine = true;
+      mpInGame = () => true; mpIsMyTurn = () => mine; mpSendMove = () => {};
+      const out = [voiceTurnOpen(), _voicePremoveOpen()];
+      mine = false;
+      out.push(voiceTurnOpen(), _voicePremoveOpen());
+      [mpInGame, mpIsMyTurn, mpSendMove] = was;
+      return out;
+    });
+    assert.deepStrictEqual(got, [true, false, false, true]);
+    assert.deepStrictEqual(errs, []);
+  });
+
+  test('the key opens, and "take take take" is one take', async () => {
+    await page.evaluate(() => { openPanel('blindfoldPanel'); });
+    assert.strictEqual(await page.isVisible('#bfKey'), false);
+    await page.click('#bfKeyBtn');
+    assert.strictEqual(await page.isVisible('#bfKey'), true);
+    await page.evaluate(() => {
+      closeAllPanels(); resetGame(); selVoiceMoves.value = 'on'; selVoiceConfirm.value = 'off'; selVoiceDelay.value = '0';
+      executeMove(52, 36); executeMove(11, 27); __said.length = 0;
+    });
+    const r = await hear('take take take');
+    assert.strictEqual(r.moves[2], 'exd5');
+  });
+
+  test('offers, results and chat are said; "accept" presses the button', async () => {
+    const said = () => page.evaluate(() => __said.splice(0));
+    await page.evaluate(() => {
+      resetGame(); botActive = false; useRecommendedBlindfold(); selReadChat.value = 'on'; __said.length = 0;
+      speechChat('good luck');
+      window.__hit = [];
+      _botDrawToast('offer', [{ label: 'Accept', fn: () => __hit.push('yes') }, { label: 'Decline', fn: () => __hit.push('no') }]);
+      speechOffer('The bot offers a draw');
+    });
+    assert.deepStrictEqual(await said(), ['Chat: good luck', 'The bot offers a draw. Say accept or decline']);
+    let r = await hear('accept');
+    assert.deepStrictEqual(r.said, ['Accepted']);
+    r = await hear('accept');
+    assert.deepStrictEqual(r.said, []);
+    assert.deepStrictEqual(await page.evaluate(() => __hit), ['yes']);
+  });
+
+  test('a mating move and its result are both said, though the review opens', async () => {
+    await page.evaluate(() => {
+      resetGame(); selVoiceMoves.value = 'off'; saveVoicePrefs();
+      _botMakeMoveRun = async () => {};
+      botActive = true; botPlayerColor = 'white';
+      executeMove(53, 45); executeMove(12, 28); executeMove(54, 38);
+    });
+    await page.waitForTimeout(600);
+    await page.evaluate(() => { __said.length = 0; executeMove(3, 39); });
+    await page.waitForTimeout(900);
+    const got = await page.evaluate(() => ({ said: __said.splice(0), review: inReplay }));
+    assert.strictEqual(got.review, true);
+    assert.match(got.said[0], /checkmate/);
+    assert.match(got.said[1], /Black wins/i);
+    await page.evaluate(() => { _botMakeMoveRun = __run; botActive = false; exitReplay(); resetGame(); });
     assert.deepStrictEqual(errs, []);
   });
 });

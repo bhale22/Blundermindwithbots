@@ -24,6 +24,7 @@ describe('spoken moves', { concurrency: 1 }, () => {
     await page.waitForSelector('#cv');
     await page.waitForTimeout(1600);
     await H.dismissLanding(page);
+    await page.evaluate(() => { selBlindfold.value = 'on'; });
   });
   after(async () => { if (browser) await browser.close(); H.stopServer(server); });
 

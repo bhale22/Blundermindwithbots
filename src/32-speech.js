@@ -50,7 +50,7 @@ function speechAvailable(){
   return typeof window !== 'undefined' && !!window.speechSynthesis &&
          typeof window.SpeechSynthesisUtterance === 'function';
 }
-function speechMode(){ return speechAvailable() ? _speechPref('selSpeech', 'off') : 'off'; }
+function speechMode(){ return !blindfoldOn() ? 'off' : speechAvailable() ? _speechPref('selSpeech', 'off') : 'off'; }
 // ── Which voice ─────────────────────────────────────────────────────────
 // A device's default voice is often its oldest one, so "Automatic" picks the
 // best-sounding English voice by name; the dropdown lists them all.
@@ -102,9 +102,48 @@ function speechSay(text){
   window.speechSynthesis.speak(u);
 }
 
+// Things that happen which are not moves: offers, results, the opponent coming
+// and going. Said to anyone using speech in either direction.
+let _announcing = 0;
+function speechEventsOn(){
+  return speechAvailable() && (speechMode() !== 'off' ||
+    (typeof voiceMode === 'function' && voiceMode() !== 'off'));
+}
+function _speechQueue(text){
+  const u = new SpeechSynthesisUtterance(text);
+  const voice = speechVoice();
+  if(voice) u.voice = voice;
+  u.rate = Number(_speechPref('selSpeechRate', '1.25')) || 1;
+  u.lang = voice ? voice.lang : 'en-US';
+  _announcing++;
+  u.onend = u.onerror = () => { _announcing = Math.max(0, _announcing - 1); };
+  window.speechSynthesis.speak(u);
+}
+function speechEvent(text){ if(speechEventsOn()) _speechQueue(text); }
+// An offer that can be answered by voice (33-voice.js presses the button).
+function speechOffer(text){
+  const answer = typeof voiceMode === 'function' && voiceMode() !== 'off';
+  speechEvent(text + (answer ? '. Say accept or decline' : ''));
+}
+// The result, once a game. Called by the watcher below, and by the review
+// that opens on a finished bot game and clears the result before it looks.
+let _speechTold = '';
+function speechResult(){
+  if(!gameOver || !gameOverMsg) return;
+  const key = gameMovesAlgebraic.length + gameOverMsg, text = speechResultText(gameOverMsg);
+  if(key === _speechTold) return;
+  _speechTold = key;
+  setTimeout(() => speechEvent(text), 20);   // after the move that ended it
+}
+function speechChat(text){
+  if(!blindfoldOn() || !speechAvailable() || _speechPref('selReadChat', 'off') !== 'on') return;
+  _speechQueue('Chat: ' + String(text).slice(0, 200));
+}
+
 // Pieces come back once the game is over, and in review.
+function blindfoldOn(){ return _speechPref('selBlindfold', 'off') === 'on'; }
 function piecesHidden(){
-  return _speechPref('selPieces', 'shown') === 'hidden' && !gameOver && !inReplay;
+  return blindfoldOn() && _speechPref('selPieces', 'shown') === 'hidden' && !gameOver && !inReplay;
 }
 
 // "Opponent's" means moves not made by the person at this screen. With no bot
@@ -126,15 +165,18 @@ function speechOnMove(san, color, passant){
   if(!san) return;
   // A castle's notation has no "+"; say it anyway.
   const check = /^O-O(-O)?$/.test(san) && typeof inCheck === 'function' && inCheck(board, turn);
-  _speechBatch.push({ san, color, passant, check });
+  _speechBatch.push({ san, color, passant, check, live: !inReplay });
   if(_speechBatch.length > 1) return;
   setTimeout(() => {
     const batch = _speechBatch; _speechBatch = [];
     const moves = batch.length > 2 ? batch.slice(-1) : batch;
-    const wanted = moves.filter(m => _speechWanted(m.color));
-    if(!wanted.length || inReplay) return;
+    // Whether it was live when played: the review that opens on a finished bot
+    // game must not swallow the last move.
+    const wanted = moves.filter(m => m.live && _speechWanted(m.color));
+    if(!wanted.length) return;
     // Never fall behind the game: drop what is still waiting to be read.
-    if(window.speechSynthesis.pending) window.speechSynthesis.cancel();
+    // An offer or a chat message still waiting is not dropped.
+    if(window.speechSynthesis.pending && !_announcing) window.speechSynthesis.cancel();
     const style = _speechPref('selSquareNames', 'plain');
     wanted.forEach(m => speechSay((typeof voiceReadback === 'function' && voiceReadback(m.san, m.color)) ||
       (typeof voiceShortReply === 'function' && voiceShortReply(m.san, m.color)) ||
@@ -143,7 +185,7 @@ function speechOnMove(san, color, passant){
 }
 
 // The Hear last move buttons and the R key. Either side's move, whatever the
-// Spoken moves choice: asking is asking.
+// Announce moves choice: asking is asking.
 function speechRepeat(){
   if(!speechAvailable()) return;
   window.speechSynthesis.cancel();
@@ -158,7 +200,7 @@ function syncSpeechButtons(){
   if(el) el.style.display = show ? '' : 'none';
 }
 
-const _SPEECH_PREFS = [['selSpeechRate', 'bm_speechRate'], ['selSpeech', 'bm_speech'], ['selSquareNames', 'bm_squareNames'], ['selPieces', 'bm_pieces']];
+const _SPEECH_PREFS = [['selBlindfold', 'bm_blindfold'], ['selSpeechRate', 'bm_speechRate'], ['selSpeech', 'bm_speech'], ['selSquareNames', 'bm_squareNames'], ['selPieces', 'bm_pieces'], ['selReadChat', 'bm_readChat']];
 function saveSpeechPrefs(changed){
   for(const [id, key] of _SPEECH_PREFS){
     const el = document.getElementById(id);
@@ -168,10 +210,12 @@ function saveSpeechPrefs(changed){
   if(changed === 'pieces'){
     if(typeof clearGhostPieces === 'function') clearGhostPieces();
     render();
+  } else if(changed === 'chat'){
+    if(_speechPref('selReadChat', 'off') === 'on') speechChat('messages will be read aloud');
   } else if(speechMode() !== 'off'){
     // Speaking from the tap itself is also what lets an iPhone talk later.
     window.speechSynthesis.cancel();
-    speechSay(changed === 'names' ? speechText('Nf3', _speechPref('selSquareNames', 'plain')) : 'Spoken moves on');
+    speechSay(changed === 'names' ? speechText('Nf3', _speechPref('selSquareNames', 'plain')) : 'Announcing moves');
   } else if(speechAvailable()){
     window.speechSynthesis.cancel();
   }
@@ -181,6 +225,7 @@ function saveSpeechPrefs(changed){
 // Chrome's UK female, or the nearest one the browser has.
 function useRecommendedBlindfold(){
   const set = (id, v) => { const el = document.getElementById(id); if(el && !el.disabled) el.value = v; };
+  set('selBlindfold', 'on');
   set('selSpeech', 'both');
   set('selSpeechRate', '1.25');
   set('selSquareNames', 'plain');
@@ -210,12 +255,22 @@ function useRecommendedBlindfold(){
 
 // The buttons of the Blindfold & voice window, drawn from the hidden selects.
 function bfSync(){
+  document.getElementById('blindfoldPanel').classList.toggle('bf-off', !blindfoldOn());
   document.querySelectorAll('#blindfoldPanel .bf-seg[data-for]').forEach(box => {
     const el = document.getElementById(box.dataset.for);
     if(!box.children.length) for(const o of el.options){
       const b = document.createElement('button');
       b.type = 'button'; b.dataset.value = o.value; b.textContent = o.text;
-      b.onclick = () => { el.value = o.value; el.dispatchEvent(new Event('change')); bfSync(); };
+      b.onclick = () => {
+        el.value = o.value;
+        // Choosing something to hide, hear or say means wanting it now.
+        const wakes = ['selPieces', 'selSpeech', 'selVoiceMoves', 'selReadChat'].includes(el.id) &&
+          !['shown', 'off'].includes(o.value) && !blindfoldOn();
+        if(wakes) document.getElementById('selBlindfold').value = 'on';
+        el.dispatchEvent(new Event('change'));
+        if(wakes) saveBlindfoldSwitch();
+        bfSync();
+      };
       box.appendChild(b);
     }
     // Always asking leaves nothing for a correction window to do.
@@ -226,13 +281,35 @@ function bfSync(){
     }
   });
 }
-function bfClipInfo(){
-  const pop = document.getElementById('bfClipPop');
+// The one switch over pieces, spoken moves and voice moves. Off leaves every
+// choice as it was, ready for next time.
+function saveBlindfoldSwitch(){
+  const val = id => document.getElementById(id).value;
+  // Switched on with nothing chosen would do nothing at all.
+  if(val('selBlindfold') === 'on' && val('selPieces') === 'shown' &&
+     val('selSpeech') === 'off' && val('selVoiceMoves') === 'off' && val('selReadChat') === 'off'){ useRecommendedBlindfold(); return; }
+  saveVoicePrefs();
+  saveSpeechPrefs('pieces');
+  if(!blindfoldOn() && speechAvailable()) window.speechSynthesis.cancel();
+  bfSync();
+}
+// Before there was a switch, any of the three being set meant it was in use.
+function _blindfoldOldPrefs(){
+  try{
+    if(localStorage.getItem('bm_blindfold')) return;
+    const used = [['bm_pieces', 'shown'], ['bm_speech', 'off'], ['bm_voiceMoves', 'off']]
+      .some(([key, idle]) => (localStorage.getItem(key) || idle) !== idle);
+    if(used) localStorage.setItem('bm_blindfold', 'on');
+  }catch(e){}
+}
+function bfShow(popId, button){
+  const pop = document.getElementById(popId);
   pop.hidden = !pop.hidden;
-  document.getElementById('bfClipInfoBtn').setAttribute('aria-expanded', String(!pop.hidden));
+  button.setAttribute('aria-expanded', String(!pop.hidden));
 }
 
 function initSpeech(){
+  _blindfoldOldPrefs();
   for(const [id, key] of _SPEECH_PREFS){
     const el = document.getElementById(id);
     let v = null; try{ v = localStorage.getItem(key); }catch(e){}
@@ -267,7 +344,8 @@ function initSpeech(){
     if(gameOver === wasOver) return;
     wasOver = gameOver;
     if(_speechPref('selPieces', 'shown') === 'hidden') render();
-    if(gameOver && speechMode() !== 'off' && !inReplay) speechSay(speechResultText(gameOverMsg));
+    speechResult();
+    if(!gameOver && !inReplay && !gameMovesAlgebraic.length) _speechTold = '';
   }, 250);
 }
 

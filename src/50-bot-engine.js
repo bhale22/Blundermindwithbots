@@ -487,6 +487,7 @@ async function botMaybeOfferDraw() {
     _botDrawToast('🤖 The bot offers a draw on Lichess.');
     return;
   }
+  if (typeof speechOffer === 'function') speechOffer('The bot offers a draw');
   _botDrawToast('🤖 The bot offers a draw.', [
     { label: 'Accept ½-½', fn: _botAgreeDraw },
     { label: 'Decline', fn: () => {} },

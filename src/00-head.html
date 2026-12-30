@@ -3398,9 +3398,12 @@ body.pro-mode #chatBox #chatInput{ color:var(--pt1); }
 .bf-cols section{border:1px solid var(--border);border-radius:calc(12px * var(--bf));padding:calc(4px * var(--bf)) calc(16px * var(--bf)) calc(12px * var(--bf));min-width:0;}
 #blindfoldPanel h3{font-size:calc(19px * var(--bf));text-transform:uppercase;letter-spacing:0.06em;margin:calc(12px * var(--bf)) 0 0;}
 .bf-row{padding:calc(10px * var(--bf)) 0;}
-.bf-rec{display:flex;align-items:center;justify-content:space-between;gap:calc(16px * var(--bf));}
-.bf-rec .bf-lbl{margin:0;}
-.bf-rec .bf-seg{flex:0 0 calc(200px * var(--bf));}
+.bf-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:calc(12px * var(--bf)) calc(16px * var(--bf));}
+.bf-pair{display:flex;align-items:center;gap:calc(14px * var(--bf));}
+.bf-pair .bf-lbl{margin:0;}
+.bf-pair .bf-seg{flex-wrap:nowrap;}
+.bf-pair .bf-seg button{min-width:calc(100px * var(--bf));}
+#blindfoldPanel.bf-off .bf-cols .bf-lbl,#blindfoldPanel.bf-off .bf-cols .bf-seg,#blindfoldPanel.bf-off #selVoice{opacity:0.5;}
 .bf-lbl{font-size:calc(21px * var(--bf));font-weight:700;margin-bottom:calc(8px * var(--bf));}
 .bf-sub{display:block;font-size:calc(16px * var(--bf));font-weight:400;}
 .bf-seg{display:flex;flex-wrap:wrap;gap:calc(8px * var(--bf));}
@@ -3415,6 +3418,10 @@ body.pro-mode #chatBox #chatInput{ color:var(--pt1); }
 .bf-pop,.bf-note{font-size:calc(18px * var(--bf));line-height:1.45;margin-top:calc(8px * var(--bf));}
 .bf-pop{padding:calc(14px * var(--bf)) calc(16px * var(--bf));border:1px solid var(--text-secondary);border-radius:calc(10px * var(--bf));}
 .bf-pop a{color:inherit;font-weight:700;}
+.bf-pop dt{font-weight:700;margin-top:calc(8px * var(--bf));}
+.bf-pop dt:first-child{margin-top:0;}
+.bf-pop dd{margin:0;}
+.bf-pop[hidden]{display:none;}
 @media(max-width:760px){
   #blindfoldPanel{--bf:0.78;width:96vw;}
   #blindfoldPanel .panel-title{font-size:19px;white-space:nowrap;}
@@ -3975,7 +3982,7 @@ body.pro-mode #chatBox #chatInput{ color:var(--pt1); }
       <div class="pb-chip-mount" id="chipMountW"></div>
     </div>
 
-    <!-- Shown only while Spoken moves is on. Under the board, so it never moves it. -->
+    <!-- Shown only while Announce moves is on. Under the board, so it never moves it. -->
     <button type="button" class="gbtn" id="speechRepeatBtn" onclick="speechRepeat()" style="display:none;flex:0 0 auto;align-self:center;width:auto;min-height:0;padding:6px 14px;font-size:13px;" title="Hear the last move again (R)">🔊 Hear last move</button>
     <div id="voiceStatus" role="status" aria-live="polite" onclick="voiceStart()" style="display:none;align-self:center;font-size:17px;font-weight:700;color:#111;background:#fff;border:2px solid #333;border-radius:8px;cursor:pointer;padding:6px 14px;margin:4px 0;text-align:center;"></div>
 
@@ -5512,9 +5519,16 @@ body.pro-mode #chatBox #chatInput{ color:var(--pt1); }
     <!-- Blindfold play (32-speech.js) and voice moves (33-voice.js), Dec 2026.
          The hidden selects hold the values; bfSync() draws a button for each
          option, so every choice is named and easy to press. -->
-    <div class="bf-row bf-rec">
-      <div class="bf-lbl">Recommended Blindfold Settings</div>
-      <div class="bf-seg"><button type="button" id="btnBlindfoldRecommended" onclick="useRecommendedBlindfold()">Reset</button></div>
+    <div class="bf-row bf-top">
+      <div class="bf-pair bf-master">
+        <div class="bf-lbl">Blindfold &amp; voice</div>
+        <div class="bf-seg" data-for="selBlindfold" role="group" aria-label="Blindfold and voice"></div>
+        <select id="selBlindfold" onchange="saveBlindfoldSwitch()" hidden><option value="on">On</option><option value="off" selected>Off</option></select>
+      </div>
+      <div class="bf-pair">
+        <div class="bf-lbl">Recommended settings:</div>
+        <div class="bf-seg"><button type="button" id="btnBlindfoldRecommended" onclick="useRecommendedBlindfold()">Reset</button></div>
+      </div>
     </div>
     <div class="bf-note" id="bfRecommendedNote" role="status" style="display:none;"></div>
     <div class="bf-cols">
@@ -5526,14 +5540,16 @@ body.pro-mode #chatBox #chatInput{ color:var(--pt1); }
         <select id="selPieces" onchange="saveSpeechPrefs('pieces')" hidden><option value="shown">Shown</option><option value="hidden">Hidden until game end</option></select>
       </div>
       <div class="bf-row">
-        <div class="bf-lbl">Spoken moves<span class="bf-sub">Recommended: Both sides</span></div>
-        <div class="bf-seg" data-for="selSpeech" role="group" aria-label="Spoken moves"></div>
+        <div class="bf-lbl">Announce moves<span class="bf-sub">Recommended: Both sides</span></div>
+        <div class="bf-seg" data-for="selSpeech" role="group" aria-label="Announce moves"></div>
         <select id="selSpeech" onchange="saveSpeechPrefs('mode')" hidden><option value="off">Off</option><option value="opponent">Opponent's</option><option value="both">Both sides</option></select>
       </div>
       <div class="bf-row">
-        <div class="bf-lbl">Voice moves<span class="bf-sub">Say your moves</span></div>
-        <div class="bf-seg" data-for="selVoiceMoves" role="group" aria-label="Voice moves"></div>
+        <div class="bf-lbl">Move by voice<span class="bf-sub">Say your moves</span></div>
+        <div class="bf-seg" data-for="selVoiceMoves" role="group" aria-label="Move by voice"></div>
         <select id="selVoiceMoves" onchange="saveVoicePrefs()" hidden><option value="off">Off</option><option value="on">On</option></select>
+        <div class="bf-seg"><button type="button" id="bfKeyBtn" aria-expanded="false" onclick="bfShow('bfKey',this)">What can I say?</button></div>
+        <dl class="bf-pop" id="bfKey" hidden><dt>A move</dt><dd>“e four” · “knight f three” · “pawn to d four” · “e two to e four”</dd><dt>A capture</dt><dd>“knight takes e five” · “knight takes queen” · “takes queen” · “e takes d five”</dd><dt>Just take</dt><dd>“take” or “recapture” takes back on the square just played</dd><dt>Castling</dt><dd>“castle king side” · “short castle” · “castle queen side” · “long castle”</dd><dt>Two pieces can go there</dt><dd>“queen’s knight to d two” · “knight g to e two” · or answer the question with “g” or “from g one”</dd><dt>Promoting</dt><dd>“e eight” makes a queen · “e eight knight”</dd><dt>Easier letters</dt><dd>“alpha, bravo, charlie, delta, echo…” or “anna, bella, caesar, david, eva…”</dd><dt>Fixing a move</dt><dd>“no” · “no, delta four” · “cancel” · “repeat”</dd><dt>Answering</dt><dd>“yes” · “no” when asked to confirm</dd><dt>Ahead of time</dt><dd>On their turn: “if e five then knight f three” · “if takes then take”</dd><dt>Game</dt><dd>“resign” · “offer a draw” · “accept” · “decline”</dd></dl>
       </div>
       <div class="bf-row">
         <div class="bf-lbl">Confirm<span class="bf-sub">Ask “yes?” before playing</span></div>
@@ -5563,10 +5579,15 @@ body.pro-mode #chatBox #chatInput{ color:var(--pt1); }
         <select id="selSquareNames" onchange="saveSpeechPrefs('names')" hidden><option value="plain">E 4</option><option value="nato">Echo 4</option><option value="anna">Eva 4</option></select>
       </div>
       <div class="bf-row">
+        <div class="bf-lbl">Read chat aloud<span class="bf-sub">2-player games</span></div>
+        <div class="bf-seg" data-for="selReadChat" role="group" aria-label="Read chat aloud"></div>
+        <select id="selReadChat" onchange="saveSpeechPrefs('chat')" hidden><option value="off" selected>Off</option><option value="on">On</option></select>
+      </div>
+      <div class="bf-row">
         <div class="bf-lbl">Save voice clips</div>
         <div class="bf-seg" data-for="selVoiceClips" role="group" aria-label="Save voice clips"></div>
         <select id="selVoiceClips" onchange="saveVoicePrefs()" hidden><option value="no">Don't save</option><option value="save">Save</option></select>
-        <div class="bf-seg"><button type="button" onclick="voiceDownloadClips()">⬇ Download</button><button type="button" class="bf-info" id="bfClipInfoBtn" aria-label="About voice clips" aria-expanded="false" onclick="bfClipInfo()">i</button></div>
+        <div class="bf-seg"><button type="button" onclick="voiceDownloadClips()">⬇ Download</button><button type="button" class="bf-info" id="bfClipInfoBtn" aria-label="About voice clips" aria-expanded="false" onclick="bfShow('bfClipPop',this)">i</button></div>
         <div class="bf-pop" id="bfClipPop" hidden>If voice commands are not working well, choose <b>Save</b>, play a game, press <b>Download</b>, and email me the file so I can find the problem: <a href="mailto:contact@blundermindchess.com">contact@blundermindchess.com</a></div>
       </div>
     </section>
