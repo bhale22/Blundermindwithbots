@@ -4459,7 +4459,8 @@ async function _botMakeMoveRun() {
   // a restarted game sets it right back to true).
   const _myGen = _botGameGen;
 
-  const _botMoveStartMs = Date.now(); // for inference-time accounting
+  // (for inference-time accounting; a voice correction window already counts)
+  const _botMoveStartMs = Date.now() - (typeof voiceThinkCredit === 'function' ? voiceThinkCredit() : 0);
   lastBotMoveDetail = '';              // each path below names itself
   if (typeof sfTurnChecks !== 'undefined') sfTurnChecks = [];   // this turn's engine checks
   // Real move counters, not the frozen "0 1": halfmoveClock is maintained by

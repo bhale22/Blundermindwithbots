@@ -244,16 +244,23 @@ function voiceDecide({ heard, legal, phonetic, second, probs }){
 let _voice = { model:null, loading:false, stream:null, ctx:null, node:null, rec:null, key:'',
   phrases:null, legal:[], pending:null, chunks:[], quietUntil:0, note:'', partial:'', partialAt:0, pre:null, armed:null, take:null, asking:null, hold:null };
 
-const _VOICE_PREFS = [['selVoiceMoves', 'bm_voiceMoves'], ['selVoiceDelay', 'bm_voiceDelay'], ['selVoiceClips', 'bm_voiceClips']];
-function voiceMode(){ return _speechPref('selVoiceMoves', 'off'); }
-// "Play what it hears" says the move, then waits this long to be corrected.
-function voiceDelay(){ return voiceMode() === 'never' ? (Number(_speechPref('selVoiceDelay', '3')) || 0) * 1000 : 0; }
-// "At once, bot waits": played straight away, and the bot's reply is held this
-// long so that "no, delta four" can still change it.
-function voiceHoldMs(){
-  const m = voiceMode() === 'never' && /^hold(\d+)$/.exec(_speechPref('selVoiceDelay', '3'));
-  return m ? Number(m[1]) * 1000 : 0;
+const _VOICE_PREFS = [['selVoiceMoves', 'bm_voiceMoves'], ['selVoiceConfirm', 'bm_voiceConfirm'], ['selVoiceDelay', 'bm_voiceDelay'], ['selVoiceClips', 'bm_voiceClips']];
+// 'off', or how moves are confirmed: 'never', 'always', 'unsure'.
+function voiceMode(){
+  if(_speechPref('selVoiceMoves', 'off') !== 'on') return 'off';
+  const c = _speechPref('selVoiceConfirm', 'off');
+  return c === 'off' ? 'never' : c;
 }
+// The correction window, for a move that was not confirmed with a "yes".
+function _voiceWindowMs(){
+  return voiceMode() === 'never' || voiceMode() === 'unsure' ? (Number(_speechPref('selVoiceDelay', '3')) || 0) * 1000 : 0;
+}
+function _voiceVsBot(){ return typeof botActive !== 'undefined' && !!botActive; }
+// Without a bot the move waits out the window before it is played. Against a
+// bot it is played at once and the reply is held, so "no, delta four" can still
+// change it.
+function voiceDelay(){ return _voiceVsBot() ? 0 : _voiceWindowMs(); }
+function voiceHoldMs(){ return _voiceVsBot() ? _voiceWindowMs() : 0; }
 
 // Your own turn, on a board where the move is yours to make. Not two-player or
 // Lichess: what Maia adds would be help against a person.
@@ -512,6 +519,10 @@ function _voiceCountdown(){
 // Bot games only: there is nobody to be unfair to. It is not a takeback and
 // does not count as one.
 function voiceHoldBot(){ return !!_voice.hold; }
+// The bot's think time counts from the player's move, so the wait is not added
+// on top of it. Taken once, by the turn that follows a release.
+let _voiceCredit = 0;
+function voiceThinkCredit(){ const ms = _voiceCredit; _voiceCredit = 0; return ms; }
 // Called before the move is made, so the bot is held from the first moment.
 function _voiceHoldStart(){
   const ms = voiceHoldMs();
@@ -519,7 +530,7 @@ function _voiceHoldStart(){
   const live = clockActive && _clockAnchorMs
     ? Math.max(0, _clockAnchorSec - Math.floor((Date.now() - _clockAnchorMs) / 1000))
     : (turn === 'w' ? clockTimeW : clockTimeB);
-  _voice.hold = { ms, due:Date.now() + ms, ply:gameMovesAlgebraic.length + 1, gen:_botGameGen,
+  _voice.hold = { ms, at:Date.now(), due:Date.now() + ms, ply:gameMovesAlgebraic.length + 1, gen:_botGameGen,
     color:turn, clock:live, legal:_voice.legal, phrases:_voice.phrases };
 }
 function _voiceHoldTick(){
@@ -533,9 +544,13 @@ function _voiceHoldTick(){
   if(Date.now() >= H.due) _voiceRelease();
 }
 function _voiceRelease(){
-  if(!_voice.hold) return;
+  const H = _voice.hold;
+  if(!H) return;
   _voice.hold = null;
-  if(botOnMove() && !(botActivePremove && botPremoveTryFire())) botMakeMove();
+  if(botOnMove() && !(botActivePremove && botPremoveTryFire())){
+    _voiceCredit = Date.now() - H.at;
+    botMakeMove();
+  }
 }
 // The move comes off and the clock goes back, so the increment is not paid twice.
 function _voiceUndo(){
@@ -648,7 +663,7 @@ async function _voiceHeard(result){
 
   if(_voice.pending){
     const P = _voice.pending;
-    if(text === 'yes'){ _voicePlay(P.order[P.i], P); return; }
+    if(text === 'yes'){ P.confirmed = true; _voicePlay(P.order[P.i], P); return; }
     if(text === 'repeat'){
       if(P.delay) _voiceOffer(P, P.delay); else _voiceAsk(P, P.order[P.i], '?');
       return;
@@ -697,7 +712,7 @@ async function _voiceHeard(result){
   const which = heard.length > 1;
   // With two pieces to choose from, the question has to say which one.
   if(!which) entry.said = text;
-  if(voiceDelay() && !which) _voiceOffer(entry, voiceDelay());
+  if(voiceDelay() && !which && !(voiceMode() === 'unsure' && d.ask)) _voiceOffer(entry, voiceDelay());
   else if(voiceMode() === 'always' || (voiceMode() === 'unsure' && d.ask) || which){
     if(which) entry.pick = voicePickers(heard);
     _voice.pending = entry;
@@ -710,7 +725,7 @@ function _voicePlay(move, entry){
   if(entry.key !== positionKey(board, turn, castling, epSq) || !voiceTurnOpen()) return;
   _voiceLog(entry, move.san);
   const color = turn;
-  _voiceHoldStart();
+  if(!entry.confirmed) _voiceHoldStart();
   const echo = entry.said && voiceEcho(entry.said, move, _voice.phrases);
   // After a countdown it has been said already.
   if(entry.delay){ if(_speechWanted(color)) _voice.readback = { san: move.san, color, text: ' ' }; }
@@ -824,7 +839,19 @@ function saveVoicePrefs(){
   else voiceStart();
 }
 
+// Choices saved before Voice moves and Confirm were two settings.
+function _voiceOldPrefs(){
+  try{
+    const moves = localStorage.getItem('bm_voiceMoves'), delay = localStorage.getItem('bm_voiceDelay') || '';
+    if(['always', 'unsure', 'never'].includes(moves)){
+      localStorage.setItem('bm_voiceMoves', 'on');
+      localStorage.setItem('bm_voiceConfirm', moves === 'never' ? 'off' : moves);
+    }
+    if(delay.startsWith('hold')) localStorage.setItem('bm_voiceDelay', delay.slice(4));
+  }catch(e){}
+}
 function initVoice(){
+  _voiceOldPrefs();
   for(const [id, key] of _VOICE_PREFS){
     const el = document.getElementById(id);
     let v = null; try{ v = localStorage.getItem(key); }catch(e){}

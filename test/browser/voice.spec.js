@@ -24,6 +24,7 @@ describe('voice moves', { concurrency: 1 }, () => {
     await page.waitForSelector('#cv');
     await page.waitForTimeout(1600);
     await H.dismissLanding(page);
+    await page.evaluate(() => { selVoiceDelay.value = '0'; });
   });
   after(async () => { if (browser) await browser.close(); H.stopServer(server); });
 
@@ -46,7 +47,7 @@ describe('voice moves', { concurrency: 1 }, () => {
   });
 
   test('a clear move plays; a doubtful one is asked, and can be refused', async () => {
-    await page.evaluate(() => { selVoiceMoves.value = 'unsure'; });
+    await page.evaluate(() => { selVoiceMoves.value = 'on'; selVoiceConfirm.value = 'unsure'; });
     let r = await hear('knight f three');
     assert.deepStrictEqual(r.moves, ['Nf3']);
     r = await hear('e five');
@@ -63,7 +64,7 @@ describe('voice moves', { concurrency: 1 }, () => {
   });
 
   test('"ask before every move" waits for yes', async () => {
-    await page.evaluate(() => { resetGame(); selVoiceMoves.value = 'always'; });
+    await page.evaluate(() => { resetGame(); selVoiceMoves.value = 'on'; selVoiceConfirm.value = 'always'; });
     let r = await hear('knight f three');
     assert.deepStrictEqual(r.moves, []);
     r = await hear('yes');
@@ -72,7 +73,7 @@ describe('voice moves', { concurrency: 1 }, () => {
 
   test('"take" recaptures, and a recapture in reply is read as "Take"', async () => {
     await page.evaluate(() => {
-      resetGame(); selVoiceMoves.value = 'unsure'; selSpeech.value = 'opponent';
+      resetGame(); selVoiceMoves.value = 'on'; selVoiceConfirm.value = 'unsure'; selSpeech.value = 'opponent';
       botActive = false;
       for (const [a, b] of [['e2', 'e4'], ['d7', 'd5']]) tryCommit(fileRankToSq(a), fileRankToSq(b));
       __said.length = 0;
@@ -86,7 +87,7 @@ describe('voice moves', { concurrency: 1 }, () => {
 
   test('a conditional premove plays only if they play that move', async () => {
     const run = (their) => page.evaluate(async (their) => {
-      resetGame(); selVoiceMoves.value = 'unsure';
+      resetGame(); selVoiceMoves.value = 'on'; selVoiceConfirm.value = 'unsure';
       for (const [a, b] of [['e2', 'e4'], ['d7', 'd5']]) tryCommit(fileRankToSq(a), fileRankToSq(b));
       // Our move made, theirs to come: the lists a premove is heard against.
       tryCommit(fileRankToSq('b1'), fileRankToSq('c3'));
@@ -103,7 +104,7 @@ describe('voice moves', { concurrency: 1 }, () => {
 
   test('two knights: asked, then picked by name', async () => {
     await page.evaluate(() => {
-      resetGame(); selVoiceMoves.value = 'never'; selVoiceDelay.value = '0'; selSpeech.value = 'off'; _voice.key = null;
+      resetGame(); selVoiceMoves.value = 'on'; selVoiceConfirm.value = 'off'; selVoiceDelay.value = '0'; selSpeech.value = 'off'; _voice.key = null;
       for (const [a, b] of [['d2', 'd4'], ['d7', 'd5'], ['g1', 'f3'], ['g8', 'f6']]) tryCommit(fileRankToSq(a), fileRankToSq(b));
       __said.length = 0;
     });
@@ -128,7 +129,7 @@ describe('voice moves', { concurrency: 1 }, () => {
   });
 
   test('a half-understood phrase plays nothing', async () => {
-    await page.evaluate(() => { resetGame(); selVoiceMoves.value = 'unsure'; selSpeech.value = 'off'; __said.length = 0; });
+    await page.evaluate(() => { resetGame(); selVoiceMoves.value = 'on'; selVoiceConfirm.value = 'unsure'; selSpeech.value = 'off'; __said.length = 0; });
     const r = await hear('[unk] c four');
     assert.deepStrictEqual(r.moves, []);
     assert.deepStrictEqual(r.said, ['Say that again']);
@@ -136,7 +137,7 @@ describe('voice moves', { concurrency: 1 }, () => {
   });
 
   test('play after a pause: said first, played later, and it can be changed or stopped', async () => {
-    await page.evaluate(() => { resetGame(); botActive = false; selSpeech.value = 'off'; selVoiceMoves.value = 'never'; selVoiceDelay.value = '2'; __said.length = 0; });
+    await page.evaluate(() => { resetGame(); botActive = false; selSpeech.value = 'off'; selVoiceMoves.value = 'on'; selVoiceConfirm.value = 'off'; selVoiceDelay.value = '2'; __said.length = 0; });
     let r = await hear('d four');
     assert.deepStrictEqual(r.said, ['D four']);
     assert.deepStrictEqual(r.moves, []);
@@ -157,7 +158,7 @@ describe('voice moves', { concurrency: 1 }, () => {
 
   test('at once, bot waits: the reply is held, and "no, delta four" changes the move', async () => {
     await page.evaluate(() => {
-      resetGame(); selSpeech.value = 'off'; selVoiceMoves.value = 'never'; selVoiceDelay.value = 'hold3';
+      resetGame(); selSpeech.value = 'off'; selVoiceMoves.value = 'on'; selVoiceConfirm.value = 'off'; selVoiceDelay.value = '3';
       botActive = true; botPlayerColor = 'white'; _voice.key = null;
       window.__ran = 0; window.__run = _botMakeMoveRun; _botMakeMoveRun = async () => { __ran++; };
       __said.length = 0;
@@ -187,8 +188,24 @@ describe('voice moves', { concurrency: 1 }, () => {
     assert.strictEqual(await shot(), blank);
     await page.evaluate(() => { selSq = -1; useRecommendedBlindfold(); });
     assert.notStrictEqual(await shot(), blank);
-    const got = await page.evaluate(() => [selSpeech, selSpeechRate, selSquareNames, selVoiceMoves, selVoiceDelay, selVoiceClips, selPieces].map((e) => e.value));
-    assert.deepStrictEqual(got, ['both', '1.25', 'plain', 'never', 'hold3', 'no', 'shown']);
+    const got = await page.evaluate(() => [selSpeech, selSpeechRate, selSquareNames, selVoiceMoves, selVoiceConfirm, selVoiceDelay, selVoiceClips, selPieces].map((e) => e.value));
+    assert.deepStrictEqual(got, ['both', '1.25', 'plain', 'on', 'off', '3', 'no', 'shown']);
     await page.evaluate(() => { selVoiceMoves.value = 'off'; saveVoicePrefs(); resetGame(); });
+  });
+
+  test('the window buttons set the values, and old saved choices carry over', async () => {
+    await page.evaluate(() => { openPanel('blindfoldPanel'); });
+    await page.click('[data-for=selVoiceConfirm] [data-value=always]');
+    assert.strictEqual(await page.isDisabled('[data-for=selVoiceDelay] [data-value="5"]'), true);
+    await page.click('[data-for=selVoiceConfirm] [data-value=off]');
+    await page.click('[data-for=selVoiceDelay] [data-value="5"]');
+    assert.strictEqual(await page.evaluate(() => localStorage.getItem('bm_voiceDelay')), '5');
+    const got = await page.evaluate(() => {
+      localStorage.setItem('bm_voiceMoves', 'never'); localStorage.setItem('bm_voiceDelay', 'hold3'); _voiceOldPrefs();
+      return ['bm_voiceMoves', 'bm_voiceConfirm', 'bm_voiceDelay'].map((k) => localStorage.getItem(k));
+    });
+    assert.deepStrictEqual(got, ['on', 'off', '3']);
+    await page.evaluate(() => closeAllPanels());
+    assert.deepStrictEqual(errs, []);
   });
 });

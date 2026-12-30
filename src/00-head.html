@@ -240,7 +240,6 @@ canvas{
   flex-wrap:wrap;
   flex-shrink:0;
 }
-.bf-note{font-size:12px;line-height:1.4;color:var(--text-primary);padding:2px 0 8px;}
 .s-row:first-child{border-top:0.5px solid var(--border2);}
 .s-lbl{font-size:8.5px;color:var(--text-dim);text-transform:uppercase;letter-spacing:0.06em;white-space:nowrap;}
 .s-row label{font-size:9px;color:var(--text-secondary);display:flex;align-items:center;gap:3px;cursor:pointer;}
@@ -3383,6 +3382,46 @@ body.pro-mode #chatBox #chatInput{ color:var(--pt1); }
   body.pro-mode #proNotationCard.open .pro-note-caret{ transform:rotate(180deg);margin-left:auto; }
   body.pro-mode #proNotationCard.open #proMoves{ display:block; }
 }
+/* Blindfold & voice: a centred window, two columns in a browser and one on a
+   phone. Every size is a multiple of --bf, so one number resizes the lot. */
+#blindfoldPanel{--bf:0.5;display:none;top:0;bottom:0;left:0;right:0;margin:auto;
+  width:min(calc(1180px * var(--bf)),96vw);height:fit-content;max-height:94vh;
+  border:1px solid var(--border);border-radius:calc(16px * var(--bf));transition:none;
+  box-shadow:0 20px 60px rgba(0,0,0,0.45);}
+#blindfoldPanel.open{display:flex;}
+#blindfoldPanel .panel-header{padding:calc(16px * var(--bf)) calc(24px * var(--bf));}
+#blindfoldPanel .panel-title{font-size:calc(28px * var(--bf));font-weight:700;}
+#blindfoldPanel .panel-close{font-size:calc(26px * var(--bf));width:calc(52px * var(--bf));height:calc(52px * var(--bf));}
+#blindfoldPanel .panel-body{padding:calc(14px * var(--bf)) calc(24px * var(--bf)) calc(20px * var(--bf));overflow-y:auto;color:var(--text-primary);}
+.beta-pill{display:inline-block;margin-left:calc(12px * var(--bf));padding:calc(6px * var(--bf)) calc(22px * var(--bf));border-radius:999px;background:#1e7f3c;color:#fff;font-size:calc(22px * var(--bf));font-weight:800;letter-spacing:0.08em;vertical-align:middle;}
+.bf-cols{display:grid;grid-template-columns:1fr 1fr;gap:calc(18px * var(--bf));}
+.bf-cols section{border:1px solid var(--border);border-radius:calc(12px * var(--bf));padding:calc(4px * var(--bf)) calc(16px * var(--bf)) calc(12px * var(--bf));min-width:0;}
+#blindfoldPanel h3{font-size:calc(19px * var(--bf));text-transform:uppercase;letter-spacing:0.06em;margin:calc(12px * var(--bf)) 0 0;}
+.bf-row{padding:calc(10px * var(--bf)) 0;}
+.bf-rec{display:flex;align-items:center;justify-content:space-between;gap:calc(16px * var(--bf));}
+.bf-rec .bf-lbl{margin:0;}
+.bf-rec .bf-seg{flex:0 0 calc(200px * var(--bf));}
+.bf-lbl{font-size:calc(21px * var(--bf));font-weight:700;margin-bottom:calc(8px * var(--bf));}
+.bf-sub{display:block;font-size:calc(16px * var(--bf));font-weight:400;}
+.bf-seg{display:flex;flex-wrap:wrap;gap:calc(8px * var(--bf));}
+.bf-seg ~ .bf-seg{margin-top:calc(8px * var(--bf));}
+.bf-seg button,#selVoice{min-height:calc(56px * var(--bf));font:600 calc(19px * var(--bf)) var(--pfu,system-ui),sans-serif;background:var(--bg-panel);color:var(--text-primary);border:1px solid var(--text-secondary);border-radius:calc(10px * var(--bf));cursor:pointer;}
+.bf-seg button{flex:1 1 0;min-width:max-content;padding:0 calc(14px * var(--bf));}
+.bf-seg button[aria-pressed="true"]{background:var(--text-primary);border-color:var(--text-primary);color:var(--bg-panel);}
+.bf-seg button[aria-pressed="true"]::before{content:"✓ ";}
+.bf-seg button:disabled{opacity:0.35;cursor:default;}
+.bf-seg button.bf-info{flex:0 0 calc(56px * var(--bf));min-width:0;padding:0;border-radius:50%;font:800 calc(26px * var(--bf)) Georgia,serif;}
+#selVoice{width:100%;padding:0 calc(10px * var(--bf));}
+.bf-pop,.bf-note{font-size:calc(18px * var(--bf));line-height:1.45;margin-top:calc(8px * var(--bf));}
+.bf-pop{padding:calc(14px * var(--bf)) calc(16px * var(--bf));border:1px solid var(--text-secondary);border-radius:calc(10px * var(--bf));}
+.bf-pop a{color:inherit;font-weight:700;}
+@media(max-width:760px){
+  #blindfoldPanel{--bf:0.78;width:96vw;}
+  #blindfoldPanel .panel-title{font-size:19px;white-space:nowrap;}
+  .bf-cols{display:block;}
+  .bf-cols section{border:none;padding:0;}
+  #blindfoldPanel h3{display:none;}
+}
 </style>
 </head>
 <body>
@@ -5464,91 +5503,74 @@ body.pro-mode #chatBox #chatInput{ color:var(--pt1); }
 <!-- Blindfold play and voice, in a panel of their own: the Plain Board has a
      button for it beside Set up a position, the Visualization Board reaches it
      from Board settings. -->
-<div class="slide-panel" id="blindfoldPanel">
+<div class="slide-panel" id="blindfoldPanel" role="dialog" aria-label="Blindfold and voice settings">
   <div class="panel-header">
-    <span class="panel-title">🎧 Blindfold &amp; voice</span>
-    <button class="panel-close" onclick="closeAllPanels()">✕</button>
+    <span class="panel-title">🎧 Blindfold &amp; voice <span class="beta-pill">BETA</span></span>
+    <button class="panel-close" onclick="closeAllPanels()" aria-label="Close">✕</button>
   </div>
   <div class="panel-body">
-      <div class="bf-note"><b>Beta:</b> voice and blindfold play are still being tested.</div>
-      <button type="button" class="gbtn" id="btnBlindfoldRecommended" onclick="useRecommendedBlindfold()" style="width:100%;padding:7px 8px;font-size:12px;margin-bottom:4px;">Recommended settings</button>
-      <div class="bf-note" id="bfRecommendedNote" role="status" style="display:none;"></div>
-      <!-- Blindfold play (32-speech.js, Dec 2026). -->
-      <div class="s-row">
-        <span class="s-lbl">🗣 Spoken moves:</span>
-        <span class="s-spacer"></span>
-        <select id="selSpeech" onchange="saveSpeechPrefs('mode')" aria-label="Spoken moves">
-          <option value="off">Off</option>
-          <option value="opponent">Opponent's moves</option>
-          <option value="both">Both sides</option>
-        </select>
+    <!-- Blindfold play (32-speech.js) and voice moves (33-voice.js), Dec 2026.
+         The hidden selects hold the values; bfSync() draws a button for each
+         option, so every choice is named and easy to press. -->
+    <div class="bf-row bf-rec">
+      <div class="bf-lbl">Recommended Blindfold Settings</div>
+      <div class="bf-seg"><button type="button" id="btnBlindfoldRecommended" onclick="useRecommendedBlindfold()">Reset</button></div>
+    </div>
+    <div class="bf-note" id="bfRecommendedNote" role="status" style="display:none;"></div>
+    <div class="bf-cols">
+    <section>
+      <h3>Playing</h3>
+      <div class="bf-row">
+        <div class="bf-lbl">Pieces</div>
+        <div class="bf-seg" data-for="selPieces" role="group" aria-label="Pieces"></div>
+        <select id="selPieces" onchange="saveSpeechPrefs('pieces')" hidden><option value="shown">Shown</option><option value="hidden">Hidden until game end</option></select>
       </div>
-      <div class="s-row">
-        <span class="s-lbl">Voice:</span>
-        <span class="s-spacer"></span>
-        <select id="selVoice" onchange="saveSpeechVoice()" aria-label="Voice for spoken moves" style="max-width:190px;">
-          <option value="">Automatic</option>
-        </select>
+      <div class="bf-row">
+        <div class="bf-lbl">Spoken moves<span class="bf-sub">Recommended: Both sides</span></div>
+        <div class="bf-seg" data-for="selSpeech" role="group" aria-label="Spoken moves"></div>
+        <select id="selSpeech" onchange="saveSpeechPrefs('mode')" hidden><option value="off">Off</option><option value="opponent">Opponent's</option><option value="both">Both sides</option></select>
       </div>
-      <div class="s-row">
-        <span class="s-lbl">Speech speed:</span>
-        <span class="s-spacer"></span>
-        <select id="selSpeechRate" onchange="saveSpeechPrefs('names')" aria-label="Speech speed">
-          <option value="1">Normal</option>
-          <option value="1.25" selected>Fast</option>
-          <option value="1.6">Very fast</option>
-        </select>
+      <div class="bf-row">
+        <div class="bf-lbl">Voice moves<span class="bf-sub">Say your moves</span></div>
+        <div class="bf-seg" data-for="selVoiceMoves" role="group" aria-label="Voice moves"></div>
+        <select id="selVoiceMoves" onchange="saveVoicePrefs()" hidden><option value="off">Off</option><option value="on">On</option></select>
       </div>
-      <div class="s-row">
-        <span class="s-lbl">Spoken square names:</span>
-        <span class="s-spacer"></span>
-        <select id="selSquareNames" onchange="saveSpeechPrefs('names')" aria-label="Spoken square names">
-          <option value="plain">E 4</option>
-          <option value="nato">Echo 4</option>
-          <option value="anna">Eva 4</option>
-        </select>
+      <div class="bf-row">
+        <div class="bf-lbl">Confirm<span class="bf-sub">Ask “yes?” before playing</span></div>
+        <div class="bf-seg" data-for="selVoiceConfirm" role="group" aria-label="Confirm"></div>
+        <select id="selVoiceConfirm" onchange="saveVoicePrefs()" hidden><option value="off">Off</option><option value="always">Always</option><option value="unsure">If sounds alike</option></select>
       </div>
-      <!-- Voice moves (33-voice.js, Dec 2026). -->
-      <div class="s-row">
-        <span class="s-lbl">🎤 Voice moves:</span>
-        <span class="s-spacer"></span>
-        <select id="selVoiceMoves" onchange="saveVoicePrefs()" aria-label="Voice moves" style="max-width:190px;">
-          <option value="off">Off</option>
-          <option value="always">Ask before every move</option>
-          <option value="unsure">Ask only when unsure</option>
-          <option value="never">Play what it hears</option>
-        </select>
+      <div class="bf-row">
+        <div class="bf-lbl">Correction window<span class="bf-sub">Seconds to say “no” until move is committed</span></div>
+        <div class="bf-seg" data-for="selVoiceDelay" role="group" aria-label="Correction window in seconds"></div>
+        <select id="selVoiceDelay" onchange="saveVoicePrefs()" hidden><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3" selected>3</option><option value="4">4</option><option value="5">5</option></select>
       </div>
-      <div class="s-row">
-        <span class="s-lbl">Move plays after:</span>
-        <span class="s-spacer"></span>
-        <select id="selVoiceDelay" onchange="saveVoicePrefs()" aria-label="With Play what it hears, how long to wait before playing">
-          <option value="0">At once</option>
-          <option value="hold3">At once, bot waits 3 s</option>
-          <option value="hold5">At once, bot waits 5 s</option>
-          <option value="2">2 seconds</option>
-          <option value="3" selected>3 seconds</option>
-          <option value="4">4 seconds</option>
-          <option value="5">5 seconds</option>
-        </select>
+    </section>
+    <section>
+      <h3>Sound and troubleshooting</h3>
+      <div class="bf-row">
+        <div class="bf-lbl">Voice</div>
+        <select id="selVoice" onchange="saveSpeechVoice()" aria-label="Voice for spoken moves"><option value="">Automatic</option></select>
       </div>
-      <div class="s-row">
-        <span class="s-lbl">Voice clips:</span>
-        <span class="s-spacer"></span>
-        <select id="selVoiceClips" onchange="saveVoicePrefs()" aria-label="Voice clips">
-          <option value="no">Don't save</option>
-          <option value="save">Save on this device</option>
-        </select>
-        <button type="button" class="gbtn" onclick="voiceDownloadClips()" style="flex:0 0 auto;width:auto;padding:4px 8px;font-size:12px;">Download</button>
+      <div class="bf-row">
+        <div class="bf-lbl">Speech speed</div>
+        <div class="bf-seg" data-for="selSpeechRate" role="group" aria-label="Speech speed"></div>
+        <select id="selSpeechRate" onchange="saveSpeechPrefs('names')" hidden><option value="1">Normal</option><option value="1.25" selected>Fast</option><option value="1.6">Very fast</option></select>
       </div>
-      <div class="s-row">
-        <span class="s-lbl">Pieces (blindfold):</span>
-        <span class="s-spacer"></span>
-        <select id="selPieces" onchange="saveSpeechPrefs('pieces')" aria-label="Pieces shown or hidden">
-          <option value="shown">Shown</option>
-          <option value="hidden">Hidden until the game ends</option>
-        </select>
+      <div class="bf-row">
+        <div class="bf-lbl">Spoken square names</div>
+        <div class="bf-seg" data-for="selSquareNames" role="group" aria-label="Spoken square names"></div>
+        <select id="selSquareNames" onchange="saveSpeechPrefs('names')" hidden><option value="plain">E 4</option><option value="nato">Echo 4</option><option value="anna">Eva 4</option></select>
       </div>
+      <div class="bf-row">
+        <div class="bf-lbl">Save voice clips</div>
+        <div class="bf-seg" data-for="selVoiceClips" role="group" aria-label="Save voice clips"></div>
+        <select id="selVoiceClips" onchange="saveVoicePrefs()" hidden><option value="no">Don't save</option><option value="save">Save</option></select>
+        <div class="bf-seg"><button type="button" onclick="voiceDownloadClips()">⬇ Download</button><button type="button" class="bf-info" id="bfClipInfoBtn" aria-label="About voice clips" aria-expanded="false" onclick="bfClipInfo()">i</button></div>
+        <div class="bf-pop" id="bfClipPop" hidden>If voice commands are not working well, choose <b>Save</b>, play a game, press <b>Download</b>, and email me the file so I can find the problem: <a href="mailto:contact@blundermindchess.com">contact@blundermindchess.com</a></div>
+      </div>
+    </section>
+    </div>
   </div>
 </div>
 

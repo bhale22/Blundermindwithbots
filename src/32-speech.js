@@ -184,8 +184,9 @@ function useRecommendedBlindfold(){
   set('selSpeech', 'both');
   set('selSpeechRate', '1.25');
   set('selSquareNames', 'plain');
-  set('selVoiceMoves', 'never');
-  set('selVoiceDelay', 'hold3');
+  set('selVoiceMoves', 'on');
+  set('selVoiceConfirm', 'off');
+  set('selVoiceDelay', '3');
   set('selVoiceClips', 'no');
   set('selPieces', 'shown');
   const all = speechEnglishVoices();
@@ -198,12 +199,37 @@ function useRecommendedBlindfold(){
   saveSpeechPrefs('mode');
   if(typeof clearGhostPieces === 'function') clearGhostPieces();
   render();
+  bfSync();
   const note = document.getElementById('bfRecommendedNote');
   if(note){
     note.textContent = voice ? 'Recommended settings are on.'
       : 'Recommended settings are on. This browser has no UK English female voice, so Voice is Automatic.';
     note.style.display = '';
   }
+}
+
+// The buttons of the Blindfold & voice window, drawn from the hidden selects.
+function bfSync(){
+  document.querySelectorAll('#blindfoldPanel .bf-seg[data-for]').forEach(box => {
+    const el = document.getElementById(box.dataset.for);
+    if(!box.children.length) for(const o of el.options){
+      const b = document.createElement('button');
+      b.type = 'button'; b.dataset.value = o.value; b.textContent = o.text;
+      b.onclick = () => { el.value = o.value; el.dispatchEvent(new Event('change')); bfSync(); };
+      box.appendChild(b);
+    }
+    // Always asking leaves nothing for a correction window to do.
+    const idle = box.dataset.for === 'selVoiceDelay' && _speechPref('selVoiceConfirm', 'off') === 'always';
+    for(const b of box.children){
+      b.setAttribute('aria-pressed', String(b.dataset.value === el.value));
+      b.disabled = el.disabled || idle;
+    }
+  });
+}
+function bfClipInfo(){
+  const pop = document.getElementById('bfClipPop');
+  pop.hidden = !pop.hidden;
+  document.getElementById('bfClipInfoBtn').setAttribute('aria-expanded', String(!pop.hidden));
 }
 
 function initSpeech(){

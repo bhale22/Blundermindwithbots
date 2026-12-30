@@ -748,6 +748,7 @@ function openPanel(id) {
   // changed from the panel this one links to — so they are repainted every
   // time it opens rather than only at startup.
   if (id === 'boardSettingsPanel' && typeof bsSyncAppearance === 'function') bsSyncAppearance();
+  if (id === 'blindfoldPanel' && typeof bfSync === 'function') bfSync();
   // Refresh lobby list whenever the 2-player panel opens, then auto-refresh every 5s
   if (id === 'mpPanel') {
     mpLoadInfo();           // restore last-entered handle / rating / range / TC
