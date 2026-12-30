@@ -1797,7 +1797,7 @@ function syncPhoneBar(){
   const inGame = (typeof _gameInProgress === 'function') ? _gameInProgress() : false;
   // "Solo" is an exploration with no opponent: there is nobody to resign to
   // and nobody to offer a draw.
-  const isSolo = !(typeof botActive !== 'undefined' && botActive) &&
+  const isSolo = !sameScreenGame && !(typeof botActive !== 'undefined' && botActive) &&
                  !(typeof mpRoomId !== 'undefined' && mpRoomId &&
                    typeof mpMode !== 'undefined' && mpMode === 'ingame');
   const vs = inGame && !isSolo;
@@ -1888,6 +1888,74 @@ function setPassTurns(on){
   updatePlayerBoxes();
   if(typeof resizeBoard === 'function') resizeBoard();
   render();
+}
+
+// ── A two-player game on this screen ─────────────────────────────────────
+// Both sides are played here, with a clock, a result and a rematch. No server.
+// `var`: resetGame and the buttons read it before this line has run.
+var sameScreenGame = null;   // { tc: '10-0' } while one is on the board
+
+function mpPick(where){
+  _mpPicked = where;
+  _mpShowPick();
+}
+var _mpPicked = 'online';
+function _mpShowPick(){
+  const local = _mpPicked === 'local' && !mpRoomId;
+  const show = (id, on, how) => { const el = document.getElementById(id); if(el) el.style.display = on ? how : 'none'; };
+  show('mpChoice', !mpRoomId, 'flex');
+  show('mpLocalView', local, 'flex');
+  if(local){ show('mpMainView', false); show('mpServerNote', false); }
+  else {
+    show('mpServerNote', true, '');
+    if(typeof mpMode === 'undefined' || mpMode === 'idle') show('mpMainView', true, 'flex');
+  }
+  for(const [id, on] of [['mpPickLocal', local], ['mpPickOnline', !local]]){
+    const b = document.getElementById(id);
+    if(!b) continue;
+    b.className = on ? 'mp-action-primary' : 'mp-action-secondary';
+    b.setAttribute('aria-pressed', String(on));
+  }
+  if(local){
+    const el = document.getElementById('ssBoard');
+    if(el) el.value = passTurns ? 'turn' : 'stay';
+  }
+}
+
+function startSameScreenGame(){
+  if(typeof lichessHosting === 'function' && lichessHosting()){ lichessExplainLock(); return; }
+  if(!confirmAbandonLiveGame('Start a new game')) return;
+  abandonLiveGameContexts();
+  const flip = document.getElementById('ssBoard').value === 'turn';
+  _sameScreenBegin(document.getElementById('ssTime').value);
+  setPassTurns(flip);
+  closeAllPanels();
+}
+// Also the rematch.
+function _sameScreenBegin(tc){
+  _sameScreenClock(tc);
+  clockInit(TIME_CONTROLS.sameScreen.time ? 'sameScreen' : 'untimed');
+  resetGame();
+  sameScreenGame = { tc };
+  boardFlipped = false; viewFlip = false;
+  const bc = document.getElementById('board-col');
+  if(bc) bc.classList.remove('board-flipped');
+  _passSide = turn;
+  updatePlayerBoxes(); updateActionBtn(); render();
+  if(typeof proSync === 'function') proSync();
+  if(typeof speechEvent === 'function') speechEvent('New game. White to move');
+}
+// Its own entry: "custom" belongs to the bot builder and the online lobby,
+// which rewrite it whenever their panels open.
+function _sameScreenClock(tc){
+  const [min, inc] = String(tc).split('-').map(Number);
+  TIME_CONTROLS.sameScreen = { label: min + '+' + inc, time: min * 60, inc: inc || 0 };
+}
+function _sameScreenEndDrawn(){
+  if(gameOver) return;
+  gameOver = true;
+  gameOverMsg = 'Draw by agreement ½-½';
+  clockStop(); updatePlayerBoxes(); render(); showRematchBtn(true);
 }
 
 function boardViewFlipped(){
@@ -2292,6 +2360,7 @@ function proSync(){
   // column shows the idle actions (Rematch after a finish, start a bot or
   // 2-player game, save/load, save the current bot).
   const liveGame = !over && (
+    !!sameScreenGame ||
     (typeof botActive !== 'undefined' && botActive) ||
     (typeof mpRoomId !== 'undefined' && mpRoomId &&
      typeof mpMode !== 'undefined' && mpMode === 'ingame'));
@@ -2328,6 +2397,7 @@ function proSync(){
 // amateur action button.
 function gameRematch(){
   if (typeof mpRoomId !== 'undefined' && mpRoomId) mpOfferRematch();
+  else if (sameScreenGame) _sameScreenBegin(sameScreenGame.tc);
   else if (typeof pzRematch === 'function' && pzRematch()) return;
   else if (typeof botActive !== 'undefined' && botActive) botStart();
   // Reviewing a bot game: the review stopped the bot, and its settings are
@@ -3559,6 +3629,7 @@ function mpSetMode(mode) {
   } else if (mode === 'ingame') {
     if (leaveRow) leaveRow.style.display = '';
   }
+  _mpShowPick();
   mpUpdateChallengeMarker();
   // mpMode is what _gameInProgress() and syncPhoneBar() read to decide whether
   // a game is running, so every transition through here has to repaint the
@@ -5535,7 +5606,7 @@ function resign() {
   if (typeof gameOver !== 'undefined' && gameOver) return;
   // Works vs a bot as well as online — confirmResign() only notifies the server
   // when actually in a room, so this is safe for solo bot games too.
-  if (mpRoomId || (typeof botActive !== 'undefined' && botActive)) showResignConfirm();
+  if (mpRoomId || sameScreenGame || (typeof botActive !== 'undefined' && botActive)) showResignConfirm();
 }
 
 // Every draw button (sidebar, phone bar, Expert board) asks first, the way
@@ -5545,7 +5616,7 @@ function offerDraw() {
   if (typeof gameOver !== 'undefined' && gameOver) return;
   const vsBot = typeof botActive !== 'undefined' && botActive;
   const vsMp  = mpRoomId && mpWs && mpWs.readyState === WebSocket.OPEN;
-  if (!vsBot && !vsMp) return;
+  if (!vsBot && !vsMp && !sameScreenGame) return;
   showDrawConfirm();
 }
 
@@ -5555,6 +5626,16 @@ function _offerDrawNow() {
   // Vs a bot: the bot decides based on its draw-behaviour settings
   if (typeof botActive !== 'undefined' && botActive) {
     if (typeof botConsiderDrawOffer === 'function') botConsiderDrawOffer();
+    return;
+  }
+  // Across one screen: the other player answers, by button or by voice.
+  if (sameScreenGame) {
+    const who = turn === 'w' ? 'White' : 'Black';
+    speechOffer(who + ' offers a draw');
+    _botDrawToast(who + ' offers a draw.', [
+      { label: 'Accept ½-½', fn: _sameScreenEndDrawn },
+      { label: 'Decline', fn: () => {} },
+    ]);
     return;
   }
   if (!mpRoomId || !mpWs || mpWs.readyState !== WebSocket.OPEN) return;
@@ -6041,7 +6122,7 @@ function confirmAbandonLiveGame(actionLabel){
       -(typeof _gameStartSans!=='undefined'&&_gameStartSans?_gameStartSans.length:0);
     if(played<=0) return true;
   }
-  const what=isMp?'your online game':'your bot game';
+  const what=isMp?'your online game':sameScreenGame?'the two-player game':'your bot game';
   return confirm((actionLabel||'Continue')+'? This will forfeit '+what+' in progress.');
 }
 
@@ -6049,6 +6130,7 @@ function confirmAbandonLiveGame(actionLabel){
 // new game, replay, or loaded PGN starts from a clean slate. Call only after
 // confirmAbandonLiveGame() returned true.
 function abandonLiveGameContexts(){
+  if(sameScreenGame){ sameScreenGame=null; clockStop(); }
   if(typeof mpRoomId!=='undefined'&&mpRoomId){
     // Resign only a game actually under way. A room still waiting for an
     // opponent has nobody to resign to — mpLeave() withdraws the offer, and
@@ -6116,7 +6198,8 @@ function startReplayOfCurrentGame(){
   if(typeof gameMovesAlgebraic==='undefined'||!gameMovesAlgebraic.length) return;
   const liveBot=(typeof botActive!=='undefined'&&botActive&&!gameOver);
   const liveMp=(typeof mpRoomId!=='undefined'&&mpRoomId&&typeof mpMode!=='undefined'&&mpMode==='ingame'&&!gameOver);
-  if(liveBot||liveMp) return;              // only once the game is over
+  if(liveBot||liveMp||(sameScreenGame&&!gameOver)) return;   // only once the game is over
+  sameScreenGame=null;
   const moves=gameMovesAlgebraic.slice();
   // From-position games replay from their FEN; "Play from here" games from
   // where the moves before that point began (_pgnSetupFen).
@@ -6264,6 +6347,7 @@ function proMoveClick(i){
 function _isLiveGame(){
   const over=(typeof gameOver!=='undefined')&&gameOver;
   return !over&&(
+    !!sameScreenGame||
     (typeof botActive!=='undefined'&&botActive)||
     (typeof mpRoomId!=='undefined'&&mpRoomId&&
      typeof mpMode!=='undefined'&&mpMode==='ingame'));

@@ -1918,7 +1918,7 @@ function confirmReset(){
 // A board with moves on it and no opponent: no bot, no room, not mirroring a
 // Lichess game, not reviewing and not a puzzle.
 function soloResetAvailable(){
-  if(!_gameInProgress() || inReplay) return false;
+  if(!_gameInProgress() || inReplay || sameScreenGame) return false;
   if(typeof botActive !== 'undefined' && botActive) return false;
   if(typeof mpRoomId !== 'undefined' && mpRoomId) return false;
   if(typeof lichessHosting === 'function' && lichessHosting()) return false;
@@ -1984,7 +1984,7 @@ function mpOfferRematch() {
 // Game in progress → Resign · game just ended → Rematch? · idle → Training Tips
 function _gameInProgress() {
   if (gameOver) return false;
-  if (typeof botActive !== 'undefined' && botActive) return true;
+  if (sameScreenGame || (typeof botActive !== 'undefined' && botActive)) return true;
   if (typeof mpRoomId !== 'undefined' && mpRoomId &&
       typeof mpMode !== 'undefined' && mpMode === 'ingame') return true;
   return gameMovesAlgebraic.length > 0;
@@ -2037,7 +2037,7 @@ function syncActionRow() {
   if (!ga || !btn) return;
 
   const inGame  = _gameInProgress();
-  const isSolo  = !(typeof botActive !== 'undefined' && botActive) &&
+  const isSolo  = !sameScreenGame && !(typeof botActive !== 'undefined' && botActive) &&
                   !(typeof mpRoomId !== 'undefined' && mpRoomId &&
                     typeof mpMode !== 'undefined' && mpMode === 'ingame');
   const canReview = gameOver && typeof gameMovesAlgebraic !== 'undefined' &&
@@ -2053,12 +2053,7 @@ function syncActionRow() {
     show(drawBtn, false); show(resBtn, false);
     btn.textContent = '\u21ba Rematch?';
     btn.className = 'gbtn rematch-btn';
-    btn.onclick = () => {
-      if (typeof mpRoomId !== 'undefined' && mpRoomId) mpOfferRematch();
-      else if (typeof pzRematch === 'function' && pzRematch()) return;
-      else if (typeof botActive !== 'undefined' && botActive) botStart();
-      else resetGame();
-    };
+    btn.onclick = gameRematch;
     show(btn, true);
     show(review, canReview);
     show(explore, true);
@@ -2113,6 +2108,7 @@ function showRematchBtn(show) { updateActionBtn(); }
 // Keeps the final position on the board but drops the bot/2-player context,
 // so the game becomes a solo exploration (either side movable, ghosts allowed).
 function enterExploreMode() {
+  sameScreenGame = null;
   const keepFlip = (typeof boardFlipped !== 'undefined') && boardFlipped;
   if (typeof botActive !== 'undefined' && botActive && typeof botStop === 'function') {
     botStop(); // clears bot state; does not touch the board
@@ -2150,6 +2146,7 @@ function resetGame(){
   // of the new game to overwrite it would let a reload before that move
   // restore the game the user just abandoned.
   if(typeof bmSessionClear==='function') bmSessionClear();
+  sameScreenGame=null;   // every new game starts here; a same-screen one says so afterwards
   if(typeof peActive==='function'&&peActive()) peClose();
   cancelResign();cancelDrawOffer();cancelReset();showRematchBtn(false);clockStop();clockInit(clockControl);
   lastMoveFrom=-1;lastMoveTo=-1;_gameStartFen=null;_gameStartSans=[];_gameStartBase=null;

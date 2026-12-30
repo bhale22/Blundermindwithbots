@@ -256,11 +256,12 @@ function _voiceWindowMs(){
   return voiceMode() === 'never' || voiceMode() === 'unsure' ? (Number(_speechPref('selVoiceDelay', '3')) || 0) * 1000 : 0;
 }
 function _voiceVsBot(){ return typeof botActive !== 'undefined' && !!botActive; }
-// Without a bot the move waits out the window before it is played. Against a
-// bot it is played at once and the reply is held, so "no, delta four" can still
-// change it.
-function voiceDelay(){ return _voiceVsBot() ? 0 : _voiceWindowMs(); }
-function voiceHoldMs(){ return _voiceVsBot() ? _voiceWindowMs() : 0; }
+// A move sent to another device cannot be called back, so it waits out the
+// window first. Everywhere else it is played at once and "no, delta four" can
+// still change it: a bot holds its reply meanwhile, and a person at this screen
+// need not wait at all, since the next move closes the window.
+function voiceDelay(){ return _voiceVsPerson() ? _voiceWindowMs() : 0; }
+function voiceHoldMs(){ return _voiceVsPerson() ? 0 : _voiceWindowMs(); }
 
 // Your own turn, on a board where the move is yours to make. Not a Lichess
 // game: there the board belongs to the bot.
@@ -358,7 +359,7 @@ function _voiceRefresh(){
   _voiceHoldTick();
   if(!_voice.model || !_voice.ctx) return;
   _voicePlayPremove();
-  const H = _voice.hold;
+  const held = _voice.hold, H = _voiceVsBot() ? held : null;
   const mine = !H && voiceTurnOpen(), theirs = !H && !mine && _voicePremoveOpen();
   const offer = !H && !mine && !theirs && _voiceOfferButtons().length > 0;
   const key = H ? 'hold ' + H.ply : mine || theirs ? (theirs ? 'pre ' : '') + positionKey(board, turn, castling, epSq) : offer ? 'offer' : '';
@@ -386,6 +387,8 @@ function _voiceRefresh(){
     // Short "which one" answers are listened for only when there is a choice.
     const which = _voice.legal.flatMap(m => { const g = voiceGroup(m, _voice.legal); return g.length > 1 ? voiceWho(m, g) : []; });
     words = [...new Set([..._voice.phrases.keys(), ...which, 'yes', 'no', 'cancel', 'repeat', ...VOICE_RESIGN, ...VOICE_DRAW])];
+    // The last move can still be corrected while this one is listened for.
+    if(held) words = [...new Set(words.concat('undo', ...held.phrases.keys()))];
   } else {
     _voice.pre = _voicePremoveLists();
     _voice.pre.ply = gameMovesAlgebraic.length;
@@ -408,7 +411,7 @@ function _voiceRefresh(){
 function _voiceHurry(){
   const p = _voice.partial;
   if(!p || !_voice.rec) return;
-  if(_voice.hold){
+  if(_voice.hold && !_voice.pending && (_voiceVsBot() || /^(no|undo)\b/.test(p))){
     // A bare "no" waits longer, in case the move is still coming.
     const fix = /^(?:no|undo)(?: (.+))?$/.exec(p);
     const done = fix ? !fix[1] || _voice.hold.phrases.has(fix[1]) : p === 'repeat';
@@ -454,7 +457,7 @@ function _voiceCommand(text, clip, conf){
   }
   const what = VOICE_RESIGN.includes(text) ? 'resign' : VOICE_DRAW.includes(text) ? 'draw' : null;
   if(!what) return false;
-  if(!(_voiceVsBot() || _voiceVsPerson()) || gameOver){ voiceStatus('Heard "' + text + '". No game to ' + what); return true; }
+  if(!(_voiceVsBot() || _voiceVsPerson() || sameScreenGame) || gameOver){ voiceStatus('Heard "' + text + '". No game to ' + what); return true; }
   _voice.asking = what; _voice.pending = null;
   _voiceSay(what === 'resign' ? 'Resign the game?' : 'Offer a draw?');
   return true;
@@ -554,12 +557,13 @@ function voiceThinkCredit(){ const ms = _voiceCredit; _voiceCredit = 0; return m
 // Called before the move is made, so the bot is held from the first moment.
 function _voiceHoldStart(){
   const ms = voiceHoldMs();
-  if(!ms || !(typeof botActive !== 'undefined' && botActive)) return;
+  if(!ms) return;
   const live = clockActive && _clockAnchorMs
     ? Math.max(0, _clockAnchorSec - Math.floor((Date.now() - _clockAnchorMs) / 1000))
     : (turn === 'w' ? clockTimeW : clockTimeB);
   _voice.hold = { ms, at:Date.now(), due:Date.now() + ms, ply:gameMovesAlgebraic.length + 1, gen:_botGameGen,
-    color:turn, clock:live, legal:_voice.legal, phrases:_voice.phrases };
+    color:turn, clock:live, other:turn === 'w' ? clockTimeB : clockTimeW,
+    legal:_voice.legal, phrases:_voice.phrases };
 }
 function _voiceHoldTick(){
   const H = _voice.hold;
@@ -584,9 +588,15 @@ function _voiceRelease(){
 function _voiceUndo(){
   const H = _voice.hold;
   _voice.hold = null;
-  if(!botRewind(1)) return false;
+  if(_voiceVsBot()){ if(!botRewind(1)) return false; }
+  else {
+    if(!gameRewindPlies(1)) return false;
+    updatePlayerBoxes(); render();
+  }
   if(clockActive){
     if(H.color === 'w') clockTimeW = H.clock; else clockTimeB = H.clock;
+    // Between two people the other clock has been running on a wrong move.
+    if(!_voiceVsBot()){ if(H.color === 'w') clockTimeB = H.other; else clockTimeW = H.other; }
     _clockAnchorMs = Date.now(); _clockAnchorSec = H.clock;
     clockUpdateDisplay();
   }
@@ -679,7 +689,11 @@ async function _voiceHeard(result){
   const clip = _voiceClip(); _voice.chunks = [];
   const conf = Math.min(1, ...(result.result || []).map(w => w.conf));
   if(VOICE_ANSWERS.includes(text)){ _voiceAnswerOffer(text); return; }
-  if(_voice.hold){ await _voiceHeldHeard(text, clip, conf); return; }
+  // With a bot waiting, everything goes to the correction. With a person, only
+  // a "no" does: anything else is their move.
+  const fixing = /^(no|undo)\b/.test(text) && !_voice.pending;
+  if(_voice.hold && (_voiceVsBot() || fixing)){ await _voiceHeldHeard(text, clip, conf); return; }
+  if(fixing && text.includes(' ')){ _voiceSay('Too late to change that'); return; }
   const key = _voice.key;
   // Part of it was not a phrase on the list. What is left over could be a
   // different move ("bishop c four" with no such move leaves "c four").

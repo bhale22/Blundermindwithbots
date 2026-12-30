@@ -3403,6 +3403,10 @@ body.pro-mode #chatBox #chatInput{ color:var(--pt1); }
 .bf-pair .bf-lbl{margin:0;}
 .bf-pair .bf-seg{flex-wrap:nowrap;}
 .bf-pair .bf-seg button{min-width:calc(100px * var(--bf));}
+/* The main switch: the one to press when the rest is greyed out. */
+.bf-master .bf-lbl{font-size:calc(32px * var(--bf));}
+.bf-pair.bf-master .bf-seg button{font-size:calc(31px * var(--bf));min-height:calc(78px * var(--bf));min-width:calc(140px * var(--bf));border-width:2px;}
+@media(max-width:760px){.bf-master{width:100%;flex-wrap:wrap;}}
 #blindfoldPanel.bf-off .bf-cols .bf-lbl,#blindfoldPanel.bf-off .bf-cols .bf-seg,#blindfoldPanel.bf-off #selVoice{opacity:0.5;}
 .bf-lbl{font-size:calc(21px * var(--bf));font-weight:700;margin-bottom:calc(8px * var(--bf));}
 .bf-sub{display:block;font-size:calc(16px * var(--bf));font-weight:400;}
@@ -5179,6 +5183,24 @@ body.pro-mode #chatBox #chatInput{ color:var(--pt1); }
       ℹ Multiplayer requires the deployed server. Local-only = Solo &amp; Bot modes only.
     </div>
 
+    <!-- Two people at this screen, or a game sent to someone else. -->
+    <div id="mpChoice" role="group" aria-label="Where is your opponent?" style="display:flex;gap:6px;">
+      <button type="button" id="mpPickLocal" class="mp-action-secondary" aria-pressed="false" onclick="mpPick('local')" style="flex:1;font-size:13px;">♟ Same screen</button>
+      <button type="button" id="mpPickOnline" class="mp-action-primary" aria-pressed="true" onclick="mpPick('online')" style="flex:1;font-size:13px;">🌐 Send a challenge</button>
+    </div>
+    <div id="mpLocalView" class="mp-card" style="display:none;flex-direction:column;gap:10px;">
+      <label style="display:flex;flex-direction:column;gap:4px;font-size:14px;color:#e8e6e0;">Time control
+        <select id="ssTime" class="mp-input" style="font-size:14px;padding:8px;"><option value="0-0">Untimed</option><option value="1-0">1 minute</option><option value="3-0">3 minutes</option><option value="3-2">3 minutes + 2 s</option><option value="5-0">5 minutes</option><option value="5-3">5 minutes + 3 s</option><option value="10-0" selected>10 minutes</option><option value="10-5">10 minutes + 5 s</option><option value="15-10">15 minutes + 10 s</option><option value="30-0">30 minutes</option><option value="60-0">60 minutes</option><option value="90-30">90 minutes + 30 s</option></select>
+      </label>
+      <label style="display:flex;flex-direction:column;gap:4px;font-size:14px;color:#e8e6e0;">Board
+        <select id="ssBoard" class="mp-input" style="font-size:14px;padding:8px;">
+          <option value="stay">Stays the same way round</option>
+          <option value="turn">Flips to face the player to move</option>
+        </select>
+      </label>
+      <button type="button" class="mp-action-primary" id="ssStartBtn" style="font-size:15px;padding:11px;" onclick="startSameScreenGame()">▶ Start game</button>
+    </div>
+
     <!-- ════════ DEFAULT VIEW (Setup pills · Actions · Challenges) ════════ -->
     <div id="mpMainView" style="display:flex;flex-direction:column;gap:8px;">
 
@@ -5521,7 +5543,7 @@ body.pro-mode #chatBox #chatInput{ color:var(--pt1); }
          option, so every choice is named and easy to press. -->
     <div class="bf-row bf-top">
       <div class="bf-pair bf-master">
-        <div class="bf-lbl">Blindfold &amp; voice</div>
+        <div class="bf-lbl">Blindfold &amp; Voice Mode</div>
         <div class="bf-seg" data-for="selBlindfold" role="group" aria-label="Blindfold and voice"></div>
         <select id="selBlindfold" onchange="saveBlindfoldSwitch()" hidden><option value="on">On</option><option value="off" selected>Off</option></select>
       </div>
