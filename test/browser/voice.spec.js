@@ -178,4 +178,17 @@ describe('voice moves', { concurrency: 1 }, () => {
     assert.strictEqual(await page.evaluate(() => botTakebacksUsed), 0);
     await page.evaluate(() => { _botMakeMoveRun = __run; botActive = false; selVoiceDelay.value = '3'; resetGame(); });
   });
+
+  test('hidden pieces leave a blank board; Recommended settings brings them back', async () => {
+    const shot = () => page.evaluate(() => { render(); return cv.toDataURL(); });
+    await page.evaluate(() => { resetGame(); selPieces.value = 'hidden'; saveSpeechPrefs('pieces'); });
+    const blank = await shot();
+    await page.evaluate(() => { executeMove(52, 36); selSq = 62; });
+    assert.strictEqual(await shot(), blank);
+    await page.evaluate(() => { selSq = -1; useRecommendedBlindfold(); });
+    assert.notStrictEqual(await shot(), blank);
+    const got = await page.evaluate(() => [selSpeech, selSpeechRate, selSquareNames, selVoiceMoves, selVoiceDelay, selVoiceClips, selPieces].map((e) => e.value));
+    assert.deepStrictEqual(got, ['both', '1.25', 'plain', 'never', 'hold3', 'no', 'shown']);
+    await page.evaluate(() => { selVoiceMoves.value = 'off'; saveVoicePrefs(); resetGame(); });
+  });
 });

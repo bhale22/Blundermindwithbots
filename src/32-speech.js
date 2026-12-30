@@ -177,6 +177,35 @@ function saveSpeechPrefs(changed){
   }
 }
 
+// One tap for the set-up that has worked best (Ben, Dec 2026). The voice is
+// Chrome's UK female, or the nearest one the browser has.
+function useRecommendedBlindfold(){
+  const set = (id, v) => { const el = document.getElementById(id); if(el && !el.disabled) el.value = v; };
+  set('selSpeech', 'both');
+  set('selSpeechRate', '1.25');
+  set('selSquareNames', 'plain');
+  set('selVoiceMoves', 'never');
+  set('selVoiceDelay', 'hold3');
+  set('selVoiceClips', 'no');
+  set('selPieces', 'shown');
+  const all = speechEnglishVoices();
+  const voice = all.find(v => v.name === 'Google UK English Female') ||
+    all.find(v => /^en[-_]GB/i.test(v.lang) && /female|sonia|libby|maisie|hazel|susan|serena|kate|martha|stephanie/i.test(v.name));
+  _speechVoiceName = voice ? voice.name : '';
+  try{ localStorage.setItem('bm_voiceName', _speechVoiceName); }catch(e){}
+  if(speechAvailable()) fillSpeechVoices();
+  saveVoicePrefs();
+  saveSpeechPrefs('mode');
+  if(typeof clearGhostPieces === 'function') clearGhostPieces();
+  render();
+  const note = document.getElementById('bfRecommendedNote');
+  if(note){
+    note.textContent = voice ? 'Recommended settings are on.'
+      : 'Recommended settings are on. This browser has no UK English female voice, so Voice is Automatic.';
+    note.style.display = '';
+  }
+}
+
 function initSpeech(){
   for(const [id, key] of _SPEECH_PREFS){
     const el = document.getElementById(id);

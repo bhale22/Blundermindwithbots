@@ -1014,6 +1014,8 @@ function render(){
   ctx.clearRect(0,0,480,480);
   ctx.setLineDash([]); ctx.globalAlpha=1; ctx.shadowBlur=0; ctx.lineWidth=1; // reset state
   const _boardFlipped = boardViewFlipped();
+  // Blindfold: a blank board, with nothing on it that says what was played.
+  const _blind = typeof piecesHidden==='function'&&piecesHidden();
 
   for(let r=0;r<8;r++)for(let c=0;c<8;c++){
     // For black: display row r,c → board square at mirrored position
@@ -1039,6 +1041,7 @@ function render(){
     // these two yellows are never on the board at the same time.)
     else if(isPreviewing){if(sq===premoveFrom)fill=light?'#d8d860':'#b0b020';else if(sq===premoveTo)fill=light?'#f6f669':'#baca2b';}
     else{if(sq===selSq)fill=light?'#f6f669':'#baca2b';else if(sq===dragFrom&&isDragging)fill=light?'#d0d0d0':'#aaa';}
+    if(_blind) fill=sqColor(r,c);
     ctx.fillStyle=fill;ctx.fillRect(c*SQ,r*SQ,SQ,SQ);
     // Subtle texture — stable per-square grain
     const theme=BOARD_THEMES[currentBoardTheme]||BOARD_THEMES.classic;
@@ -1060,7 +1063,7 @@ function render(){
     }
   }
 
-  if(typeof piecesHidden==='function'&&piecesHidden()){
+  if(_blind){
     drawCoordinates(_boardFlipped);
     if(promotionPending)drawPromoModal();
     return;
