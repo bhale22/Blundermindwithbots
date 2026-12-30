@@ -116,6 +116,19 @@ describe('voice moves', { concurrency: 1 }, () => {
     assert.strictEqual(r.moves[4], 'Nbd2');
   });
 
+  test('"king takes" is enough', async () => {
+    await page.evaluate(() => {
+      resetGame(); selVoiceMoves.value = 'on'; selVoiceConfirm.value = 'off'; selVoiceDelay.value = '0'; _voice.key = null;
+      // the knight on f7 is all the king can take
+      for (const [a, b] of [['e2', 'e4'], ['e7', 'e5'], ['g1', 'f3'], ['b8', 'c6'], ['f3', 'g5'], ['h7', 'h6'], ['g5', 'f7']]) {
+        executeMove(fileRankToSq(a), fileRankToSq(b));
+      }
+      __said.length = 0;
+    });
+    const r = await hear('king takes');
+    assert.strictEqual(r.moves[7], 'Kxf7');
+  });
+
   test('resign and draw are asked first', async () => {
     await page.evaluate(() => { resetGame(); botActive = true; botPlayerColor = 'white'; _voice.key = null; __said.length = 0; });
     let r = await hear('offer a draw');

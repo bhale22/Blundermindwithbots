@@ -115,6 +115,11 @@ function voiceBuildPhrases(moves){
     const group = voiceGroup(mv, moves);
     const said = voicePhrases(mv.san, mv.victim).concat(voiceFromTo(mv),
       group.length > 1 ? voiceWhichPhrases(mv, group) : []);
+    // "king takes", with what it takes left unsaid. More than one is asked about.
+    if(mv.victim){
+      const kind = _voiceKind(mv), name = kind === 'P' ? 'pawn' : VOICE_PIECES[kind];
+      said.push(name + ' takes', name + ' take');
+    }
     const tails = voiceTails(mv);
     for(const p of said){ add(p, mv); for(const t of tails) add(p + ' ' + t, mv); }
   }
@@ -189,6 +194,7 @@ function voiceEchoShown(p){
 // What a bare "take" means: the only move there is, else recapturing on the
 // square just moved to, else any capture (more than one is asked about). Pure.
 const VOICE_TAKE = ['take', 'takes', 'recapture'];
+const VOICE_PIECE_TAKES = /^(king|queen|rook|bishop|knight|pawn) takes?$/;
 function voiceTakeMoves(legal, lastTo){
   if(legal.length === 1) return legal.slice();
   const caps = legal.filter(m => m.victim);
@@ -435,7 +441,9 @@ function _voiceHurry(){
   const map = _voice.pre ? _voice.pre.map : _voice.phrases;
   const more = !!map && (map.has(p + ' check') || map.has(p + ' en passant'));   // still coming?
   // Cutting in then would chop it, so the recognizer's own pause decides.
-  if(whole && !more && Date.now() - _voice.partialAt > (VOICE_TAKE.includes(p) ? 450 : 300)){
+  // "king takes" may be the start of "king takes e two": give it longer.
+  const wait = VOICE_PIECE_TAKES.test(p) ? 900 : VOICE_TAKE.includes(p) ? 450 : 300;
+  if(whole && !more && Date.now() - _voice.partialAt > wait){
     _voice.partial = '';
     _voice.rec.retrieveFinalResult();
   }
@@ -755,7 +763,8 @@ async function _voiceHeard(result){
   const entry = { take: VOICE_TAKE.includes(text), order:d.order, i:0, clip, text, conf, byMaia:d.byMaia, key, ranked:heard.length > 1 };
   const which = heard.length > 1;
   // With two pieces to choose from, the question has to say which one.
-  if(!which) entry.said = text;
+  // "king takes" is read back in full, so the player hears what was taken where.
+  if(!which && !VOICE_PIECE_TAKES.test(text)) entry.said = text;
   if(voiceDelay() && !which && !(voiceMode() === 'unsure' && d.ask)) _voiceOffer(entry, voiceDelay());
   else if(voiceMode() === 'always' || (voiceMode() === 'unsure' && d.ask) || which){
     if(which) entry.pick = voicePickers(heard);
