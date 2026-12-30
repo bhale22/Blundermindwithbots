@@ -138,7 +138,10 @@ describe('voice moves', { concurrency: 1 }, () => {
   });
 
   test('play after a pause: said first, played later, and it can be changed or stopped', async () => {
-    await page.evaluate(() => { resetGame(); botActive = false; selSpeech.value = 'off'; selVoiceMoves.value = 'on'; selVoiceConfirm.value = 'off'; selVoiceDelay.value = '2'; __said.length = 0; });
+    await page.evaluate(() => { resetGame(); botActive = false; selSpeech.value = 'off'; selVoiceMoves.value = 'on'; selVoiceConfirm.value = 'off'; selVoiceDelay.value = '2'; __said.length = 0;
+      // only a move sent to another device waits before it is played
+      window.__mp = [mpInGame, mpIsMyTurn, mpSendMove];
+      mpInGame = () => true; mpIsMyTurn = () => true; mpSendMove = () => {}; });
     let r = await hear('d four');
     assert.deepStrictEqual(r.said, ['D four']);
     assert.deepStrictEqual(r.moves, []);
@@ -155,6 +158,10 @@ describe('voice moves', { concurrency: 1 }, () => {
     await hear('d four');
     r = await hear('yes');
     assert.deepStrictEqual(r.moves, ['d4']);
+  });
+
+  test('put the two-player stand-ins back', async () => {
+    await page.evaluate(() => { [mpInGame, mpIsMyTurn, mpSendMove] = __mp; });
   });
 
   test('at once, bot waits: the reply is held, and "no, delta four" changes the move', async () => {
@@ -282,6 +289,40 @@ describe('voice moves', { concurrency: 1 }, () => {
     assert.match(got.said[0], /checkmate/);
     assert.match(got.said[1], /Black wins/i);
     await page.evaluate(() => { _botMakeMoveRun = __run; botActive = false; exitReplay(); resetGame(); });
+    assert.deepStrictEqual(errs, []);
+  });
+
+  test('same screen: the next player need not wait, and "no" corrects the move', async () => {
+    await page.evaluate(() => {
+      botActive = false; useRecommendedBlindfold(); selSpeech.value = 'off'; selVoiceDelay.value = '3';
+      openPanel('mpPanel');
+    });
+    await page.click('#mpPickLocal');
+    await page.selectOption('#ssTime', '5-3');
+    await page.selectOption('#ssBoard', 'turn');
+    await page.click('#ssStartBtn');
+    assert.deepStrictEqual(await page.evaluate(() => [sameScreenGame.tc, clockTimeW, clockInc, passTurns, _isLiveGame()]),
+      ['5-3', 300, 3, true, true]);
+    let r = await hear('e four');
+    assert.deepStrictEqual(r.moves, ['e4']);
+    r = await hear('e five');   // at once, inside the window
+    assert.deepStrictEqual(r.moves, ['e4', 'e5']);
+    r = await hear('no c five');
+    assert.deepStrictEqual(r.moves, ['e4', 'c5']);
+    await page.waitForTimeout(1100);
+    r = await hear('no e six');   // corrected again, and the clocks are put back
+    assert.deepStrictEqual(r.moves, ['e4', 'e6']);
+    assert.strictEqual(await page.evaluate(() => clockTimeB), 303);
+    r = await hear('knight f three');
+    assert.deepStrictEqual(r.moves, ['e4', 'e6', 'Nf3']);
+    await hear('offer a draw');
+    await hear('yes');
+    await hear('accept');
+    assert.strictEqual(await page.evaluate(() => gameOverMsg), 'Draw by agreement ½-½');
+    await page.evaluate(() => gameRematch());
+    assert.deepStrictEqual(await page.evaluate(() => [sameScreenGame.tc, gameMovesAlgebraic.length, gameOver]), ['5-3', 0, false]);
+    await page.evaluate(() => { resetGame(); setPassTurns(false); selVoiceMoves.value = 'off'; saveVoicePrefs(); });
+    assert.strictEqual(await page.evaluate(() => sameScreenGame), null);
     assert.deepStrictEqual(errs, []);
   });
 });

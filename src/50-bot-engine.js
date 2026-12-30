@@ -1470,7 +1470,8 @@ function _ccPressureMatch(cond, botClock, oppClock) {
 // the Lichess bots load unchanged. Every other rule is a custom control:
 // board features by their _ccMetrics id, and these three kinds by a prefixed
 // id the engine never scores directly:
-//   trait:<attractor id>   piece:<piece id>   strength:<cpBudget|maiaTemp|conviction|hardFloor>
+//   trait:<attractor id>   piece:<piece id>
+//   strength:<cpBudget|maiaTemp|conviction|hardFloor|optimize>
 // A version of the site from before this change sees the prefixed ids as
 // unknown metrics and skips them.
 //
@@ -1556,6 +1557,9 @@ async function botRulesInstall(fen) {
   }
   if (strength.conviction != null) {
     swap(() => botConvictionPct, v => { botConvictionPct = v; }, strength.conviction);
+  }
+  if (strength.optimize != null) {
+    swap(() => botOptimizePct, v => { botOptimizePct = v; }, strength.optimize);
   }
   if (strength.maiaTemp != null) {
     swap(() => botMaiaTempValue, v => { botMaiaTempValue = v; }, strength.maiaTemp);
@@ -2799,6 +2803,33 @@ function blindConvictionMove(fen, rawProbs, strict, evals) {
   return blindConvictionPick(fen, rawProbs, plan.order, strict, evals, plan.blend);
 }
 
+// ── Optimize: Stockfish's choice among the moves people play ─────────────────
+// Every move Maia rates at botOptimizePct % or more (inside the Move
+// Distribution Range) is scored by Stockfish and the best one is played. It
+// takes the place of the personality, Conviction and temperature, and needs no
+// guard: nothing on the list is better than what it picks. 0 is off. Opening
+// book moves are left to the book. StoatBot's `optimize`, in the builder.
+var botOptimizePct = 0;
+// null when Stockfish could not check: a live move then takes the usual
+// pipeline, and a premove (`strict`) is not made.
+async function botOptimizeMove(fen, rawProbs, strict) {
+  const luck = (window._bcpAttractorValues || {}).luck || 0;
+  const band = _distributionBand(_minProbFloor(rawProbs), luck);
+  const ranked = Object.keys(band).sort((a, b) => rawProbs[b] - rawProbs[a]);
+  if (!ranked.length) return null;
+  const likely = ranked.filter(m => rawProbs[m] >= botOptimizePct / 100);
+  if (likely.length < 2) return ranked[0];
+  const list = _botCapChecks(likely);
+  if (list.length < 2) return ranked[0];
+  if (!sfReady) { try { await sfInit(); } catch (e) { return null; } }
+  const evals = await sfEvalMoves(fen, list, 10, _botCheckOpts(strict, list.length));
+  if (!evals) return null;
+  // A tie goes to the more popular move: the list is in that order.
+  let best = null;
+  for (const m of list) if (evals[m] != null && (best == null || evals[m] > evals[best])) best = m;
+  return best;
+}
+
 // The pick from one move's distribution, and the guards that hold it — the
 // same on every Maia and opening-book path. Blind Conviction is its own guard:
 // its pick is checked against the Budget, and may beat the popular move.
@@ -2809,6 +2840,14 @@ async function botPickFromProbs(fen, rawProbs, temperature) {
     others => _botPickFromProbsOnce(fen, others, temperature));
 }
 async function _botPickFromProbsOnce(fen, rawProbs, temperature) {
+  if (botOptimizePct > 0 && lastBotMoveSource !== 'LC Explorer') {
+    const best = await botOptimizeMove(fen, rawProbs);
+    if (best) {
+      _attrReweightApplied = false;
+      _cpBudgetVerifiedThisMove = false;
+      return best;
+    }
+  }
   // Confounder / Sharp read Maia after each candidate first (botMaiaChildProbe).
   if (botUsesMaiaChild()) {
     const luck = (window._bcpAttractorValues || {}).luck || 0;
@@ -5623,7 +5662,10 @@ async function _botPremoveArmRun(pmRating) {
     // (engine busy) means no premove this turn, never an unchecked one. Each
     // guard is a no-op when the pick is the popular move itself, so the common
     // case costs no engine time at all.
-    if (blindOrder) {
+    if (botOptimizePct > 0) {
+      replyUci = await botOptimizeMove(hypFen, replyProbs, true);
+      if (!replyUci || myGen !== _botPremoveGen || myGameGen !== _botGameGen) return;
+    } else if (blindOrder) {
       replyUci = await blindConvictionPick(hypFen, replyProbs, blindOrder, true, undefined, blindBlend);
       if (!replyUci || myGen !== _botPremoveGen || myGameGen !== _botGameGen) return;
     } else {

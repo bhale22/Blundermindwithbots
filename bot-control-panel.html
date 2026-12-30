@@ -4108,6 +4108,19 @@ body.fj .picon{font-weight:500;}
                   </span>
                   <span class="ctrl-val" id="v-hardfloor">100 cp</span>
                 </div>
+                <div class="ctrl" id="optimize-row" style="margin-top:8px;">
+                  <span class="ctrl-lbl" style="min-width:80px;order:-1;">Optimize</span>
+                  <select id="sel-optimize" class="cc-field cc-select" style="width:auto;flex:1 1 190px;" onchange="onOptimize()">
+                    <option value="0" selected>Off</option>
+                    <option value="30">Moves Maia rates 30% or more</option>
+                    <option value="20">Moves Maia rates 20% or more</option>
+                    <option value="10">Moves Maia rates 10% or more</option>
+                    <option value="5">Moves Maia rates 5% or more</option>
+                    <option value="2">Moves Maia rates 2% or more</option>
+                    <option value="1">Moves Maia rates 1% or more</option>
+                  </select>
+                </div>
+                <div class="ctrl-hint" id="optimize-hint">Stockfish plays the best of the moves people at this rating really play, so the bot plays stronger than its rating; a lower percentage is stronger. On those moves the personality, Conviction and temperature have no say. Opening-book moves are not changed.</div>
                 <div class="ctrl-hint"><strong>Budget</strong> = the personality's style allowance, engine-calculated. <strong>Conviction</strong> = how often it plays its favorite move outright (same slider as in Engine). <strong>Hard Floor</strong> = the cap on everything else (top = Off). Click <span class="hint-link" onclick="openInfoPop('cpbudget')">ⓘ how they work together</span>.</div>
 
                 <!-- Move Distribution Range — only shown for Maia/LC+Maia/Hybrid.
@@ -10341,6 +10354,7 @@ function getBotConfig(){
     // How each move is picked: Conviction's share plays the top of the shaped
     // distribution, the rest are temperature samples.
     convictionPct:   _convictionPct(),
+    optimizePct:     _optimizePct(),
     blindConviction: _blindConviction(),
     blindChoicePcts: _blindMix(),
     color:           color,
@@ -10589,6 +10603,7 @@ function applyBotConfig(cfg){
   // belongs to Bad Day and time pressure.
   grp(() => onConvictionSlider(cfg.convictionPct != null ? cfg.convictionPct : 30));
   grp(() => setBlindConviction(!!cfg.blindConviction));
+  grp(() => setOptimize(cfg.optimizePct));
   // A bot saved before the Choice mix played its favourite every move.
   grp(() => setBlindMix(Array.isArray(cfg.blindChoicePcts) ? cfg.blindChoicePcts : [100, 0, 0, 0]));
   grp(() => {
@@ -11833,7 +11848,8 @@ function _lbcSummary(){
   const rows = [
     ['Engine', txt('qs-engine-pill')],
     ['Personality', txt('qs-pers-value') + ' · ' +
-      (_blindConviction() ? 'Blind conviction · choices ' + _blindMix().join('/') + '%' : 'Conviction ' + _convictionPct() + '%')],
+      (_optimizePct() ? 'Optimize ' + _optimizePct() + '%+'
+        : _blindConviction() ? 'Blind conviction · choices ' + _blindMix().join('/') + '%' : 'Conviction ' + _convictionPct() + '%')],
     ['CP Budget', txt('qs-cpb-value')],
     ['Think time', txt('qs-ttime-value')],
   ];
@@ -12780,6 +12796,9 @@ function syncControlGating(){
           { target: document.getElementById('r-conviction'), after: true });
   _setWhy(document.getElementById('conviction-row-mirror'), pickWhy,
           { target: document.getElementById('r-conviction-mirror'), after: true });
+  _setWhy(document.getElementById('optimize-row'), g.flounderOnly
+    ? 'Flounder has no list of moves people play to choose among. Optimize applies to Maia moves.'
+    : '', { target: document.getElementById('sel-optimize'), after: true });
   const floorTile = document.getElementById('ind-cp-floor');
   const floorCell = floorTile ? floorTile.closest('.cpg-cell') : null;
   if(floorCell){
@@ -14019,6 +14038,21 @@ function _convictionPct(){
   const v = +(document.getElementById('r-conviction')?.value);
   return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 0;
 }
+function _optimizePct(){
+  return +(document.getElementById('sel-optimize')?.value) || 0;
+}
+// A saved value the list does not offer (a hand-edited file) gets its own line.
+function setOptimize(v){
+  const sel = document.getElementById('sel-optimize');
+  if(!sel) return;
+  const n = Math.max(0, Math.min(100, +v || 0));
+  if(![...sel.options].some(o => +o.value === n))
+    sel.add(new Option('Moves Maia rates ' + n + '% or more', String(n)));
+  sel.value = String(n);
+}
+function onOptimize(){
+  if(typeof ruRender === 'function') ruRender();
+}
 // Blind Conviction (blindConvictionPick): the personality alone picks the
 // move, so Conviction's share and the temperature have nothing to act on —
 // syncControlGating greys them and says why. Its own Choice mix says how often
@@ -14440,6 +14474,9 @@ const RU_STRENGTH_DEFS = [
   { id:'conviction', name:'Conviction',       min:'0% · Maia’s odds', max:'100% · always its pick', lo:0, hi:100, step:5,
     fmt:v => Math.round(v) + '%', base:c => c.convictionPct, fallback:0,
     desc:'How often the bot plays its favourite move outright. The rest of the time it chooses among Maia’s moves by its personality.' },
+  { id:'optimize',   name:'Optimize',         min:'Off', max:'only 30%+ moves', lo:0, hi:30, step:1,
+    fmt:v => v > 0 ? Math.round(v) + '%+ moves' : 'Off', base:c => c.optimizePct, fallback:0,
+    desc:'Stockfish plays the best of the moves Maia rates at this percentage or more, in place of the personality, Conviction and temperature. A lower percentage is stronger. Opening-book moves are not changed.' },
   { id:'hardFloor',  name:'Hard Floor',       min:'0 cp', max:'Off', lo:0, hi:1000, step:10,
     fmt:v => v >= 1000 ? 'Off' : Math.round(v) + ' cp', base:c => c.hardFloorCp, fallback:1000,
     desc:'The cap on how much any move may lose, whatever the personality wants. Never under the Budget; at the top it is off.' },

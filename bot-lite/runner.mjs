@@ -45,6 +45,7 @@ export function notPlain(bot) {
   const set = o => Object.values(o || {}).some(v => +v);
   if (c.engine !== 'maia3') return 'its engine is ' + c.engine + ', not Maia 3';
   if (c.blindConviction || +c.convictionPct) return 'it uses Conviction';
+  if (+c.optimizePct) return 'it uses Optimize';
   if (set(c.attractorValues) || set(c.pieceValues) || (c.customControls || []).length) return 'it has personality settings';
   return null;
 }

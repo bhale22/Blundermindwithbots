@@ -1239,6 +1239,7 @@ function botCollectConfig(configName, botNameVal) {
       dayUpper:        (typeof botDayUpper   !== 'undefined') ? botDayUpper   : null,
       badDayMode:      (typeof botBadDayMode !== 'undefined') ? !!botBadDayMode : false,
       convictionPct:   (typeof botConvictionPct  !== 'undefined') ? botConvictionPct  : null,
+      optimizePct:     (typeof botOptimizePct    !== 'undefined') ? botOptimizePct    : 0,
       blindConviction: (typeof botBlindConviction !== 'undefined') ? !!botBlindConviction : false,
       blindChoicePcts: (typeof botBlindChoicePcts !== 'undefined') ? botBlindChoicePcts.slice() : null,
       maiaTempValue:   (typeof botMaiaTempValue !== 'undefined') ? botMaiaTempValue : null,
@@ -1323,6 +1324,7 @@ function botApplyConfig(cfg) {
         if (_pz.dayUpper   != null) botDayUpper   = _pz.dayUpper;
         botBadDayMode = !!_pz.badDayMode;
         if (_pz.convictionPct  != null) botConvictionPct  = _pz.convictionPct;
+        botOptimizePct = +_pz.optimizePct || 0;
         botBlindConviction = !!_pz.blindConviction;
         if (_pz.blindChoicePcts) botBlindChoicePcts = blindChoicePctsFrom(_pz.blindChoicePcts);
         if (_pz.maiaTempValue != null && typeof botMaiaTempValue !== 'undefined') botMaiaTempValue = _pz.maiaTempValue;
@@ -2322,6 +2324,8 @@ function botApplyPanelConfig(cfg, applyOnly, opts) {
   // and time pressure; see applyDegradationEvalGuard.)
   botConvictionPct  = (cfg.convictionPct != null)
     ? Math.max(0, Math.min(100, +cfg.convictionPct || 0)) : 30;
+  // Optimize: Stockfish's choice among Maia's likely moves. Absent means off.
+  botOptimizePct = Math.max(0, Math.min(100, +cfg.optimizePct || 0));
   // Blind Conviction: the personality alone picks the move (blindConvictionPick).
   botBlindConviction = !!cfg.blindConviction;
   // Its Choice mix; a bot saved before the mix plays its favourite every move.
@@ -2677,6 +2681,7 @@ function bmSessionSave() {
       halfmoveClock: halfmoveClock,
       positionCounts: Object.assign({}, positionCounts),
       flipped: !!boardFlipped,
+      sameScreen: sameScreenGame,
       clock: {
         control: clockControl,
         inc: clockInc,
@@ -2746,6 +2751,8 @@ function bmSessionRestore() {
     // Clocks: clockInit resets the times to the control defaults, so it has to
     // run first and the saved times go on top of it.
     clockStop();
+    if (snap.sameScreen) _sameScreenClock(snap.sameScreen.tc);
+    sameScreenGame = snap.sameScreen || null;
     clockInit(snap.clock ? snap.clock.control : 'untimed');
     if (snap.clock) {
       if (typeof snap.clock.inc === 'number') clockInc = snap.clock.inc;

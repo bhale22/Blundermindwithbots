@@ -140,6 +140,7 @@ function pzSaveBot() {
     engineBook: botEngineBook, maiaTemp: botMaiaTempValue,
     blink: botBehavBlink, reconsider: botBehavReconsider,
     badDay: botBadDayMode, blind: botBlindConviction, blendTemp: botBlendTemp, conviction: botConvictionPct,
+    optimize: botOptimizePct,
     chatMaiaTemp: botChatMaiaTemp,
     minProb: botMinProbPct, offerDraws: botOfferDraws, staleSeek: botStaleSeek,
     attractors: window._bcpAttractorValues, pieces: window._bcpPieceValues,
@@ -172,6 +173,7 @@ function pzApplyBot(p) {
   botBlendTemp = null;
   botChatMaiaTemp = null;
   botConvictionPct = 0;
+  botOptimizePct = 0;
   botMinProbPct = 0;
   botOfferDraws = false;
   botStaleSeek = false;
@@ -229,6 +231,7 @@ function pzRestoreBot(s) {
   botBlendTemp = s.blendTemp;
   botChatMaiaTemp = s.chatMaiaTemp != null ? s.chatMaiaTemp : null;
   botConvictionPct = s.conviction;
+  botOptimizePct = s.optimize;
   botMinProbPct = s.minProb;
   botOfferDraws = s.offerDraws;
   botStaleSeek = s.staleSeek;
