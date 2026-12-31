@@ -6,9 +6,8 @@
 // it here, on their own machine, and says how long 150, 250 or 500 games will
 // take. 150 games is the point where a profile is usable; 500 is stable.
 //
-// BETA: nothing in the app links here. Open it with ?stylefit on the page
-// address, or openStyleFitSpeedTest() from the console. The analysis itself is
-// not part of this file yet.
+// BETA: opened from the Bot Builder's "Create a player doppelganger" button
+// (openStyleFit), or with ?stylefit on the page address.
 //
 // How the estimate is made: Maia 3 is timed on STYLEFIT_BENCH_FENS (a real
 // spread of middlegame positions), taking the median of the timed runs after
@@ -95,48 +94,47 @@ function styleFitEstimates(t) {
   });
 }
 
-// The pop-up: a button to time this computer, then the table.
-function openStyleFitSpeedTest() {
-  let box = document.getElementById('sfSpeedModal');
-  if (box) { box.remove(); }
-  box = document.createElement('div');
-  box.id = 'sfSpeedModal';
-  box.setAttribute('role', 'dialog');
-  box.setAttribute('aria-modal', 'true');
-  box.setAttribute('aria-label', 'Style Fit: check your computer\u2019s speed');
-  box.style.cssText = 'position:fixed;inset:0;z-index:6050;background:rgba(0,0,0,0.55);display:flex;align-items:center;justify-content:center;';
-  box.innerHTML =
-    '<div style="background:var(--surface,#1b1b1b);color:var(--text,#eee);border:1px solid var(--border,#444);border-radius:8px;padding:20px 22px;width:min(680px,94vw);max-height:92vh;overflow-y:auto;box-sizing:border-box;font-size:13px;line-height:1.5;">' +
-    '<div style="font-size:15px;font-weight:600;margin-bottom:6px;">Style Fit <span style="font-size:11px;font-weight:500;opacity:.7;">beta</span></div>' +
-    '<div id="sfSpeedBody">Analysing a player\u2019s games runs Maia on every one of their moves, on this computer. ' +
-    'Check its speed first to see how long that would take. It takes about 10 seconds.</div>' +
-    '<div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end;">' +
-    '<button type="button" id="sfSpeedGo" style="padding:6px 14px;">Check my speed</button>' +
-    '<button type="button" id="sfSpeedClose" style="padding:6px 14px;">Close</button></div></div>';
-  document.body.appendChild(box);
-  const body = box.querySelector('#sfSpeedBody');
-  const go = box.querySelector('#sfSpeedGo');
-  box.querySelector('#sfSpeedClose').onclick = function () { box.remove(); };
-  box.addEventListener('click', function (e) { if (e.target === box) box.remove(); });
-  go.onclick = async function () {
-    go.disabled = true;
-    body.textContent = 'Loading Maia and timing it\u2026';
-    try {
-      const t = await styleFitTimeMaia(function (d, n, note) { body.textContent = (note || 'Timing Maia: ' + d + ' of ' + n) + '\u2026'; });
-      const rows = styleFitEstimates(t).map(function (r) {
-        return '<tr><td style="padding:2px 14px 2px 0;">' + r.games + ' games</td><td>' + r.text + '</td></tr>';
-      }).join('');
-      body.innerHTML = 'This computer takes about <b>' + Math.round(t.perPositionMs) + ' ms</b> per move (Maia ' +
-        Math.round(t.maiaMs) + ' ms, plus the control signals). Estimated time to analyse:' +
-        '<table style="margin:8px 0;">' + rows + '</table>' +
-        '<div style="opacity:.75;">150 games gives a usable profile, 500 a stable one, and 750 or 1000 lets the phase and time-pressure parts fit too. Keep this tab open and the computer awake while it runs.</div>';
-      window._styleFitSpeed = t;
-    } catch (e) {
-      body.textContent = 'Could not time Maia: ' + (e && e.message ? e.message : e);
-    }
-    go.disabled = false;
-    go.textContent = 'Check again';
+// The speed check inside the window: time this computer, list the estimates.
+async function styleFitSpeedCheck(box) {
+  const go = box.querySelector('#sfSpeedGo'), body = box.querySelector('#sfSpeedBody');
+  go.disabled = true;
+  body.hidden = false;
+  body.textContent = 'Loading Maia and timing it\u2026';
+  try {
+    const t = await styleFitTimeMaia(function (d, n, note) { body.textContent = (note || 'Timing Maia: ' + d + ' of ' + n) + '\u2026'; });
+    const rows = styleFitEstimates(t).map(function (r) {
+      return '<tr><td>' + r.games + ' games</td><td>' + r.text + '</td></tr>';
+    }).join('');
+    body.innerHTML = 'About <b>' + Math.round(t.perPositionMs) + ' ms</b> per move on this computer. Time to analyse:' +
+      '<table class="sf-times">' + rows + '</table>';
+    window._styleFitSpeed = t;
+  } catch (e) {
+    body.textContent = 'Could not time Maia: ' + (e && e.message ? e.message : e);
+  }
+  go.disabled = false;
+  go.textContent = 'Check again';
+}
+
+// A row of buttons standing in for a dropdown (the Blindfold window's way):
+// every choice is named and one press away. The select stays in the page,
+// out of sight, and holds the value.
+function styleFitSegments(sel) {
+  const seg = document.createElement('div');
+  seg.className = 'bf-seg';
+  seg.setAttribute('role', 'group');
+  seg.setAttribute('aria-label', sel.getAttribute('aria-label') || '');
+  const paint = function () {
+    Array.prototype.forEach.call(seg.children, function (b) { b.setAttribute('aria-pressed', String(b.dataset.v === sel.value)); });
   };
+  Array.prototype.forEach.call(sel.options, function (o) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.dataset.v = o.value; b.textContent = o.getAttribute('data-short') || o.text;
+    b.onclick = function () { sel.value = o.value; paint(); };
+    seg.appendChild(b);
+  });
+  sel.addEventListener('change', paint);
+  sel.parentNode.insertBefore(seg, sel);
+  paint();
 }
 
 // ── The analysis ────────────────────────────────────────────────────────────
@@ -598,6 +596,7 @@ const STYLEFIT_SERIES = [
 // board is not disturbed — but it refuses to start while a bot game is live.
 async function styleFitAnalyse(opts) {
   if (typeof botActive !== 'undefined' && botActive) throw new Error('A bot game is in progress. Finish or resign it first.');
+  if (typeof lichessBuilderState === 'function' && lichessBuilderState().connected) throw new Error('This tab is hosting a Lichess bot. Disconnect it first: the analysis borrows its settings.');
   if (typeof chess960 !== 'undefined' && chess960) throw new Error('Switch the board back to standard chess first.');
   const say = opts.onStatus || function () {};
   const abort = new AbortController();
@@ -903,14 +902,14 @@ function styleFitReport(res, host) {
     '<div style="margin-top:12px;font-weight:600;">Openings</div>' + styleFitOpeningsHTML(res.openings) +
     '<div style="margin-top:14px;border-top:1px solid var(--border,#444);padding-top:10px;">' +
     '<div style="font-weight:600;margin-bottom:4px;">Save this analysis</div>' +
-    '<div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="button" id="sfSaveHtml" style="padding:6px 14px;">Save as HTML</button>' +
-    '<button type="button" id="sfSavePdf" style="padding:6px 14px;">Save as PDF</button></div>' +
+    '<div class="bf-seg"><button type="button" id="sfSaveHtml">Save as HTML</button>' +
+    '<button type="button" id="sfSavePdf">Save as PDF</button></div>' +
     '<div style="opacity:.6;font-size:11px;margin:4px 0 12px;">HTML is a single file you can open anywhere. PDF opens your browser\u2019s print window: choose \u201cSave as PDF\u201d as the printer.</div>' +
     '<div style="font-weight:600;margin-bottom:4px;">Make a bot that plays like ' + res.user + '</div>' +
-    '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><select id="sfBotFrom" style="padding:5px;">' +
+    '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><select id="sfBotFrom" class="sf-input">' +
     makeable.map(function (s) { return '<option value="' + s.id + '">' + s.label + '</option>'; }).join('') +
-    '</select><select id="sfBotOpen" style="padding:5px;"><option value="1">With their openings and book depth</option><option value="0">Without openings</option></select>' +
-    '<button type="button" id="sfBotGo" style="padding:6px 14px;">Open in the Bot Builder</button></div>' +
+    '</select><select id="sfBotOpen" class="sf-input"><option value="1">With their openings and book depth</option><option value="0">Without openings</option></select>' +
+    '<div class="bf-seg" style="flex:1 1 100%;"><button type="button" id="sfBotGo" class="sf-primary">Open in the Bot Builder</button></div></div>' +
     '<div id="sfBotNote" style="margin-top:6px;font-size:12px;opacity:.85;"></div>' +
     '<div style="opacity:.6;font-size:11px;margin-top:4px;">It opens as Maia 3 at their rating with the controls and temperature the fit found, the openings they play (with how deep they usually go) if you choose that, and the Hard Floor off. Nothing is saved until you Start or save it.</div></div>';
   const chips = host.querySelector('#sfChips'), chart = host.querySelector('#sfChart');
@@ -1003,61 +1002,106 @@ function styleFitAskShort(n, wanted, stat, err) {
   });
 }
 
-// The beta window: speed check, then the form, then the report.
+// The Style Fit window: the form and the speed check side by side, the report
+// under them. It is built once and then only hidden, so closing and reopening
+// it keeps the report.
 // opts.doppelganger: opened from the Bot Builder's button; when the analysis is
 // done the bot is made in the builder straight away (all moves, with their openings).
 function openStyleFit(opts) {
   opts = opts || {};
-  openStyleFitSpeedTest();
-  const body = document.getElementById('sfSpeedBody');
-  const host = body.parentNode;
-  const form = document.createElement('div');
-  form.style.cssText = 'margin-top:12px;border-top:1px solid var(--border,#444);padding-top:10px;';
-  form.innerHTML =
-    '<div style="margin-bottom:10px;">See a sample report: ' +
-    '<a href="/samples/style-fit-magnus.html" target="_blank" rel="noopener" style="color:inherit;">Magnus Carlsen</a> \u00b7 ' +
-    '<a href="/samples/style-fit-gingergm.html" target="_blank" rel="noopener" style="color:inherit;">GingerGM (Simon Williams)</a> \u00b7 ' +
-    '<a href="/samples/style-fit-agadmator.html" target="_blank" rel="noopener" style="color:inherit;">agadmator</a> \u00b7 ' +
-    '<a href="/samples/style-fit-club-player.html" target="_blank" rel="noopener" style="color:inherit;">a 1500 club player</a> \u00b7 ' +
-    '<a href="/samples/style-fit-1200-player.html" target="_blank" rel="noopener" style="color:inherit;">a 1200 club player</a></div>' +
-    '<div style="margin-bottom:6px;font-weight:600;">Analyse a Lichess player</div>' +
-    '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' +
-    '<input id="sfUser" placeholder="Lichess username" style="flex:1;min-width:140px;padding:5px;" autocomplete="off">' +
-    '<select id="sfGames" style="padding:5px;"><option value="150">150 games</option><option value="250" selected>250 games</option><option value="500">500 games</option><option value="750">750 games</option><option value="1000">1000 games</option></select>' +
-    '<select id="sfSpeed" style="padding:5px;"><option>blitz</option><option>rapid</option><option>bullet</option><option>classical</option></select>' +
-    '<select id="sfKind" style="padding:5px;" title="Casual games are unrated, and players often try things in them"><option value="rated">Rated games</option><option value="both">Rated and casual</option><option value="casual">Casual only</option></select></div>' +
-    '<input id="sfToken" placeholder="Lichess token (optional, faster downloads)" style="width:100%;margin-top:6px;padding:5px;box-sizing:border-box;" autocomplete="off">' +
-    '<div style="margin-top:8px;display:flex;gap:8px;"><button type="button" id="sfRun" style="padding:6px 14px;">Analyse</button>' +
-    '<button type="button" id="sfStop" style="padding:6px 14px;display:none;">Stop</button></div>' +
-    '<div id="sfStatus" style="margin-top:8px;"></div>';
-  host.insertBefore(form, host.lastElementChild);
-  const status = form.querySelector('#sfStatus'), run = form.querySelector('#sfRun'), stop = form.querySelector('#sfStop');
+  let box = document.getElementById('sfSpeedModal');
+  if (box) {
+    box.dataset.doppel = opts.doppelganger ? '1' : '';
+    box.style.display = 'flex';
+    return;
+  }
+  const sample = function (file, label) {
+    return '<a href="/samples/style-fit-' + file + '.html" target="_blank" rel="noopener">' + label + '</a>';
+  };
+  box = document.createElement('div');
+  box.id = 'sfSpeedModal';
+  box.dataset.doppel = opts.doppelganger ? '1' : '';
+  box.innerHTML =
+    '<div id="styleFitWin" role="dialog" aria-modal="true" aria-label="Style Fit (beta)">' +
+    '<div class="panel-header"><span class="panel-title">\ud83c\udfad Style Fit <span class="beta-pill">BETA</span></span>' +
+    '<button type="button" class="panel-close" id="sfSpeedClose" aria-label="Close">\u2715</button></div>' +
+    '<div class="panel-body">' +
+    '<div class="sf-lead">See how a Lichess player\u2019s moves differ from Maia at their rating, then make a bot that plays like them.</div>' +
+    '<div class="bf-note sf-busy" id="sfBusyNote" role="status" hidden></div>' +
+    '<div class="bf-cols">' +
+    '<section><h3>Analyse a player</h3>' +
+    '<div class="bf-row"><label class="bf-lbl" for="sfUser">Lichess username</label>' +
+    '<input id="sfUser" class="sf-input" placeholder="Type a username" autocomplete="off" spellcheck="false" autocapitalize="off"></div>' +
+    '<div class="bf-row"><div class="bf-lbl">Games to read<span class="bf-sub">150 gives a usable profile, 500 a stable one</span></div>' +
+    '<select id="sfGames" class="sf-hidden" tabindex="-1" aria-label="Games to read">' +
+    STYLEFIT_GAME_COUNTS.map(function (n) { return '<option value="' + n + '" data-short="' + n + '"' + (n === 250 ? ' selected' : '') + '>' + n + ' games</option>'; }).join('') + '</select></div>' +
+    '<div class="bf-row"><div class="bf-lbl">Time control</div>' +
+    '<select id="sfSpeed" class="sf-hidden" tabindex="-1" aria-label="Time control"><option value="blitz">Blitz</option><option value="rapid">Rapid</option><option value="bullet">Bullet</option><option value="classical">Classical</option></select></div>' +
+    '<div class="bf-row"><div class="bf-lbl">Which games<span class="bf-sub">Players often try things in casual games</span></div>' +
+    '<select id="sfKind" class="sf-hidden" tabindex="-1" aria-label="Which games"><option value="rated">Rated</option><option value="both">Rated and casual</option><option value="casual">Casual</option></select></div>' +
+    '<div class="bf-row"><label class="bf-lbl" for="sfToken">Lichess token<span class="bf-sub">Optional, for faster downloads. Sent only to Lichess, never saved.</span></label>' +
+    '<input id="sfToken" class="sf-input" type="password" placeholder="Paste a token" autocomplete="off"></div>' +
+    '<div class="bf-row bf-seg"><button type="button" id="sfRun" class="sf-primary">Analyse</button>' +
+    '<button type="button" id="sfStop" style="display:none;">Stop</button></div>' +
+    '</section>' +
+    '<section><h3>Before you start</h3>' +
+    '<div class="bf-row"><div class="bf-lbl">How long will it take?<span class="bf-sub">The analysis runs on your computer. Keep this tab open and the computer awake.</span></div>' +
+    '<div class="bf-seg"><button type="button" id="sfSpeedGo">Check my speed (10 seconds)</button></div>' +
+    '<div class="bf-pop" id="sfSpeedBody" hidden></div></div>' +
+    '<div class="bf-row"><div class="bf-lbl">See a sample report</div><div class="sf-samples">' +
+    sample('magnus', 'Magnus Carlsen') + sample('gingergm', 'GingerGM (Simon Williams)') + sample('agadmator', 'agadmator') +
+    sample('club-player', 'A 1500 club player') + sample('1200-player', 'A 1200 club player') + sample('all-players', 'All five side by side') +
+    '</div></div></section></div>' +
+    '<div id="sfStatus" role="status"></div>' +
+    '</div></div>';
+  document.body.appendChild(box);
+  ['sfGames', 'sfSpeed', 'sfKind'].forEach(function (id) { styleFitSegments(box.querySelector('#' + id)); });
+  const status = box.querySelector('#sfStatus'), run = box.querySelector('#sfRun'), stop = box.querySelector('#sfStop');
+  const busy = box.querySelector('#sfBusyNote');
   const cancel = { stop: false };
-  stop.onclick = function () { cancel.stop = true; };
+  let running = false;
+  const close = function () {
+    // The analysis borrows the page's bot settings, so the board cannot be
+    // used while it runs: the window stays until it is done or stopped.
+    if (running) {
+      busy.hidden = false;
+      busy.textContent = 'The analysis is still running and is using the board\u2019s bot settings. Press Stop first, or leave this open and use another tab.';
+      box.querySelector('.panel-body').scrollTop = 0;
+      return;
+    }
+    box.style.display = 'none';
+  };
+  box.querySelector('#sfSpeedClose').onclick = close;
+  box.querySelector('#sfSpeedGo').onclick = function () { styleFitSpeedCheck(box); };
+  stop.onclick = function () { cancel.stop = true; status.textContent = 'Stopping after the games in progress\u2026'; };
+  box.querySelector('#sfUser').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !run.disabled) run.click(); });
   run.onclick = async function () {
-    const user = form.querySelector('#sfUser').value.trim();
-    if (!user) { status.textContent = 'Type a Lichess username.'; return; }
-    cancel.stop = false; run.disabled = true; stop.style.display = '';
+    const user = box.querySelector('#sfUser').value.trim();
+    if (!user) { status.textContent = 'Type a Lichess username.'; status.scrollIntoView({ block: 'nearest' }); return; }
+    cancel.stop = false; running = true; run.disabled = true; stop.style.display = '';
+    status.textContent = 'Starting\u2026';
+    status.scrollIntoView({ block: 'nearest' });
     try {
       const res = await styleFitAnalyse({
-        user: user, games: +form.querySelector('#sfGames').value, speed: form.querySelector('#sfSpeed').value, kind: form.querySelector('#sfKind').value,
-        token: form.querySelector('#sfToken').value.trim(), cancel: cancel,
+        user: user, games: +box.querySelector('#sfGames').value, speed: box.querySelector('#sfSpeed').value, kind: box.querySelector('#sfKind').value,
+        token: box.querySelector('#sfToken').value.trim(), cancel: cancel,
         onShort: styleFitAskShort,
         onStatus: function (t) { status.textContent = t; } });
       window._styleFitResult = res;
       styleFitReport(res, status);
-      if (opts.doppelganger) {
+      if (box.dataset.doppel) {
         const go = status.querySelector('#sfBotGo');
         if (go) {
           go.click();   // the same button as below: All moves, with their openings and book depth
-          const close = document.createElement('button');
-          close.type = 'button'; close.textContent = 'Close this window and see the bot'; close.style.cssText = 'padding:6px 14px;margin-top:8px;';
-          close.onclick = function () { const m = document.getElementById('sfSpeedModal'); if (m) m.remove(); };
-          status.querySelector('#sfBotNote').insertAdjacentElement('afterend', close);
+          const see = document.createElement('div');
+          see.className = 'bf-seg'; see.style.marginTop = '8px';
+          see.innerHTML = '<button type="button" class="sf-primary">Close this window and see the bot</button>';
+          see.firstChild.onclick = close;
+          status.querySelector('#sfBotNote').insertAdjacentElement('afterend', see);
         }
       }
     } catch (e) { status.textContent = e && e.message ? e.message : String(e); }
-    run.disabled = false; stop.style.display = 'none';
+    running = false; busy.hidden = true; run.disabled = false; stop.style.display = 'none';
   };
 }
 

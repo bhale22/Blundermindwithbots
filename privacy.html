@@ -121,10 +121,18 @@
 <h2>The openings database</h2>
 <p>
   Opening statistics — both master games and games between players at your chosen rating —
-  come from the Lichess opening explorer. Your app never contacts Lichess directly: our
+  come from the Lichess opening explorer. For openings your app never contacts Lichess directly: our
   server makes every one of those requests on your behalf and passes the answer back. Only
   the chess position travels upstream; <strong>your IP address and identity are never shared
   with Lichess</strong>.
+</p>
+
+<h2>Style Fit (player analysis)</h2>
+<p>
+  If you use Style Fit (the &ldquo;player doppelganger&rdquo; button), your browser downloads the
+  named player&rsquo;s public games <strong>directly from Lichess</strong>, so Lichess sees your IP address and
+  the username you asked for. If you add a Lichess token, it is sent only to Lichess and is not saved.
+  The analysis runs on your device; neither the games nor the result is sent to us.
 </p>
 
 <h2>Feedback you send us</h2>

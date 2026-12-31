@@ -3433,6 +3433,40 @@ body.pro-mode #chatBox #chatInput{ color:var(--pt1); }
   .bf-cols section{border:none;padding:0;}
   #blindfoldPanel h3{display:none;}
 }
+/* Style Fit (69-style-fit.js): the Blindfold window's look, and its bf- and
+   beta-pill pieces. Its own overlay, because it is hidden rather than closed
+   with the other panels. */
+#sfSpeedModal{position:fixed;inset:0;z-index:6050;background:rgba(0,0,0,0.55);display:flex;align-items:center;justify-content:center;}
+#styleFitWin{--bf:0.5;display:flex;flex-direction:column;width:min(calc(1180px * var(--bf)),96vw);max-height:94vh;background:var(--bg-panel);color:var(--text-primary);
+  border:1px solid var(--border);border-radius:calc(16px * var(--bf));box-shadow:0 20px 60px rgba(0,0,0,0.45);overflow:hidden;}
+#styleFitWin .panel-header{padding:calc(16px * var(--bf)) calc(24px * var(--bf));}
+#styleFitWin .panel-title{font-size:calc(28px * var(--bf));font-weight:700;}
+#styleFitWin .panel-close{font-size:calc(26px * var(--bf));width:calc(52px * var(--bf));height:calc(52px * var(--bf));}
+#styleFitWin .panel-body{padding:calc(14px * var(--bf)) calc(24px * var(--bf)) calc(20px * var(--bf));overflow-y:auto;min-height:0;font-size:13px;line-height:1.5;color:var(--text-primary);}
+#styleFitWin h3{font-size:calc(19px * var(--bf));text-transform:uppercase;letter-spacing:0.06em;margin:calc(12px * var(--bf)) 0 0;}
+#styleFitWin label.bf-lbl{display:block;}
+#styleFitWin .bf-sub{color:var(--text-secondary);line-height:1.4;}
+.sf-lead{font-size:calc(25px * var(--bf));margin-bottom:calc(14px * var(--bf));}
+.sf-busy{font-weight:700;margin:0 0 calc(14px * var(--bf));}
+#styleFitWin .sf-input{box-sizing:border-box;min-height:calc(56px * var(--bf));padding:0 calc(14px * var(--bf));font:600 calc(19px * var(--bf)) var(--pfu,system-ui),sans-serif;
+  background:var(--bg-panel);color:var(--text-primary);border:1px solid var(--text-secondary);border-radius:calc(10px * var(--bf));}
+#styleFitWin input.sf-input{width:100%;}
+#styleFitWin select.sf-input{max-width:100%;}
+/* kept in the page to hold the value the buttons beside it set */
+.sf-hidden{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;}
+#styleFitWin .bf-seg button.sf-primary{background:#1e7f3c;border-color:#1e7f3c;color:#fff;font-weight:800;}
+#styleFitWin .bf-seg button.sf-primary::before{content:none;}
+.sf-times{margin-top:calc(8px * var(--bf));border-collapse:collapse;}
+.sf-times td{padding:0 calc(28px * var(--bf)) 0 0;}
+.sf-samples{display:flex;flex-direction:column;gap:calc(8px * var(--bf));}
+.sf-samples a{display:flex;align-items:center;justify-content:center;min-height:calc(56px * var(--bf));font:600 calc(19px * var(--bf)) var(--pfu,system-ui),sans-serif;
+  color:var(--text-primary);text-decoration:none;border:1px solid var(--text-secondary);border-radius:calc(10px * var(--bf));}
+#styleFitWin #sfStatus:not(:empty){margin-top:calc(18px * var(--bf));}
+@media(max-width:760px){
+  #styleFitWin{--bf:0.78;width:96vw;}
+  #styleFitWin .panel-title{font-size:19px;white-space:nowrap;}
+  #styleFitWin input.sf-input{font-size:16px;}   /* under 16px iOS zooms the page on focus */
+}
 </style>
 </head>
 <body>

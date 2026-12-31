@@ -120,6 +120,7 @@ body::before{content:'';position:fixed;inset:0;background-image:repeating-linear
 }
 .qs-green-pill[hidden]{display:none;}
 .qs-green-pill:hover{background:#38b866;}
+.qs-beta{display:inline-block;margin-left:5px;padding:0 6px;border-radius:999px;background:#fff;color:#1e7f3c;font-size:0.85em;font-weight:800;letter-spacing:0.08em;}
 
 /* Desktop: the bar is as wide as the sections under it (their 24px inset),
    and its pills share that width, so it has no empty end. Engine keeps its
@@ -3659,9 +3660,9 @@ body.fj .picon{font-weight:500;}
   <button class="qs-green-pill" id="qs-lichess-btn" onclick="lbcOpen()" aria-haspopup="dialog">
     <span id="qs-lichess-value">Set up bot to play on Lichess</span>
   </button>
-  <!-- Style Fit beta: only where the page was opened with ?stylefit (doppelRefresh) -->
+  <!-- Style Fit (69-style-fit.js): only inside Blundermind (doppelRefresh) -->
   <button class="qs-green-pill" id="qs-doppel-btn" onclick="doppelOpen()" hidden
-    title="Type a Lichess username; the bot is built from how that player plays">Create a player doppelganger</button>
+    title="Type a Lichess username; the bot is built from how that player plays">Create a player doppelganger <span class="qs-beta">BETA</span></button>
 </div>
 
 
@@ -11759,11 +11760,11 @@ function _lbcHost(){
   }catch(e){ return null; }
 }
 
-// Style Fit beta: the doppelganger button shows only inside a page opened with ?stylefit.
+// Style Fit beta: the doppelganger button shows only inside Blundermind.
 function doppelHost(){
   try{
     const p = window.parent;
-    return (p && p !== window && typeof p.openStyleFit === 'function' && /[?&]stylefit(&|=|$)/.test(p.location.search)) ? p : null;
+    return (p && p !== window && typeof p.openStyleFit === 'function') ? p : null;
   }catch(e){ return null; }
 }
 function doppelRefresh(){ const b = document.getElementById('qs-doppel-btn'); if(b) b.hidden = !doppelHost(); }

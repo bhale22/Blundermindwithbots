@@ -595,7 +595,8 @@ app.get('/bot-control-panel.html', (req, res) => {
  'style-fit-gingergm.html',
  'style-fit-agadmator.html',
  'style-fit-club-player.html',
- 'style-fit-1200-player.html'].forEach((file) => {
+ 'style-fit-1200-player.html',
+ 'style-fit-all-players.html'].forEach((file) => {
   app.get('/samples/' + file, (req, res) => {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=300');
