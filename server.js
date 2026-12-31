@@ -8,7 +8,14 @@ const crypto = require('crypto');
 
 const app = express();
 const server = http.createServer(app);
-const wss = new WebSocketServer({ server });
+const { createGate, createStoat } = require('./gate.js');
+const gate = createGate();
+// Websockets skip the middleware below, so they are checked at the upgrade.
+const wss = new WebSocketServer({ server, verifyClient: (info) => gate.passed(info.req) });
+app.use(gate.middleware);
+const stoat = createStoat(process.env, gate.on, path.join(__dirname, '.data'));
+stoat.routes(app);   // ahead of /models/:file, which serves Maia only
+stoat.load();
 
 // ── Stockfish: vendored in repo (vendor/), cached in memory, served locally ──
 // Previously fetched from jsDelivr at startup, but jsDelivr refuses the

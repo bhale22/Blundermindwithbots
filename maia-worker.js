@@ -4,7 +4,13 @@
  * Messages FROM main thread:
  *   { type: 'init', modelUrl, modelVersion, legacy? }   legacy: [{ url, version }]
  *   { type: 'download' }
- *   { type: 'inference', id, tokens, eloSelfs, eloOppos, batchSize }
+ *   { type: 'inference', id, tokens, eloSelfs, eloOppos, batchSize, width? }
+ *     width = values per square in `tokens` (default 12, Maia 3's board-only
+ *     layout). The Blundermind 960 beta network also reads 97, 100 and 111
+ *     (move history, clocks); see stoatEncodeFull in src/40-engines.js.
+ *
+ * One worker runs one model. The page starts a second worker for the 960 beta
+ * network, so each model keeps its own session and its own cache entries.
  *
  * Messages TO main thread:
  *   { type: 'status', status, version? }   version: which stored copy is running
@@ -61,7 +67,13 @@ async function storeInCacheApi(modelUrl, modelVersion, buffer) {
 
 const DB_NAME = 'MaiaModels'
 const STORE_NAME = 'models'
-const MODEL_KEY = 'maia-rapid-model'
+// Maia 3's entry keeps the key it always had, so existing installs still find
+// their copy; any other model gets its own key. With one shared key, the 960
+// beta worker would overwrite Maia's IndexedDB copy, and each worker's version
+// check would then delete the other's.
+function modelKey(version) {
+  return /^stoat-/.test(version) ? 'model-' + version : 'maia-rapid-model'
+}
 
 function isCompatibleModelCache(data, expectedUrl, expectedVersion) {
   return data.url === expectedUrl && data.version === expectedVersion
@@ -90,7 +102,7 @@ async function getFromIndexedDB(modelUrl, modelVersion, keep = []) {
     const store = tx.objectStore(STORE_NAME)
 
     const data = await new Promise((resolve, reject) => {
-      const req = store.get(MODEL_KEY)
+      const req = store.get(modelKey(modelVersion))
       req.onsuccess = () => resolve(req.result || null)
       req.onerror  = () => reject(req.error)
     })
@@ -102,7 +114,7 @@ async function getFromIndexedDB(modelUrl, modelVersion, keep = []) {
       // Version mismatch — delete stale entry and report miss
       try {
         const rwTx = db.transaction([STORE_NAME], 'readwrite')
-        rwTx.objectStore(STORE_NAME).delete(MODEL_KEY)
+        rwTx.objectStore(STORE_NAME).delete(modelKey(modelVersion))
       } catch (_) {}
       return null
     }
@@ -124,7 +136,7 @@ async function storeInIndexedDB(modelUrl, modelVersion, buffer) {
 
     await new Promise((resolve, reject) => {
       const req = store.put({
-        id: MODEL_KEY,
+        id: modelKey(modelVersion),
         url: modelUrl,
         version: modelVersion,
         data: buffer,
@@ -187,6 +199,35 @@ async function getLegacyModel(legacy) {
 async function dropLegacyCopies(legacy) {
   if (typeof self.caches === 'undefined') return
   await Promise.allSettled(legacy.map(l => self.caches.delete(CACHE_NAME_PREFIX + l.version)))
+}
+
+// A new version of the Stoat model replaces the older ones in both stores, so an
+// old copy does not sit in the browser for ever. Only versions of the same
+// family ('stoat-…') are dropped; Maia 3 ('3') never is.
+async function dropOtherVersions(modelVersion) {
+  const fam = /^stoat-/.test(modelVersion) ? 'stoat-' : null
+  if (!fam) return
+  try {
+    if (typeof self.caches !== 'undefined') {
+      for (const name of await self.caches.keys()) {
+        if (name.startsWith(CACHE_NAME_PREFIX + fam) && name !== CACHE_NAME_PREFIX + modelVersion) {
+          await self.caches.delete(name)
+        }
+      }
+    }
+  } catch (e) {}
+  try {
+    const db    = await openDB()
+    const store = db.transaction([STORE_NAME], 'readwrite').objectStore(STORE_NAME)
+    const keys  = await new Promise((resolve, reject) => {
+      const req = store.getAllKeys()
+      req.onsuccess = () => resolve(req.result || [])
+      req.onerror   = () => reject(req.error)
+    })
+    for (const k of keys) {
+      if (String(k).startsWith('model-' + fam) && k !== modelKey(modelVersion)) store.delete(k)
+    }
+  } catch (e) {}
 }
 
 // ── Worker state ─────────────────────────────────────────────────────────────
@@ -274,6 +315,7 @@ self.onmessage = async (e) => {
 
         await storeModel(modelUrl, modelVersion, buffer.buffer)
         dropLegacyCopies(legacy).catch(() => {})
+        dropOtherVersions(modelVersion).catch(() => {})
         await initSession(buffer.buffer)
         postMessage({ type: 'progress', progress: 100 })
         postMessage({ type: 'status', status: 'ready', version: modelVersion })
@@ -291,12 +333,13 @@ self.onmessage = async (e) => {
         }
 
         const { id, tokens, eloSelfs, eloOppos, batchSize } = msg
+        const width = msg.width || 12
 
         const feeds = {
           tokens: new ORT.Tensor('float32', new Float32Array(tokens), [
             batchSize,
             64,
-            12,
+            width,
           ]),
           elo_self: new ORT.Tensor('float32', new Float32Array(eloSelfs), [
             batchSize,

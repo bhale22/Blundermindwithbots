@@ -684,7 +684,7 @@ function botGenerateName() {
   if (botTab === 'sf' || botTab === 'lcsf') {
     tabLabel = 'Flounder ' + flounderSliderElo();
   } else if (botTab === 'maia3' || botTab === 'maia') {
-    tabLabel = 'Maia ' + (maia3SelectedRating || '1200');
+    tabLabel = (typeof botNetName === 'function' ? botNetName() : 'Maia') + ' ' + (maia3SelectedRating || '1200');
   } else if (botTab === 'hybrid') {
     tabLabel = 'Hybrid Bot';
   }
@@ -748,6 +748,20 @@ function _checkEngineReady(tab) {
     } else if (!sfWorker) {
       // Will be started by sfInit() — no warning needed, just inform
     }
+  }
+  // A Stoat bot plays Stoat once it is here, and Maia 3 until then
+  // (botMaiaNetReady); say which, so the stand-in is never a surprise.
+  if ((tab === 'maia3' || tab === 'maia') && typeof botMaiaNet !== 'undefined' && botMaiaNet === 'stoat' &&
+      typeof _stoat !== 'undefined') {
+    if (_stoat.ready) return;
+    var bst = _stoat.status;
+    var m3 = (typeof _maiaReady !== 'undefined') && _maiaReady;
+    if (bst === 'error') {
+      showEngineWarning('⚠ Stoat failed to load' + (m3 ? ' — Maia 3 is playing instead.' : '. Try reloading the page.'));
+    } else {
+      showEngineWarning('⚠ Stoat is loading' + (m3 ? ' — Maia 3 plays until it is ready.' : ' — the first move may be delayed.'));
+    }
+    return;
   }
   if (maiaTabs.includes(tab)) {
     var st = (typeof _maiaStatus !== 'undefined') ? _maiaStatus : 'idle';
@@ -1186,6 +1200,7 @@ function botCollectConfig(configName, botNameVal) {
     name: configName,
     botName: botNameVal || '',
     tab: botTab,
+    maiaNet: (typeof botMaiaNet !== 'undefined') ? botMaiaNet : 'maia3',
     stockfish: {
       // `elo` is the value that matters now; `level` is written alongside it
       // only so a config saved here still opens in an older build.
@@ -1268,6 +1283,17 @@ function botSaveConfig() {
 // Apply a collected config object. Split out of botLoadConfig so the session
 // restore can reuse the identical application path — one place decides what a
 // config means, whether it came from a file or from the snapshot.
+// The network behind a Maia engine (cfg.maiaNet). A saved or shared bot that
+// does not say was built on Maia 3 and stays on it. A config with no Maia in
+// it leaves the choice alone.
+function botApplyMaiaNet(cfg) {
+  const maiaEngine = typeof botTab !== 'undefined' && (botTab === 'maia3' || botTab === 'maia');
+  if (!maiaEngine && !(cfg && (cfg.engine === 'hybrid' || cfg.tab === 'hybrid'))) return;
+  botMaiaNet = (cfg && cfg.maiaNet === 'stoat' && maiaEngine) ? 'stoat' : 'maia3';
+  window._botNetChosen = true;
+  if (botMaiaNet === 'stoat' && typeof stoatInit === 'function') stoatInit();
+}
+
 function botApplyConfig(cfg) {
       if (cfg.botName !== undefined) {
         var ni = document.getElementById('botNameInput');
@@ -1278,6 +1304,7 @@ function botApplyConfig(cfg) {
       var _setVal = function (id, v) { var e = document.getElementById(id); if (e) e.value = v; };
       var _setTxt = function (id, v) { var e = document.getElementById(id); if (e) e.textContent = v; };
       if (cfg.tab) botSetTab(cfg.tab);
+      botApplyMaiaNet(cfg);
       if (cfg.stockfish) {
         // Configs saved before the rating dial existed carry only a 1-20 skill
         // level, so convert rather than dropping them onto the default.
@@ -2077,6 +2104,7 @@ function openBotModal() {
           type: 'maiaStatus', status: _maiaStatus || 'idle',
           ready: _maiaReady, progress: _maiaProgress || 0
         }, location.origin);
+        if (typeof botPushNetsToPanel === 'function') botPushNetsToPanel();
         frame.contentWindow.postMessage({ type: 'botTourAuto' }, location.origin);
         // Whether this tab hosts a Lichess bot (its Start becomes an update).
         if (typeof _lbPushState === 'function') _lbPushState();
@@ -2186,6 +2214,7 @@ function botApplyPanelConfig(cfg, applyOnly, opts) {
   // Engine tab
   const engineMap = { maia3: 'maia3', stockfish: 'sf', hybrid: 'hybrid', lcsf: 'lcsf', lcmaia: 'maia' };
   botSetTab(engineMap[cfg.engine] || 'sf');
+  botApplyMaiaNet(cfg);
 
   // Player color (resolved in botStart if 'random').
   //
@@ -2567,6 +2596,7 @@ function bmLastBotSave(cfgOverride) {
       ts: Date.now(),
       cfg: cfg,
       pick: window._quickBotLastPick || null,
+      net: typeof botMaiaNet !== 'undefined' ? botMaiaNet : 'maia3',
       color: botColorPref,
       variant: botVariantPref,
       clock: clock
@@ -2587,6 +2617,11 @@ function bmLastBotRestore() {
       // The start-up pick queued "Flounder 600" for the builder's first
       // opening; it would overwrite the bot just restored there.
       window._quickBotPanelPick = null;
+    }
+    if (rec.net === 'stoat') {
+      botMaiaNet = 'stoat';
+      window._botNetChosen = true;
+      stoatInit();
     }
     if (rec.pick && typeof quickBotPick === 'function') quickBotPick(String(rec.pick), true);
     if (rec.color) botSetPlayerColor(rec.color);
@@ -2989,7 +3024,12 @@ function bmSharedBotToast(cfg) {
     setTimeout(function () { if (typeof botStart === 'function') botStart(); }, 300);
   };
 
-  const maiaReady = (typeof _maiaReady !== 'undefined') && _maiaReady;
+  // A Stoat bot needs Stoat, a different download from Maia 3's.
+  const beta = !!cfg && cfg.maiaNet === 'stoat' && (cfg.engine === 'maia3' || cfg.engine === 'lcmaia') &&
+               typeof _stoat !== 'undefined';
+  const maiaReady = beta ? _stoat.ready : ((typeof _maiaReady !== 'undefined') && _maiaReady);
+  const netStatus = function () { return beta ? _stoat.status : ((typeof _maiaStatus !== 'undefined') ? _maiaStatus : ''); };
+  const netProgress = function () { return beta ? _stoat.progress : ((typeof _maiaProgress !== 'undefined') ? _maiaProgress : 0); };
   if (!_botConfigNeedsMaia(cfg) || maiaReady) {
     span.textContent = label;
     btn.textContent = 'Play it';
@@ -3001,32 +3041,39 @@ function bmSharedBotToast(cfg) {
 
   // Needs Maia, and it is not here yet. No auto-dismiss: this one is waiting on
   // an answer, and a notice that vanishes mid-download is worse than none.
+  // The beta is already loading by itself (applying the link's config started
+  // it); its button only waits for it. Maia 3 stays a 44 MB download to agree to.
   span.innerHTML = label + '<br><span style="opacity:0.75;font-size:11px;">' +
-    'Uses the Maia 3 model — a one-time 44&nbsp;MB download to this browser.</span>';
-  btn.textContent = '↓ Download & play';
+    (beta ? 'Uses the Stoat model — loading it now (11&nbsp;MB, one time).'
+          : 'Uses the Maia 3 model — a one-time 44&nbsp;MB download to this browser.') + '</span>';
+  btn.textContent = beta ? '▶ Play' : '↓ Download & play';
+  if (beta && typeof stoatDownloadModel === 'function') { try { stoatDownloadModel(); } catch (e) {} }
+  const download = beta ? (typeof stoatDownloadModel === 'function' ? stoatDownloadModel : null)
+                        : (typeof maiaDownloadModel === 'function' ? maiaDownloadModel : null);
   btn.onclick = function () {
-    if (typeof maiaDownloadModel !== 'function') { play(); return; }
+    if (!download) { play(); return; }
     btn.disabled = true;
     btn.style.opacity = '0.6';
     btn.style.cursor = 'default';
     btn.textContent = 'Starting…';
-    try { maiaDownloadModel(); } catch (e) {}
+    try { download(); } catch (e) {}
     // Poll rather than reach into the engine's status plumbing: this notice is
     // short-lived, and _maiaStatus/_maiaProgress are exactly what the panel's
     // own readouts are painted from.
     const tick = setInterval(function () {
       if (!d.parentNode) { clearInterval(tick); return; }
-      const st = (typeof _maiaStatus !== 'undefined') ? _maiaStatus : '';
+      const st = netStatus();
       if (st === 'downloading') {
-        const pct = (typeof _maiaProgress !== 'undefined' && _maiaProgress != null) ? _maiaProgress : 0;
-        btn.textContent = 'Downloading ' + pct + '%';
-      } else if (st === 'ready' || ((typeof _maiaReady !== 'undefined') && _maiaReady)) {
+        const pct = netProgress() != null ? netProgress() : 0;
+        btn.textContent = (beta ? 'Loading ' : 'Downloading ') + pct + '%';
+      } else if (st === 'ready' || (beta ? _stoat.ready : ((typeof _maiaReady !== 'undefined') && _maiaReady))) {
         clearInterval(tick);
         btn.textContent = 'Ready ✓';
         setTimeout(play, 500);
       } else if (st === 'error') {
         clearInterval(tick);
-        span.textContent = '⚠ Maia download failed — open the Bot Builder to retry.';
+        span.textContent = beta ? '⚠ Stoat download failed — open the Bot Builder to retry.'
+                                : '⚠ Maia download failed — open the Bot Builder to retry.';
         btn.disabled = false; btn.style.opacity = ''; btn.style.cursor = 'pointer';
         btn.textContent = 'Play anyway';
         btn.onclick = play;

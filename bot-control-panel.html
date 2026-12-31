@@ -3749,6 +3749,16 @@ body.fj .picon{font-weight:500;}
         <div id="engine-sub-col">
           <!-- Maia 3 sub-panel -->
           <div id="engine-sub-maia3">
+            <!-- Only on a server that has Stoat (netState from the page). -->
+            <div id="net-row" style="display:none;margin-bottom:10px;">
+              <div class="dlbl"><span>Model</span></div>
+              <select id="netSel" onchange="bcpPickNet(this.value)" aria-label="Model"
+                style="width:100%;min-height:36px;font-family:var(--font-m);font-size:11px;background:transparent;
+                color:inherit;border:0.5px solid var(--amber-dim);border-radius:3px;padding:4px 6px;">
+                <option value="stoat" style="color:#111;">Stoat (ours, 11 MB)</option>
+                <option value="maia3" style="color:#111;">Maia 3 (23 MB)</option>
+              </select>
+            </div>
             <div class="dlbl"><span id="eng-elo-lbl">Maia 3 — ELO</span></div>
             <div class="speedo-row">
             <!-- overlay-on matches the overlay's initial display:flex below;
@@ -3760,7 +3770,7 @@ body.fj .picon{font-weight:500;}
                    take it out of absolute positioning. -->
               <div id="bcp-speedo-overlay" class="speedo-overlay" style="display:flex;">
                 <div style="font-family:var(--font-d);font-size:16px;font-style:italic;
-                  font-weight:300;color:var(--amber);letter-spacing:0.05em;">Maia 3 model</div>
+                  font-weight:300;color:var(--amber);letter-spacing:0.05em;" id="net-overlay-title">Maia 3 model</div>
                 <!-- Button first, directly under the name: this panel exists to ask
                      for one thing, and the blurb is why — not what to do. Reading
                      three lines of explanation before reaching the control put the
@@ -10337,6 +10347,8 @@ function getBotConfig(){
   const maia3Temp = Math.max(0.3, Math.min(3.0, +(+_currentTempValue || 1.0).toFixed(2)));
   return {
     type:            'botConfig',
+    // The network behind the Maia engine (the Model choice).
+    maiaNet:         (baseEngine === 'maia3') ? _bcpNet : 'maia3',
     engine:          currentEngine,
     elo:             currentElo,
     sfLevel:         sfLevel,
@@ -10496,6 +10508,10 @@ function applyBotConfig(cfg){
   // with a book in front of it, so loading one means splitting it back into the
   // card and the toggle that now express it — there are no lcsf/lcmaia cards to
   // find any more, and looking for one selected nothing at all.
+  grp(() => {
+    // A bot that does not name a model was built on Maia 3.
+    if(!cfg.engine || cfg.engine === 'maia3' || cfg.engine === 'lcmaia') bcpShowNet(cfg.maiaNet);
+  });
   grp(() => {
     const eng  = cfg.engine || 'maia3';
     const base = (eng === 'lcmaia') ? 'maia3' : (eng === 'lcsf') ? 'stockfish' : eng;
@@ -11049,8 +11065,51 @@ let _bcpMaiaReady  = false;
 let _bcpMaiaStatus = 'idle';
 
 function bcpMaiaDownload(){
-  if(window.parent && window.parent !== window && typeof window.parent.maiaDownloadModel === 'function'){
-    window.parent.maiaDownloadModel();
+  const fn = _bcpNet === 'stoat' ? 'stoatDownloadModel' : 'maiaDownloadModel';
+  if(window.parent && window.parent !== window && typeof window.parent[fn] === 'function'){
+    window.parent[fn]();
+  }
+}
+
+// ── Model: Maia 3 or Stoat ───────────────────────────────────────────────────
+// The "is the model here?" state everything below reads (_bcpMaiaReady) is the
+// chosen network's.
+let _bcpNet = 'maia3';
+const _bcpNets = { maia3: { status:'idle', ready:false, progress:0 }, stoat: { status:'idle', ready:false, progress:0 } };
+function bcpNetName(){ return _bcpNet === 'stoat' ? 'Stoat' : 'Maia 3'; }
+function bcpNetStatus(net, status, ready, progress){
+  _bcpNets[net] = { status: status, ready: ready, progress: progress };
+  if(net === _bcpNet) bcpMaiaSetStatus(status, ready, progress);
+}
+function bcpShowNet(net){
+  _bcpNet = net === 'stoat' ? 'stoat' : 'maia3';
+  const sel = document.getElementById('netSel');
+  if(sel) sel.value = _bcpNet;
+  const title = document.getElementById('net-overlay-title');
+  if(title) title.textContent = bcpNetName() + ' model';
+  const s = _bcpNets[_bcpNet];
+  bcpMaiaSetStatus(s.status, s.ready, s.progress);
+  bcpNameNet();
+  try{ applyEngineMode(); }catch(e){}
+}
+// The Maia card and the credit under the dial name whichever model is chosen.
+let _bcpMaiaCopy = null;
+function bcpNameNet(){
+  const card = document.querySelector('#engine-mode-grid .mcard[data-engine="maia3"]');
+  const name = card && card.querySelector('.mname'), desc = card && card.querySelector('.mdesc');
+  const credit = document.getElementById('eng-credit-maia');
+  if(!name || !desc || !credit) return;
+  if(!_bcpMaiaCopy) _bcpMaiaCopy = [name.innerHTML, desc.innerHTML, credit.innerHTML];
+  const stoat = _bcpNet === 'stoat';
+  name.innerHTML = stoat ? 'Stoat <span class="mrec">recommended</span>' : _bcpMaiaCopy[0];
+  desc.innerHTML = stoat ? 'Human-like neural net, ELO 600–2600. One-time 11MB download.' : _bcpMaiaCopy[1];
+  credit.innerHTML = stoat ? 'Stoat is our own model, trained on games from the Lichess open database. Its rating labels have not been measured yet.' : _bcpMaiaCopy[2];
+  if(card) card.title = _bcpMaiaReady ? '' : bcpNetName() + ' is not downloaded yet';
+}
+function bcpPickNet(net){
+  bcpShowNet(net);
+  if(window.parent && window.parent !== window && typeof window.parent.botSetMaiaNet === 'function'){
+    window.parent.botSetMaiaNet(_bcpNet);
   }
 }
 
@@ -11276,7 +11335,12 @@ function _applyPanelTheme(vars){
 window.addEventListener('message', function(e){
   if(e.origin !== location.origin) return; // only the parent page may push status
   if(e.data && e.data.type === 'maiaStatus'){
-    bcpMaiaSetStatus(e.data.status, e.data.ready, e.data.progress);
+    bcpNetStatus(e.data.net === 'stoat' ? 'stoat' : 'maia3', e.data.status, e.data.ready, e.data.progress);
+  }
+  if(e.data && e.data.type === 'netState'){
+    const row = document.getElementById('net-row');
+    if(row) row.style.display = e.data.available ? '' : 'none';
+    bcpShowNet(e.data.net);
   }
   // Live premove telemetry — shows whether the user's traps are landing
   if(e.data && e.data.type === 'premoveStats'){
@@ -12530,7 +12594,7 @@ function engineStatusName(){
   const book = (engineBook === 'on') ? ' + book' : '';
   if(baseEngine === 'hybrid')    return 'Hybrid';
   if(baseEngine === 'stockfish') return 'Flounder ' + currentElo + book;
-  return 'Maia 3 · ' + currentElo + book;
+  return bcpNetName() + ' · ' + currentElo + book;
 }
 
 function applyEngineMode(){
@@ -12567,6 +12631,11 @@ function applyEngineMode(){
     if(lbl) lbl.textContent = spec.label;
     const brand = document.getElementById('speedo-brand');
     if(brand) brand.textContent = spec.brand;
+    if(_bcpNet === 'stoat' && baseEngine === 'maia3'){
+      if(brand) brand.textContent = 'Stoat Elometer';
+      const nl = document.getElementById('eng-elo-lbl');
+      if(nl) nl.textContent = 'Stoat — ELO';
+    }
     const cm = document.getElementById('eng-credit-maia');
     const cf = document.getElementById('eng-credit-flounder');
     if(cm) cm.style.display = (baseEngine === 'maia3') ? '' : 'none';

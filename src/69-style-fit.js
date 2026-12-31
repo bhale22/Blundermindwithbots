@@ -1027,12 +1027,12 @@ function openStyleFit(opts) {
     '<div class="panel-header"><span class="panel-title">\ud83c\udfad Style Fit <span class="beta-pill">BETA</span></span>' +
     '<button type="button" class="panel-close" id="sfSpeedClose" aria-label="Close">\u2715</button></div>' +
     '<div class="panel-body">' +
-    '<div class="sf-lead">See how a Lichess player\u2019s moves differ from Maia at their rating, then make a bot that plays like them.</div>' +
+    '<div class="sf-lead"><b>Assess your own play:</b> see where your moves differ from what Maia expects at your rating. <b>Or emulate a player:</b> make a bot that plays like you, a friend or any Lichess player.</div>' +
     '<div class="bf-note sf-busy" id="sfBusyNote" role="status" hidden></div>' +
     '<div class="bf-cols">' +
-    '<section><h3>Analyse a player</h3>' +
+    '<section><h3>Analyse yourself or another player</h3>' +
     '<div class="bf-row"><label class="bf-lbl" for="sfUser">Lichess username</label>' +
-    '<input id="sfUser" class="sf-input" placeholder="Type a username" autocomplete="off" spellcheck="false" autocapitalize="off"></div>' +
+    '<input id="sfUser" class="sf-input" placeholder="Yours, or another player\u2019s" autocomplete="off" spellcheck="false" autocapitalize="off"></div>' +
     '<div class="bf-row"><div class="bf-lbl">Games to read<span class="bf-sub">150 gives a usable profile, 500 a stable one</span></div>' +
     '<select id="sfGames" class="sf-hidden" tabindex="-1" aria-label="Games to read">' +
     STYLEFIT_GAME_COUNTS.map(function (n) { return '<option value="' + n + '" data-short="' + n + '"' + (n === 250 ? ' selected' : '') + '>' + n + ' games</option>'; }).join('') + '</select></div>' +

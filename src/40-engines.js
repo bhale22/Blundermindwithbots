@@ -1958,7 +1958,12 @@ function _maiaUpdateStatusUI() {
 // `elo` is optional. Without it the rating comes from the lcSelectedRating
 // global, which the move paths set around each call; a caller that is not part
 // of that dance (the premove) passes its rating here instead of borrowing it.
-async function maia3GetMoveProbs(fen, elo) {
+// `net` is the bot's network (botMaiaNet): 'stoat' asks Stoat when it is
+// downloaded, and Maia 3 answers otherwise. maiaLastNetLabel says
+// which one did, for the move log.
+async function maia3GetMoveProbs(fen, elo, net) {
+  if (net === 'stoat' && _stoat.ready) return stoatGetMoveProbs(fen, elo);
+  maiaLastNetLabel = 'Maia3';
   if (!_maiaReady || !_maiaWorker) return null;
   if (!_maia3MoveIndex) {
     var ok = await _maiaLoadMappings();
@@ -2076,8 +2081,12 @@ function maiaLaneClose(lane) { try { lane.worker.terminate(); } catch (e) {} }
 //
 // Returns { uci: { h, draw, oppLoss, oppWin, terminal? } }, or null without Maia. Reads the FEN, never the
 // live board, so a premove's hypothetical position is safe to ask about.
-async function maia3ChildStats(fen, ucis, elo) {
-  if (!_maiaReady || !_maiaWorker || !ucis || !ucis.length) return null;
+// `net` as in maia3GetMoveProbs: a Stoat bot reads these positions with its
+// own network, board only (they are hypothetical, so there is no history or
+// clock to give it).
+async function maia3ChildStats(fen, ucis, elo, net) {
+  const useStoat = net === 'stoat' && _stoat.ready;
+  if (!(useStoat || (_maiaReady && _maiaWorker)) || !ucis || !ucis.length) return null;
   if (!_maia3MoveIndex && !(await _maiaLoadMappings())) return null;
   try {
     const parts = String(fen).split(' ');
@@ -2111,12 +2120,14 @@ async function maia3ChildStats(fen, ucis, elo) {
       if (mask) kids.push({ u, cfen, mask });
     }
     if (!kids.length) return out;
-    const n = kids.length, PER = 64 * 12;
+    const n = kids.length, W = useStoat ? STOAT_WIDTH : 12, PER = 64 * W;
+    const is960 = typeof chess960 !== 'undefined' && !!chess960;
     const tokens = new Float32Array(n * PER);
-    kids.forEach((k, i) => tokens.set(_maiaEncode(k.cfen).tokens, i * PER));
+    kids.forEach((k, i) => tokens.set(useStoat ? stoatEncodeFull([k.cfen], null, is960)
+                                               : _maiaEncode(k.cfen).tokens, i * PER));
     const e = parseInt(elo != null ? elo : lcSelectedRating) || 1200;
-    const id = _maiaNextId++;
-    const result = await new Promise(function(resolve, reject) {
+    const result = useStoat ? await _stoatRun(tokens, STOAT_WIDTH, n, e, e) : await new Promise(function(resolve, reject) {
+      const id = _maiaNextId++;
       _maiaPendingInferences.set(id, { resolve, reject });
       _maiaWorker.postMessage({
         type: 'inference', id, tokens: tokens.buffer,
@@ -2140,6 +2151,377 @@ async function maia3ChildStats(fen, ucis, elo) {
     console.warn('Maia3 child stats error:', err);
     return null;
   }
+}
+
+// ── Stoat: our own network, in Maia 3's format ──────────────────────────────
+// Trained by us from scratch on Lichess games of all nine variants; the site
+// uses it for standard chess and Chess960. It takes Maia 3's input names and
+// gives Maia 3's outputs, with more moves after Maia's 4352 (drops and king
+// promotions, unused here), so _maiaLegalMask, _maiaProcess, the entropy and
+// the value head read it unchanged.
+//
+// The model file is private and only some servers have it (gate.js). The page
+// asks /api/stoat; without a model, Stoat never appears and everything is Maia.
+//
+// A bot uses it through the Model choice (cfg.maiaNet 'stoat', botMaiaNet
+// here). Ghost hints, premove puzzles, the hybrid's Maia slots, Style Fit and
+// voice stay on Maia 3. It runs in a second maia-worker.js with its own cache
+// entry, so it never touches the Maia 3 copy.
+//
+// Inputs (stoatEncodeFull): for the position on the board, the last 8
+// positions, both clocks, the time control and the seconds spent on each of
+// the last 7 moves (_bmPlySpent, 10-app-shell.js). For a hypothetical position
+// (a premove's guess, a candidate's reply) there is no history or clock.
+var STOAT_MODEL_URL = '/models/stoat.onnx';
+var STOAT_WIDTH = 133;
+var _stoat = { available: false, version: null, worker: null, status: 'idle', ready: false, progress: 0,
+               pending: new Map(), nextId: 0, fetching: false };
+// Which network, with which inputs, answered the last maia3GetMoveProbs call.
+var maiaLastNetLabel = 'Maia3';
+
+// Asked once, at load. Resolves true when this server has the model.
+var _stoatProbe = null;
+function stoatProbe() {
+  if (!_stoatProbe) {
+    _stoatProbe = fetch('/api/stoat').then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        _stoat.available = !!(j && j.available);
+        _stoat.version = _stoat.available ? j.version : null;
+        return _stoat.available;
+      }).catch(function () { _stoatProbe = null; return false; });
+  }
+  return _stoatProbe;
+}
+
+function stoatInit() {
+  if (_stoat.worker) return;
+  stoatProbe().then(function (ok) {
+    if (!ok || _stoat.worker) return;
+    try {
+      var w = new Worker('/maia-worker.js?model=' + _stoat.version);
+      _stoat.worker = w;
+      w.onmessage = function (e) {
+        var msg = e.data, p;
+        if (msg.type === 'status') {
+          _stoat.status = msg.status;
+          _stoat.ready = (msg.status === 'ready');
+          if (msg.status === 'ready') _stoat.fetching = false;
+          if (_stoat.ready && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
+          _stoatPushStatus();
+          // No stored copy: fetch it now, no button.
+          if (msg.status === 'no-cache') _stoatFetch();
+        } else if (msg.type === 'progress') {
+          _stoat.progress = msg.progress;
+          _stoatPushStatus();
+        } else if (msg.type === 'inference-result') {
+          p = _stoat.pending.get(msg.id);
+          if (p) {
+            _stoat.pending.delete(msg.id);
+            p.resolve({ logitsMove: new Float32Array(msg.logitsMove), logitsValue: new Float32Array(msg.logitsValue) });
+          }
+        } else if (msg.type === 'error') {
+          console.warn('Stoat worker error:', msg.message);
+          p = msg.id !== undefined ? _stoat.pending.get(msg.id) : null;
+          if (p) { _stoat.pending.delete(msg.id); p.reject(new Error(msg.message)); }
+          // No id: the load or the download itself failed. Say so, so the
+          // panel offers a retry instead of reading "Downloading…" for ever.
+          if (msg.id === undefined && !_stoat.ready) {
+            _stoat.fetching = false;
+            _stoat.status = 'error';
+            _stoatPushStatus();
+          }
+        }
+      };
+      w.onerror = function (err) {
+        console.warn('Stoat worker crashed:', err);
+        try { w.terminate(); } catch (e) {}
+        if (_stoat.worker === w) _stoat.worker = null;
+        _stoat.status = 'error'; _stoat.ready = false; _stoat.fetching = false;
+        _stoatPushStatus();
+      };
+      w.postMessage({ type: 'init', modelUrl: STOAT_MODEL_URL, modelVersion: _stoat.version });
+    } catch (err) {
+      console.warn('Could not start the Stoat worker:', err);
+      _stoat.status = 'error';
+      _stoatPushStatus();
+    }
+  });
+}
+
+// Fetch the network into the worker, once at a time.
+function _stoatFetch() {
+  if (!_stoat.worker || _stoat.ready || _stoat.fetching) return;
+  _stoat.fetching = true;
+  _maiaLoadMappings().then(function () {
+    if (_stoat.worker) _stoat.worker.postMessage({ type: 'download' });
+    else _stoat.fetching = false;
+  });
+}
+
+// Anything that needs Stoat now: the panel's Retry button, the Lichess bridge.
+function stoatDownloadModel() {
+  if (!_stoat.worker) { stoatInit(); return; }
+  if (_stoat.status === 'no-cache' || _stoat.status === 'error') _stoatFetch();
+}
+
+function _stoatPushStatus() {
+  try {
+    var f = document.getElementById('botModalFrame');
+    if (f && f.contentWindow) {
+      f.contentWindow.postMessage({ type: 'maiaStatus', net: 'stoat', status: _stoat.status,
+        ready: _stoat.ready, progress: _stoat.progress }, location.origin);
+    }
+  } catch (e) {}
+  if (typeof quickBotSync === 'function') quickBotSync();
+  if (typeof botNetStatusChanged === 'function') botNetStatusChanged();
+}
+
+function _stoatRun(tokens, width, n, eloSelf, eloOppo) {
+  var id = _stoat.nextId++;
+  return new Promise(function (resolve, reject) {
+    _stoat.pending.set(id, { resolve: resolve, reject: reject });
+    _stoat.worker.postMessage({
+      type: 'inference', id: id, tokens: tokens.buffer, width: width, batchSize: n,
+      eloSelfs: new Float32Array(n).fill(eloSelf).buffer, eloOppos: new Float32Array(n).fill(eloOppo).buffer,
+    }, [tokens.buffer]);
+  });
+}
+
+// A FEN's board as { sq: {piece, color} } (the site's squares: 0 = a8).
+function _stoatBoard(fen) {
+  var bd = {}, rows = String(fen).split(' ')[0].split('/');
+  for (var r = 0; r < 8; r++) {
+    var c = 0;
+    for (var i = 0; i < rows[r].length; i++) {
+      var ch = rows[r][i];
+      if ('12345678'.indexOf(ch) >= 0) c += +ch;
+      else { bd[r * 8 + c] = { piece: ch.toUpperCase(), color: ch === ch.toUpperCase() ? 'w' : 'b' }; c++; }
+    }
+  }
+  return bd;
+}
+
+// Per square, in the side to move's view (a1 = 0, mirrored when Black is to
+// move, as _maiaEncode): [rook that can still castle, legal en-passant target].
+// The FEN names an en-passant square after every double step; the network was
+// told one only when a capture there is actually legal.
+function _stoatFlags(fen) {
+  var parts = String(fen).split(' ');
+  var bd = _stoatBoard(fen), tn = parts[1] || 'w';
+  var pc = parseCastlingField(parts[2] || '-', bd);
+  var out = new Float32Array(64 * 2);
+  var view = function (sq) { return tn === 'b' ? sq : (7 - Math.floor(sq / 8)) * 8 + sq % 8; };
+  ['wK', 'wQ', 'bK', 'bQ'].forEach(function (k) {
+    if (!pc.cst[k]) return;
+    var sq = (k[0] === 'w' ? 7 : 0) * 8 + pc.files[k];
+    var p = bd[sq];
+    if (p && p.piece === 'R' && p.color === k[0]) out[view(sq) * 2] = 1;
+  });
+  var ep = (parts[3] && parts[3] !== '-') ? fileRankToSq(parts[3]) : -1;
+  if (ep >= 0) {
+    for (var s = 0; s < 64; s++) {
+      var q = bd[s];
+      if (q && q.piece === 'P' && q.color === tn && legalMovesFor(s, bd, ep, pc.cst).indexOf(ep) >= 0) {
+        out[view(ep) * 2 + 1] = 1;
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+// The network's input: 133 values per square (bm960/interface.py).
+//   0-95    the last 8 positions' 12 piece planes, oldest first, each in its
+//           own side to move's view (a short history repeats the earliest)
+//   96-98   base / 100, increment / 100, the mover's clock at the start of
+//           its turn / 100 (seconds)
+//   99      unused
+//   100-101 _stoatFlags of the position to move in
+//   102     1 when the clock is known, 0 untimed
+//   103     opponent's clock / 100
+//   104-110 seconds spent on each of the last 7 moves / 100, the opponent's
+//           last move first
+//   111     1 in a Chess960 game
+//   112-124 other variants' pockets and checks: always 0 here
+//   125     1 when Black is to move
+//   126-132 other variants: always 0 here
+// `history`: FENs oldest first, ending with the position to move in. `clocks`:
+// null (untimed) or { base, inc, own, opp, recent: [seconds, ...] | null }.
+// tools: test/stoat-encode.test.js checks this against the Python encoder.
+function stoatEncodeFull(history, clocks, is960) {
+  var W = STOAT_WIDTH, hist = history.slice(-8);
+  while (hist.length < 8) hist.unshift(hist[0]);
+  var T = new Float32Array(64 * W), s, k;
+  for (var b = 0; b < 8; b++) {
+    var pl = _maiaEncode(hist[b]).tokens;
+    for (s = 0; s < 64; s++) for (k = 0; k < 12; k++) T[s * W + b * 12 + k] = pl[s * 12 + k];
+  }
+  var fl = _stoatFlags(hist[7]);
+  var r = (clocks && clocks.recent) ? clocks.recent.slice(0, 7) : [];
+  var black = String(hist[7]).split(' ')[1] === 'b' ? 1 : 0;
+  for (s = 0; s < 64; s++) {
+    T[s * W + 100] = fl[s * 2]; T[s * W + 101] = fl[s * 2 + 1];
+    T[s * W + 111] = is960 ? 1 : 0;
+    T[s * W + 125] = black;
+    if (!clocks) continue;
+    T[s * W + 96] = clocks.base / 100; T[s * W + 97] = clocks.inc / 100; T[s * W + 98] = clocks.own / 100;
+    T[s * W + 102] = 1; T[s * W + 103] = clocks.opp / 100;
+    for (k = 0; k < r.length; k++) T[s * W + 104 + k] = r[k] / 100;
+  }
+  return T;
+}
+
+// The live game's positions, oldest first, ending with the one on the board,
+// replayed from its record the way gameRewindPlies does. Null when that does
+// not end at `fen` (a hypothetical position) or anything fails to replay.
+function _stoatLiveHistory(fen) {
+  if (typeof gameMovesAlgebraic === 'undefined' || typeof FENS === 'undefined') return null;
+  var sv = { turn: turn, castling: castling, epSq: epSq };
+  try {
+    var prefix = (typeof _gameStartSans !== 'undefined' && _gameStartSans) ? _gameStartSans.length : 0;
+    var baseFen = (typeof _gameStartFen !== 'undefined' && _gameStartFen) || FENS[0];
+    var bd = parseFen(baseFen);       // parseFen writes turn/castling/epSq: put back below
+    var t = turn, cst = Object.assign({}, castling), ep = epSq;
+    turn = sv.turn; castling = sv.castling; epSq = sv.epSq;
+    var fens = [boardToFen(bd, t, cst, ep)];
+    var moves = gameMovesAlgebraic.slice(prefix);
+    for (var i = 0; i < moves.length; i++) {
+      var mv = algebraicToMove(moves[i], bd, t, ep, cst);
+      if (!mv) return null;
+      var prev = bd;
+      bd = applyMove(mv.from, mv.to, prev, ep, mv.promo || 'Q');
+      cst = updateCastling(mv.from, mv.to, prev[mv.from], cst);
+      ep = computeEP(mv.from, mv.to, prev);
+      t = t === 'w' ? 'b' : 'w';
+      fens.push(boardToFen(bd, t, cst, ep));
+      if (fens.length > 8) fens.shift();
+    }
+    var a = fens[fens.length - 1].split(' '), f = String(fen).split(' ');
+    if (a[0] !== f[0] || a[1] !== f[1]) return null;
+    return { fens: fens, plies: gameMovesAlgebraic.length };
+  } catch (e) {
+    turn = sv.turn; castling = sv.castling; epSq = sv.epSq;
+    return null;
+  }
+}
+
+// Clocks for the side to move in the live game, in seconds, or null untimed.
+// `own` is the mover's clock when its turn began, as Lichess's %clk gave the
+// network in training. recent is null when a needed move time is missing (a
+// position set up or resynced in one go); the first two moves count 0, as on
+// Lichess, where they are not timed.
+function _stoatLiveClocks(mover, plies) {
+  if (typeof clockControl === 'undefined' || clockControl === 'untimed') return null;
+  var tc = TIME_CONTROLS[clockControl];
+  var base = (tc && tc.time > 0) ? tc.time
+    : (typeof botStartClockMs === 'number' && botStartClockMs > 0) ? botStartClockMs / 1000 : 0;
+  if (!(base > 0)) return null;
+  var onMove = (typeof turn !== 'undefined' && turn === mover);
+  var ownNow = mover === 'w' ? clockTimeW : clockTimeB;
+  var own = (onMove && clockActive && _clockAnchorMs) ? _clockAnchorSec : ownNow;
+  var opp = mover === 'w' ? clockTimeB : clockTimeW;
+  var recent = [];
+  for (var j = 0; j < 7; j++) {
+    var idx = plies - 1 - j;
+    if (idx < 0) break;
+    var v = (typeof _bmPlySpent !== 'undefined') ? _bmPlySpent[idx] : undefined;
+    if (v === undefined) {
+      if (idx <= 1) v = 0;
+      else { recent = null; break; }
+    }
+    recent.push(v);
+  }
+  return { base: base, inc: (typeof clockInc === 'number') ? clockInc : 0, own: own, opp: opp, recent: recent };
+}
+
+async function stoatGetMoveProbs(fen, elo) {
+  if (!_stoat.ready || !_stoat.worker) return null;
+  if (!_maia3MoveIndex && !(await _maiaLoadMappings())) return null;
+  try {
+    var e = parseInt(elo != null ? elo : lcSelectedRating) || 1200;
+    var legalMask = _maiaLegalMask(fen);
+    if (!legalMask) return null;
+    var is960 = typeof chess960 !== 'undefined' && !!chess960;
+    var tokens, label;
+    var live = _stoatLiveHistory(fen);
+    if (live) {
+      var clocks = _stoatLiveClocks(String(fen).split(' ')[1], live.plies);
+      tokens = stoatEncodeFull(live.fens, clocks, is960);
+      label = clocks ? 'Stoat' : 'Stoat untimed';
+    } else {
+      tokens = stoatEncodeFull([fen], null, is960); label = 'Stoat board';
+    }
+    var result = await _stoatRun(tokens, STOAT_WIDTH, 1, e, e);
+    maiaLastNetLabel = label;
+    return _maiaProcess(fen, result.logitsMove, result.logitsValue, legalMask);
+  } catch (err) {
+    console.warn('Stoat inference error:', err);
+    return null;
+  }
+}
+
+// ── Which network the bot's Maia engine runs ────────────────────────────────
+// What the pickers and the panel show is the chosen network's own state.
+function botNetStatus() {
+  if (typeof botMaiaNet !== 'undefined' && botMaiaNet === 'stoat') {
+    return { status: _stoat.status, ready: _stoat.ready, progress: _stoat.progress };
+  }
+  return { status: _maiaStatus, ready: _maiaReady, progress: _maiaProgress };
+}
+function botNetName() { return typeof botMaiaNet !== 'undefined' && botMaiaNet === 'stoat' ? 'Stoat' : 'Maia'; }
+
+// The Model choice: made in the panel, or the default for a new visitor.
+function botSetMaiaNet(net) {
+  botMaiaNet = (net === 'stoat' && _stoat.available) ? 'stoat' : 'maia3';
+  if (botMaiaNet === 'stoat') stoatInit();
+  else if (!_maiaWorker) { maiaInit(); _maiaLoadMappings(); }
+  botPushNetsToPanel();
+  if (typeof quickBotSync === 'function') quickBotSync();
+}
+
+// Everything the panel needs: is there a Stoat, which one is chosen, and how
+// far each has got.
+function botPushNetsToPanel() {
+  try {
+    var f = document.getElementById('botModalFrame');
+    if (!f || !f.contentWindow) return;
+    var w = f.contentWindow;
+    w.postMessage({ type: 'netState', available: _stoat.available, net: botMaiaNet }, location.origin);
+    w.postMessage({ type: 'maiaStatus', status: _maiaStatus || 'idle', ready: _maiaReady,
+      progress: _maiaProgress || 0 }, location.origin);
+    w.postMessage({ type: 'maiaStatus', net: 'stoat', status: _stoat.status, ready: _stoat.ready,
+      progress: _stoat.progress }, location.origin);
+  } catch (e) {}
+}
+
+// Where this server has Stoat, it is the model for someone who has not played
+// a bot here before, and their first opponent once it has loaded, unless they
+// have chosen something else in the meantime.
+var _stoatNewVisitor = false;
+function stoatStartup() {
+  // A pick made by hand (the page also picks for itself at start-up).
+  document.addEventListener('change', function (e) {
+    if (e.target && (e.target.id === 'quickBotSel' || e.target.id === 'bmwBotSel')) window._botPickedByUser = true;
+  }, true);
+  var seen = true;
+  try { seen = !!localStorage.getItem('bm_lastBot'); } catch (e) {}
+  stoatProbe().then(function (ok) {
+    if (!ok) return;
+    if (!seen && !window._botNetChosen) {
+      _stoatNewVisitor = true;
+      botSetMaiaNet('stoat');
+    } else {
+      if (botMaiaNet === 'stoat') stoatInit();
+      botPushNetsToPanel();
+    }
+  });
+}
+function botNetStatusChanged() {
+  if (!_stoatNewVisitor || !_stoat.ready) return;
+  _stoatNewVisitor = false;
+  var playing = (typeof botActive !== 'undefined' && botActive) ||
+                (typeof gameMovesAlgebraic !== 'undefined' && gameMovesAlgebraic.length > 0);
+  if (!playing && !window._botPickedByUser && !window._lastAppliedBotConfig && botMaiaNet === 'stoat') quickBotPick('maia:' + QUICK_MAIA_RATINGS[0], true);
 }
 
 // ── Lichess Explorer API (was "Maia") ────────────────────────────────────────
