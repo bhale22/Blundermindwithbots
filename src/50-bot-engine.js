@@ -1559,7 +1559,7 @@ async function botRulesInstall(fen) {
     swap(() => botConvictionPct, v => { botConvictionPct = v; }, strength.conviction);
   }
   if (strength.optimize != null) {
-    swap(() => botOptimizePct, v => { botOptimizePct = v; }, strength.optimize);
+    swap(() => botOptimizePct, v => { botOptimizePct = v; }, botOptimizeFrom(strength.optimize));
   }
   if (strength.maiaTemp != null) {
     swap(() => botMaiaTempValue, v => { botMaiaTempValue = v; }, strength.maiaTemp);
@@ -2804,12 +2804,28 @@ function blindConvictionMove(fen, rawProbs, strict, evals) {
 }
 
 // ── Optimize: Stockfish's choice among the moves people play ─────────────────
-// Every move Maia rates at botOptimizePct % or more (inside the Move
-// Distribution Range) is scored by Stockfish and the best one is played. It
+// The most popular moves that together make up botOptimizePct % of what people
+// play (the move that crosses the line included), inside the Move Distribution
+// Range, are scored by Stockfish and the best one is played. It
 // takes the place of the personality, Conviction and temperature, and needs no
 // guard: nothing on the list is better than what it picks. 0 is off. Opening
 // book moves are left to the book. StoatBot's `optimize`, in the builder.
 var botOptimizePct = 0;
+// A bot saved before the Dec 31 slider holds "moves rated N% or more" (1–20);
+// it reads as the share that covers about the same moves.
+function botOptimizeFrom(v){
+  v = Math.max(0, Math.min(100, +v || 0));
+  if(v === 0 || v >= 50) return v;
+  return v >= 10 ? 75 : v >= 4 ? 90 : v >= 2 ? 95 : 99;
+}
+// `ranked` is most popular first; the shortest run of it that reaches pct %.
+function botTopShare(rawProbs, pct) {
+  const all = Object.keys(rawProbs).sort((a, b) => rawProbs[b] - rawProbs[a]);
+  const need = all.reduce((t, m) => t + rawProbs[m], 0) * pct / 100;
+  let sum = 0, n = 0;
+  while (n < all.length && sum < need - 1e-9) sum += rawProbs[all[n++]];
+  return new Set(all.slice(0, n));
+}
 // null when Stockfish could not check: a live move then takes the usual
 // pipeline, and a premove (`strict`) is not made.
 async function botOptimizeMove(fen, rawProbs, strict) {
@@ -2817,7 +2833,8 @@ async function botOptimizeMove(fen, rawProbs, strict) {
   const band = _distributionBand(_minProbFloor(rawProbs), luck);
   const ranked = Object.keys(band).sort((a, b) => rawProbs[b] - rawProbs[a]);
   if (!ranked.length) return null;
-  const likely = ranked.filter(m => rawProbs[m] >= botOptimizePct / 100);
+  const top = botTopShare(rawProbs, botOptimizeFrom(botOptimizePct));
+  const likely = ranked.filter(m => top.has(m));
   if (likely.length < 2) return ranked[0];
   const list = _botCapChecks(likely);
   if (list.length < 2) return ranked[0];

@@ -1351,7 +1351,7 @@ function botApplyConfig(cfg) {
         if (_pz.dayUpper   != null) botDayUpper   = _pz.dayUpper;
         botBadDayMode = !!_pz.badDayMode;
         if (_pz.convictionPct  != null) botConvictionPct  = _pz.convictionPct;
-        botOptimizePct = +_pz.optimizePct || 0;
+        botOptimizePct = botOptimizeFrom(_pz.optimizePct);
         botBlindConviction = !!_pz.blindConviction;
         if (_pz.blindChoicePcts) botBlindChoicePcts = blindChoicePctsFrom(_pz.blindChoicePcts);
         if (_pz.maiaTempValue != null && typeof botMaiaTempValue !== 'undefined') botMaiaTempValue = _pz.maiaTempValue;
@@ -2354,7 +2354,7 @@ function botApplyPanelConfig(cfg, applyOnly, opts) {
   botConvictionPct  = (cfg.convictionPct != null)
     ? Math.max(0, Math.min(100, +cfg.convictionPct || 0)) : 30;
   // Optimize: Stockfish's choice among Maia's likely moves. Absent means off.
-  botOptimizePct = Math.max(0, Math.min(100, +cfg.optimizePct || 0));
+  botOptimizePct = botOptimizeFrom(cfg.optimizePct);
   // Blind Conviction: the personality alone picks the move (blindConvictionPick).
   botBlindConviction = !!cfg.blindConviction;
   // Its Choice mix; a bot saved before the mix plays its favourite every move.

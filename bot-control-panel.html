@@ -741,20 +741,25 @@ input[type=range]::-webkit-slider-thumb:active{cursor:grabbing;}
 #sec-engine #engine-mode-grid .mcard.sel .mrec{background:transparent;border-color:var(--carbon);color:var(--carbon);}
 
 /* Toggles */
-.opt-block{margin-top:10px;}
-.opt-head{display:flex;align-items:center;gap:10px;}
-.opt-onoff{display:flex;width:110px;}
-.opt-body{margin-top:6px;}
-.opt-body.off{opacity:0.45;}
-.opt-title{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-family:var(--font-m);font-size:9px;color:var(--text-secondary);}
-.opt-title .opt-val{white-space:nowrap;}
-.opt-range{width:100%;}
+.opt-block{margin-top:10px;--th:18px;}
+.opt-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;}
+.opt-title{margin-top:4px;font-family:var(--font-m);font-size:11px;line-height:1.35;color:var(--text-secondary);}
+/* Five notches; the left one is "Off" and sits in its own nest. The thumb's
+   centre travels from half a thumb in, so the nest and labels do too. */
+.opt-track{position:relative;margin:10px 6px 0;}
+.opt-nest{position:absolute;left:-6px;top:50%;width:calc(var(--th) + 12px);height:calc(var(--th) + 10px);transform:translateY(-50%);
+  border:1px solid var(--steel);border-radius:999px;background:var(--carbon-surface);box-shadow:inset 0 1px 4px rgba(0,0,0,0.3);pointer-events:none;}
+.opt-range{position:relative;width:100%;display:block;}
+.opt-ticks{position:relative;height:18px;margin:8px 6px 0;font-family:var(--font-m);font-size:9px;color:var(--text-dim);}
+.opt-ticks button{position:absolute;top:0;transform:translateX(-50%);left:calc(var(--th) / 2 + (100% - var(--th)) * var(--i) / 4);
+  border:none;background:none;padding:0 4px;font:inherit;color:inherit;cursor:pointer;line-height:18px;}
+.opt-ticks button.sel{color:var(--amber);font-weight:700;}
 .opt-arrow{display:flex;align-items:center;gap:8px;margin-top:4px;font-family:var(--font-m);font-size:8px;line-height:1.3;color:var(--text-dim);}
 .opt-arrow span{flex:0 1 auto;max-width:38%;}
 .opt-arrow span:last-child{text-align:right;}
 .opt-arrow i{flex:1;position:relative;height:1px;background:var(--amber);}
 .opt-arrow i::after{content:"";position:absolute;right:0;top:-3px;border-left:6px solid var(--amber);border-top:3.5px solid transparent;border-bottom:3.5px solid transparent;}
-@media (max-width:700px){.opt-onoff .seg-btn{min-height:40px;}}
+@media (max-width:700px){.opt-block{--th:26px;}.opt-ticks{height:28px;font-size:11px;}.opt-ticks button{line-height:28px;padding:0 8px;}}
 .tog-row{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:0.5px solid var(--border);}
 .tog-row:last-child{border-bottom:none;}
 /* A toggle on a FULL-WIDTH row. space-between flings the switch to the far
@@ -788,6 +793,10 @@ input[type=range]::-webkit-slider-thumb:active{cursor:grabbing;}
 }
 .ob-row.on{border-color:var(--border-amber);}
 .ob-lbl{font-family:var(--font-m);font-size:10px;color:var(--text-secondary);line-height:1.4;cursor:pointer;}
+/* Its own box, not a caption for the engine cards: sized like their
+   descriptions and set clear of them. (The phone layer already spaces it.) */
+body.fj .ob-lbl{font-size:13.5px;}
+@media (min-width:761px){ #engine-book-row{margin-top:16px;} }
 /* The explorer's rating, to the right of the switch. Only there while the book
    is on — off, nothing reads it. */
 .ob-elo{display:none;align-items:center;gap:6px;}
@@ -3668,7 +3677,7 @@ body.fj .picon{font-weight:500;}
   </button>
   <!-- Style Fit (69-style-fit.js): only inside Blundermind (doppelRefresh) -->
   <button class="qs-green-pill" id="qs-doppel-btn" onclick="doppelOpen()" hidden
-    title="Type a Lichess username; the bot is built from how that player plays">Create a player doppelganger <span class="qs-beta">BETA</span></button>
+    title="Assess your own play, or make a bot that plays like you or any Lichess player">Create a player doppelganger <span class="qs-beta">BETA</span></button>
 </div>
 
 
@@ -4006,21 +4015,22 @@ body.fj .picon{font-weight:500;}
             <span class="ctrl-val" id="v-style-mirror">100 cp</span>
           </div>
           <div class="opt-block" id="optimize-row-mirror">
-            <div class="opt-head">
-              <span class="ctrl-lbl" style="min-width:80px;order:-1;">Optimize</span>
-              <span class="opt-onoff" role="group" aria-label="Optimize">
-                <button type="button" class="seg-btn opt-off sel" aria-pressed="true" onclick="onOptimizeSwitch(false)">Off</button>
-                <button type="button" class="seg-btn opt-on" aria-pressed="false" onclick="onOptimizeSwitch(true)">On</button>
-              </span>
+            <div class="opt-head"><span class="ctrl-lbl">Optimize</span><span class="ctrl-val opt-val">Off</span></div>
+            <div class="opt-title">Off</div>
+            <div class="opt-track">
+              <span class="opt-nest" aria-hidden="true"></span>
+              <input type="range" class="opt-range" id="r-optimize-mirror" min="0" max="4" step="1" value="0"
+                aria-label="Optimize" oninput="onOptimizeSlider(+this.value)">
             </div>
-            <div class="opt-body off">
-              <div class="opt-title"><span>Pick top move (SF evaluated) among</span><span class="ctrl-val opt-val">10%+ moves</span></div>
-              <input type="range" class="opt-range" id="r-optimize-mirror" min="0" max="5" step="1" value="0" disabled
-                aria-label="Pick top move among" oninput="onOptimizeSlider(+this.value)">
-              <div class="slider-scale ends"><span>Only human-ish moves</span><span>Rare + some “engine moves”</span></div>
-              <div class="opt-arrow"><span>Moderate strength increase</span><i aria-hidden="true"></i><span>Plays much stronger than rating</span></div>
+            <div class="opt-ticks">
+              <button type="button" style="--i:0" onclick="onOptimizeSlider(0)">Off</button>
+              <button type="button" style="--i:1" onclick="onOptimizeSlider(1)">75%</button>
+              <button type="button" style="--i:2" onclick="onOptimizeSlider(2)">90%</button>
+              <button type="button" style="--i:3" onclick="onOptimizeSlider(3)">95%</button>
+              <button type="button" style="--i:4" onclick="onOptimizeSlider(4)">99%</button>
             </div>
-            <div class="ctrl-hint">Stockfish picks among the moves Maia rates at this percentage or more. On those moves the personality, Conviction and temperature have no say. Opening-book moves are not changed.</div>
+            <div class="opt-arrow"><span>Moderate strength increase</span><i aria-hidden="true"></i><span>Plays much stronger than rating</span></div>
+            <div class="ctrl-hint">Stockfish plays the best of these moves. On those moves the personality, Conviction and temperature have no say. Opening-book moves are not changed.</div>
           </div>
           <!-- Blind Conviction — the Personality section's switch, mirrored
                here so the chart's Played bar can be watched as it flips -->
@@ -4110,21 +4120,22 @@ body.fj .picon{font-weight:500;}
                   <span class="ctrl-val" id="v-conviction-mirror">0%</span>
                 </div>
                 <div class="opt-block" id="optimize-row">
-                  <div class="opt-head">
-                    <span class="ctrl-lbl" style="min-width:80px;order:-1;">Optimize</span>
-                    <span class="opt-onoff" role="group" aria-label="Optimize">
-                      <button type="button" class="seg-btn opt-off sel" aria-pressed="true" onclick="onOptimizeSwitch(false)">Off</button>
-                      <button type="button" class="seg-btn opt-on" aria-pressed="false" onclick="onOptimizeSwitch(true)">On</button>
-                    </span>
+                  <div class="opt-head"><span class="ctrl-lbl">Optimize</span><span class="ctrl-val opt-val">Off</span></div>
+                  <div class="opt-title">Off</div>
+                  <div class="opt-track">
+                    <span class="opt-nest" aria-hidden="true"></span>
+                    <input type="range" class="opt-range" id="r-optimize" min="0" max="4" step="1" value="0"
+                      aria-label="Optimize" oninput="onOptimizeSlider(+this.value)">
                   </div>
-                  <div class="opt-body off">
-                    <div class="opt-title"><span>Pick top move (SF evaluated) among</span><span class="ctrl-val opt-val">10%+ moves</span></div>
-                    <input type="range" class="opt-range" id="r-optimize" min="0" max="5" step="1" value="0" disabled
-                      aria-label="Pick top move among" oninput="onOptimizeSlider(+this.value)">
-                    <div class="slider-scale ends"><span>Only human-ish moves</span><span>Rare + some “engine moves”</span></div>
-                    <div class="opt-arrow"><span>Moderate strength increase</span><i aria-hidden="true"></i><span>Plays much stronger than rating</span></div>
+                  <div class="opt-ticks">
+                    <button type="button" style="--i:0" onclick="onOptimizeSlider(0)">Off</button>
+                    <button type="button" style="--i:1" onclick="onOptimizeSlider(1)">75%</button>
+                    <button type="button" style="--i:2" onclick="onOptimizeSlider(2)">90%</button>
+                    <button type="button" style="--i:3" onclick="onOptimizeSlider(3)">95%</button>
+                    <button type="button" style="--i:4" onclick="onOptimizeSlider(4)">99%</button>
                   </div>
-                  <div class="ctrl-hint">Stockfish picks among the moves Maia rates at this percentage or more. On those moves the personality, Conviction and temperature have no say. Opening-book moves are not changed.</div>
+                  <div class="opt-arrow"><span>Moderate strength increase</span><i aria-hidden="true"></i><span>Plays much stronger than rating</span></div>
+                  <div class="ctrl-hint">Stockfish plays the best of these moves. On those moves the personality, Conviction and temperature have no say. Opening-book moves are not changed.</div>
                 </div>
                 <!-- Blind Conviction — the personality alone picks the move,
                      among those the Move Distribution Range lets through and
@@ -10694,7 +10705,7 @@ function applyBotConfig(cfg){
             phase:    c.phase || 'all',
             result:   c.result || 'any',
             pressure: c.pressure || 'any',
-            value:    +c.value || 0
+            value:    c.metric === 'strength:optimize' ? _optFrom(c.value) : +c.value || 0
           }))
       : [];
     // The list's order; a bot saved before rules has none, and lists its
@@ -11952,7 +11963,7 @@ function _lbcSummary(){
   const rows = [
     ['Engine', txt('qs-engine-pill')],
     ['Personality', txt('qs-pers-value') + ' · ' +
-      (_optimizePct() ? 'Optimize ' + _optimizePct() + '%+'
+      (_optimizePct() ? 'Optimize top ' + _optimizePct() + '%'
         : _blindConviction() ? 'Blind conviction · choices ' + _blindMix().join('/') + '%' : 'Conviction ' + _convictionPct() + '%')],
     ['CP Budget', txt('qs-cpb-value')],
     ['Think time', txt('qs-ttime-value')],
@@ -14148,41 +14159,35 @@ function _convictionPct(){
   const v = +(document.getElementById('r-conviction')?.value);
   return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 0;
 }
-// Optimize: an Off/On pair and a slider over these thresholds, shown twice
-// (Engine and Personality). 0 is off; the last threshold is remembered.
-const OPT_STOPS = [10, 7, 5, 3, 2, 1];
-let _optPct = 0, _optLast = 10;
+// Optimize: Stockfish picks among the top N% of likely human moves. One slider,
+// shown twice (Engine and Personality); the left notch is off.
+const OPT_STOPS = [0, 75, 90, 95, 99];
+let _optPct = 0;
 function _optimizePct(){ return _optPct; }
-// A saved value between the stops (a hand-edited file) is kept and shown as is.
-function setOptimize(v){
-  _optPct = Math.max(0, Math.min(100, +v || 0));
-  _optLast = _optPct || 10;
-  _optPaint();
+// A bot saved before the Dec 31 slider holds "moves rated N% or more" (1–20);
+// it reads as the share that covers about the same moves.
+function _optFrom(v){
+  v = Math.max(0, Math.min(100, +v || 0));
+  if(v === 0 || v >= 50) return v;
+  return v >= 10 ? 75 : v >= 4 ? 90 : v >= 2 ? 95 : 99;
 }
+function _optLabel(v){ return v > 0 ? 'Top ' + v + '%' : 'Off'; }
+// A saved value between the stops (a hand-edited file) is kept and shown as is.
+function setOptimize(v){ _optPct = _optFrom(v); _optPaint(); }
 function _optPaint(){
-  const pos = OPT_STOPS.reduce((best, x, i) => Math.abs(x - _optLast) < Math.abs(OPT_STOPS[best] - _optLast) ? i : best, 0);
-  const on = _optPct > 0;
+  const pos = OPT_STOPS.reduce((best, x, i) => Math.abs(x - _optPct) < Math.abs(OPT_STOPS[best] - _optPct) ? i : best, 0);
   document.querySelectorAll('.opt-block').forEach(b => {
     const range = b.querySelector('.opt-range');
     range.value = String(pos);
-    range.disabled = !on;
-    range.setAttribute('aria-valuetext', _optLast + '% or more');
-    b.querySelector('.opt-val').textContent = _optLast + '%+ moves';
-    b.querySelector('.opt-body').classList.toggle('off', !on);
-    [['.opt-off', !on], ['.opt-on', on]].forEach(([sel, is]) => {
-      const btn = b.querySelector(sel);
-      btn.classList.toggle('sel', is);
-      btn.setAttribute('aria-pressed', String(is));
-    });
+    const text = _optPct > 0 ? 'Include the top ' + _optPct + '% of likely human moves' : 'Off: moves are picked as a person would';
+    range.setAttribute('aria-valuetext', text);
+    b.querySelector('.opt-val').textContent = _optLabel(_optPct);
+    b.querySelector('.opt-title').textContent = text;
+    b.querySelectorAll('.opt-ticks button').forEach((t, i) => t.classList.toggle('sel', i === pos));
   });
 }
-function onOptimizeSwitch(on){
-  _optPct = on ? _optLast : 0;
-  _optPaint();
-  if(typeof ruRender === 'function') ruRender();
-}
 function onOptimizeSlider(i){
-  _optPct = _optLast = OPT_STOPS[i];
+  _optPct = OPT_STOPS[i];
   _optPaint();
   if(typeof ruRender === 'function') ruRender();
 }
@@ -14607,10 +14612,10 @@ const RU_STRENGTH_DEFS = [
   { id:'conviction', name:'Conviction',       min:'0% · Maia’s odds', max:'100% · always its pick', lo:0, hi:100, step:5,
     fmt:v => Math.round(v) + '%', base:c => c.convictionPct, fallback:0,
     desc:'How often the bot plays its favourite move outright. The rest of the time it chooses among Maia’s moves by its personality.' },
-  { id:'optimize',   name:'Optimize',         min:'Off', max:'Rare + some “engine moves”', lo:0, hi:6, step:1,
-    vals:[0, 10, 7, 5, 3, 2, 1],
-    fmt:v => v > 0 ? Math.round(v) + '%+ moves' : 'Off', base:c => c.optimizePct, fallback:0,
-    desc:'Stockfish plays the best of the moves Maia rates at this percentage or more, in place of the personality, Conviction and temperature. A lower percentage is stronger. Opening-book moves are not changed.' },
+  { id:'optimize',   name:'Optimize',         min:'Off', max:'Top 99%', lo:0, hi:4, step:1,
+    vals:[0, 75, 90, 95, 99],
+    fmt:v => v > 0 ? 'Top ' + Math.round(_optFrom(v)) + '%' : 'Off', base:c => _optFrom(c.optimizePct), fallback:0,
+    desc:'Stockfish plays the best of the top N% of likely human moves, in place of the personality, Conviction and temperature. A higher percentage is stronger. Opening-book moves are not changed.' },
   { id:'hardFloor',  name:'Hard Floor',       min:'0 cp', max:'Off', lo:0, hi:1000, step:10,
     fmt:v => v >= 1000 ? 'Off' : Math.round(v) + ' cp', base:c => c.hardFloorCp, fallback:1000,
     desc:'The cap on how much any move may lose, whatever the personality wants. Never under the Budget; at the top it is off.' },

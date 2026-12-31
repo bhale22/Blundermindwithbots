@@ -1032,7 +1032,7 @@ function openStyleFit(opts) {
     '<div class="bf-cols">' +
     '<section><h3>Analyse yourself or another player</h3>' +
     '<div class="bf-row"><label class="bf-lbl" for="sfUser">Lichess username</label>' +
-    '<input id="sfUser" class="sf-input" placeholder="Yours, or another player\u2019s" autocomplete="off" spellcheck="false" autocapitalize="off"></div>' +
+    '<input id="sfUser" class="sf-input" placeholder="Type username" autocomplete="off" spellcheck="false" autocapitalize="off"></div>' +
     '<div class="bf-row"><div class="bf-lbl">Games to read<span class="bf-sub">150 gives a usable profile, 500 a stable one</span></div>' +
     '<select id="sfGames" class="sf-hidden" tabindex="-1" aria-label="Games to read">' +
     STYLEFIT_GAME_COUNTS.map(function (n) { return '<option value="' + n + '" data-short="' + n + '"' + (n === 250 ? ' selected' : '') + '>' + n + ' games</option>'; }).join('') + '</select></div>' +
