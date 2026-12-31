@@ -709,6 +709,7 @@ input[type=range]::-webkit-slider-thumb:active{cursor:grabbing;}
 .mode-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:4px;}
 .mode-grid-3{grid-template-columns:1fr 1fr 1fr;}
 .mode-grid-4{grid-template-columns:1fr 1fr 1fr 1fr;}
+#engine-mode-grid.has-stoat{grid-template-columns:1fr 1fr 1fr 1fr;}
 .mcard{padding:10px 12px;background:var(--carbon-surface);border:0.5px solid var(--border);border-radius:var(--r);cursor:pointer;transition:border-color 0.2s,background 0.2s;}
 .mcard:hover{border-color:var(--border-amber);}
 .mcard.sel{border-color:var(--amber);background:var(--carbon-raise);}
@@ -3213,6 +3214,7 @@ body.fj .picon{font-weight:500;}
   #sec-engine #engine-mode-grid{
     display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:0;
   }
+  #sec-engine #engine-mode-grid.has-stoat{grid-template-columns:repeat(2,1fr);}
   #sec-engine .mcard{
     min-height:44px;padding:8px 5px;
     display:flex;flex-direction:column;align-items:center;justify-content:center;
@@ -3460,7 +3462,11 @@ body.fj .picon{font-weight:500;}
       </button>
       <div class="qs-inplace-drop qs-sub-drop" id="qs-drop-engine">
         <div class="qsd-head">Engine</div>
-        <button type="button" class="qsd-opt" data-eng="maia3" onclick="qsEnginePick('maia3')">
+        <button type="button" class="qsd-opt" data-eng="maia3" data-net="stoat" onclick="qsNetPick('stoat')" style="display:none;">
+          <span class="qsd-dot"></span>
+          <span class="qsd-text"><span class="qsd-name">Stoat</span><span class="qsd-desc">Our own net. Plays the moves real people at its rating play. 600–2600.</span></span>
+        </button>
+        <button type="button" class="qsd-opt" data-eng="maia3" data-net="maia3" onclick="qsNetPick('maia3')">
           <span class="qsd-dot"></span>
           <span class="qsd-text"><span class="qsd-name">Maia 3</span><span class="qsd-desc">Plays the moves real people at its rating play. 600–2600.</span></span>
         </button>
@@ -3689,10 +3695,18 @@ body.fj .picon{font-weight:500;}
       <div class="pr">
         <div class="dlbl"><span>Engine mode</span></div>
         <div class="mode-grid mode-grid-3 mode-compact" id="engine-mode-grid">
-          <div class="mcard sel" data-engine="maia3" onclick="selEngineCard(this)">
+          <!-- Maia 3 and Stoat are one engine kind with two networks, so both cards
+               are data-engine="maia3". Maia stays first in the markup (code that
+               asks for "the maia3 card" gets it); Stoat is shown first by CSS. -->
+          <div class="mcard sel" data-engine="maia3" data-net="maia3" onclick="selNetCard(this)">
             <div class="mdot"></div>
             <div class="mname">Maia 3 <span class="mrec">recommended</span></div>
             <div class="mdesc">Human-like neural net, ELO 600–2600. One-time 23MB download.</div>
+          </div>
+          <div class="mcard" data-engine="maia3" data-net="stoat" onclick="selNetCard(this)" style="display:none;order:-1;">
+            <div class="mdot"></div>
+            <div class="mname">Stoat <span class="mrec">recommended</span></div>
+            <div class="mdesc">Our own human-like neural net, ELO 600–2600. One-time 11MB download.</div>
           </div>
           <div class="mcard" data-engine="stockfish" onclick="selEngineCard(this)">
             <div class="mdot"></div>
@@ -3747,16 +3761,6 @@ body.fj .picon{font-weight:500;}
         <div id="engine-sub-col">
           <!-- Maia 3 sub-panel -->
           <div id="engine-sub-maia3">
-            <!-- Only on a server that has Stoat (netState from the page). -->
-            <div id="net-row" style="display:none;margin-bottom:10px;">
-              <div class="dlbl"><span>Model</span></div>
-              <select id="netSel" onchange="bcpPickNet(this.value)" aria-label="Model"
-                style="width:100%;min-height:36px;font-family:var(--font-m);font-size:11px;background:transparent;
-                color:inherit;border:0.5px solid var(--amber-dim);border-radius:3px;padding:4px 6px;">
-                <option value="stoat" style="color:#111;">Stoat (ours, 11 MB)</option>
-                <option value="maia3" style="color:#111;">Maia 3 (23 MB)</option>
-              </select>
-            </div>
             <div class="dlbl"><span id="eng-elo-lbl">Maia 3 — ELO</span></div>
             <div class="speedo-row">
             <!-- overlay-on matches the overlay's initial display:flex below;
@@ -11099,31 +11103,54 @@ function bcpNetName(){ return _bcpNet === 'stoat' ? 'Stoat' : 'Maia 3'; }
 function bcpNetStatus(net, status, ready, progress){
   _bcpNets[net] = { status: status, ready: ready, progress: progress };
   if(net === _bcpNet) bcpMaiaSetStatus(status, ready, progress);
+  else bcpDimNetCards();
 }
 function bcpShowNet(net){
   _bcpNet = net === 'stoat' ? 'stoat' : 'maia3';
-  const sel = document.getElementById('netSel');
-  if(sel) sel.value = _bcpNet;
   const title = document.getElementById('net-overlay-title');
   if(title) title.textContent = bcpNetName() + ' model';
   const s = _bcpNets[_bcpNet];
   bcpMaiaSetStatus(s.status, s.ready, s.progress);
   bcpNameNet();
-  try{ applyEngineMode(); }catch(e){}
+  try{ applyEngineMode(); qsSyncEngine(); }catch(e){}
 }
-// The Maia card and the credit under the dial name whichever model is chosen.
-let _bcpMaiaCopy = null;
+// The credit under the dial names whichever model is chosen.
+let _bcpMaiaCredit = null;
 function bcpNameNet(){
-  const card = document.querySelector('#engine-mode-grid .mcard[data-engine="maia3"]');
-  const name = card && card.querySelector('.mname'), desc = card && card.querySelector('.mdesc');
   const credit = document.getElementById('eng-credit-maia');
-  if(!name || !desc || !credit) return;
-  if(!_bcpMaiaCopy) _bcpMaiaCopy = [name.innerHTML, desc.innerHTML, credit.innerHTML];
-  const stoat = _bcpNet === 'stoat';
-  name.innerHTML = stoat ? 'Stoat <span class="mrec">recommended</span>' : _bcpMaiaCopy[0];
-  desc.innerHTML = stoat ? 'Human-like neural net, ELO 600–2600. One-time 11MB download.' : _bcpMaiaCopy[1];
-  credit.innerHTML = stoat ? 'Stoat is our own model, trained on games from the Lichess open database. Its rating labels have not been measured yet.' : _bcpMaiaCopy[2];
-  if(card) card.title = _bcpMaiaReady ? '' : bcpNetName() + ' is not downloaded yet';
+  if(!credit) return;
+  if(_bcpMaiaCredit === null) _bcpMaiaCredit = credit.innerHTML;
+  credit.innerHTML = _bcpNet === 'stoat' ? 'Stoat is our own model, trained on games from the Lichess open database. Its rating labels have not been measured yet.' : _bcpMaiaCredit;
+}
+// A server with Stoat shows a second card and quick-picker line.
+function bcpShowStoat(available){
+  const grid = document.getElementById('engine-mode-grid');
+  if(grid) grid.classList.toggle('has-stoat', !!available);
+  document.querySelectorAll('.mcard[data-net="stoat"], .qsd-opt[data-net="stoat"]')
+    .forEach(el => { el.style.display = available ? '' : 'none'; });
+  // "recommended" belongs to one card: Stoat where there is one.
+  const rec = document.querySelector('#engine-mode-grid .mcard[data-net="maia3"] .mrec');
+  if(rec) rec.style.display = available ? 'none' : '';
+}
+// The lit card is the one for the chosen network.
+function bcpMarkNetCard(){
+  if(baseEngine !== 'maia3') return;
+  document.querySelectorAll('#engine-mode-grid .mcard[data-net]')
+    .forEach(c => c.classList.toggle('sel', c.dataset.net === _bcpNet));
+}
+// A model that is not downloaded yet reads as "download to enable".
+function bcpDimNetCards(){
+  document.querySelectorAll('#engine-mode-grid .mcard[data-net]').forEach(function(card){
+    const stoat = card.dataset.net === 'stoat';
+    const ready = card.dataset.net === _bcpNet ? _bcpMaiaReady : _bcpNets[card.dataset.net].ready;
+    card.style.opacity = ready ? '' : '0.6';
+    card.title = ready ? '' : (stoat ? 'Stoat model not downloaded — select to download (~11 MB)'
+                                     : 'Maia 3 model not downloaded — select to download (~23 MB)');
+  });
+}
+function selNetCard(card){
+  bcpPickNet(card.dataset.net);
+  selEngineCard(card);
 }
 function bcpPickNet(net){
   bcpShowNet(net);
@@ -11209,13 +11236,7 @@ function bcpMaiaSetStatus(status, ready, progress){
   // reads as "download to enable" before it's selected — never hidden, and never a
   // silent Stockfish fallback. Cards stay clickable: selecting reveals the inline
   // download button in the sub-panel.
-  ['maia3','lcmaia'].forEach(function(eng){
-    var card = document.querySelector('#engine-mode-grid .mcard[data-engine="' + eng + '"]');
-    if(card){
-      card.style.opacity = ready ? '' : '0.6';
-      card.title = ready ? '' : 'Maia 3 model not downloaded — select to download (~23 MB)';
-    }
-  });
+  bcpDimNetCards();
 }
 
 // ── Format: Carbon (mono/caps type) vs Journal (editorial serif type) ────────
@@ -11357,8 +11378,7 @@ window.addEventListener('message', function(e){
     bcpNetStatus(e.data.net === 'stoat' ? 'stoat' : 'maia3', e.data.status, e.data.ready, e.data.progress);
   }
   if(e.data && e.data.type === 'netState'){
-    const row = document.getElementById('net-row');
-    if(row) row.style.display = e.data.available ? '' : 'none';
+    bcpShowStoat(e.data.available);
     bcpShowNet(e.data.net);
   }
   // Live premove telemetry — shows whether the user's traps are landing
@@ -12620,6 +12640,7 @@ function applyEngineMode(){
   currentEngine = (baseEngine === 'hybrid') ? 'hybrid'
                 : (engineBook === 'on') ? (baseEngine === 'maia3' ? 'lcmaia' : 'lcsf')
                 : baseEngine;
+  bcpMarkNetCard();
   equalizeEngineSubHeights();
 
   // Offered on every card. It used to be hidden for a blend on the grounds
@@ -15847,6 +15868,10 @@ function qsEnginePick(eng){
   selEngineCard(card);   // what the card's own onclick runs
   qsSyncEngine();
 }
+function qsNetPick(net){
+  bcpPickNet(net);
+  qsEnginePick('maia3');
+}
 // The Elometer's own path: snapped to its 25s and held to the engine's range.
 function qsEloInput(v){
   setElo(clampElo(v));
@@ -15877,7 +15902,7 @@ function qsSyncEngine(){
   const drop = document.getElementById('qs-drop-engine');
   if(!drop) return;
   drop.querySelectorAll('.qsd-opt[data-eng]').forEach(o =>
-    o.classList.toggle('sel', o.dataset.eng === baseEngine));
+    o.classList.toggle('sel', o.dataset.eng === baseEngine && (!o.dataset.net || o.dataset.net === _bcpNet)));
   // The download row only while the model is missing — once it is in this
   // browser there is nothing to ask for.
   const dl = document.getElementById('qsd-maia-dl');
