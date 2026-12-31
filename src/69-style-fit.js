@@ -106,7 +106,8 @@ async function styleFitSpeedCheck(box) {
       return '<tr><td>' + r.games + ' games</td><td>' + r.text + '</td></tr>';
     }).join('');
     body.innerHTML = 'About <b>' + Math.round(t.perPositionMs) + ' ms</b> per move on this computer. Time to analyse:' +
-      '<table class="sf-times">' + rows + '</table>';
+      '<table class="sf-times">' + rows + '</table>' +
+      '<div class="bf-note">The actual analysis may be faster than this, especially on a computer with several processor cores.</div>';
     window._styleFitSpeed = t;
   } catch (e) {
     body.textContent = 'Could not time Maia: ' + (e && e.message ? e.message : e);
