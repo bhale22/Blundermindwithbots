@@ -740,6 +740,20 @@ input[type=range]::-webkit-slider-thumb:active{cursor:grabbing;}
 #sec-engine #engine-mode-grid .mcard.sel .mrec{background:transparent;border-color:var(--carbon);color:var(--carbon);}
 
 /* Toggles */
+.opt-block{margin-top:10px;}
+.opt-head{display:flex;align-items:center;gap:10px;}
+.opt-onoff{display:flex;width:110px;}
+.opt-body{margin-top:6px;}
+.opt-body.off{opacity:0.45;}
+.opt-title{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-family:var(--font-m);font-size:9px;color:var(--text-secondary);}
+.opt-title .opt-val{white-space:nowrap;}
+.opt-range{width:100%;}
+.opt-arrow{display:flex;align-items:center;gap:8px;margin-top:4px;font-family:var(--font-m);font-size:8px;line-height:1.3;color:var(--text-dim);}
+.opt-arrow span{flex:0 1 auto;max-width:38%;}
+.opt-arrow span:last-child{text-align:right;}
+.opt-arrow i{flex:1;position:relative;height:1px;background:var(--amber);}
+.opt-arrow i::after{content:"";position:absolute;right:0;top:-3px;border-left:6px solid var(--amber);border-top:3.5px solid transparent;border-bottom:3.5px solid transparent;}
+@media (max-width:700px){.opt-onoff .seg-btn{min-height:40px;}}
 .tog-row{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:0.5px solid var(--border);}
 .tog-row:last-child{border-bottom:none;}
 /* A toggle on a FULL-WIDTH row. space-between flings the switch to the far
@@ -764,28 +778,15 @@ input[type=range]::-webkit-slider-thumb:active{cursor:grabbing;}
 
 /* Segmented buttons */
 .seg-row{display:flex;gap:0;}
-/* The opening book sits alongside the engine cards in importance — it decides
-   where the moves come from for the whole first phase of the game — so it is
-   set at the same weight as their names rather than as a caption. It was a
-   full-width segmented bar, which at that width read as a heading with two
-   words in it rather than as something you could press. */
+/* The explorer is a choice about openings, not another engine, so it is one
+   quiet line under the engine cards. */
 .ob-row{
-  display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;
-  margin:8px 0 4px;padding:10px 12px;
-  background:var(--carbon-surface);border:0.5px solid var(--border);
-  border-radius:var(--r);
+  display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;
+  margin:6px 0 4px;padding:6px 10px;
+  border:0.5px solid var(--border);border-radius:var(--r);
 }
-.ob-row.on{border-color:var(--amber);}
-/* Same type as the engine card names (.mname) in every format, so the book
-   reads as a peer of the engines rather than a heading over them. */
-.ob-lbl{
-  font-family:var(--font-u);font-size:15px;font-weight:500;letter-spacing:0.09em;
-  text-transform:uppercase;color:var(--text-secondary);line-height:1.4;
-  transition:color 0.2s;
-}
-.ob-row.on .ob-lbl{color:var(--amber);}
-/* The blurb drops under the whole row so the toggle can sit beside the name. */
-.ob-row .tog-desc{flex-basis:100%;margin-top:0;}
+.ob-row.on{border-color:var(--border-amber);}
+.ob-lbl{font-family:var(--font-m);font-size:10px;color:var(--text-secondary);line-height:1.4;cursor:pointer;}
 /* The explorer's rating, to the right of the switch. Only there while the book
    is on — off, nothing reads it. */
 .ob-elo{display:none;align-items:center;gap:6px;}
@@ -811,7 +812,6 @@ input[type=range]::-webkit-slider-thumb:active{cursor:grabbing;}
 .ob-pin.linked svg .pin-head{fill:currentColor;}
 .ob-pin:hover{color:var(--amber-bright);}
 .ob-pin:focus-visible{outline:1px solid var(--amber);outline-offset:2px;}
-@media (max-width:820px){ .ob-lbl{font-size:12px;letter-spacing:0.04em;} }
 .seg-btn{flex:1;padding:7px 10px;font-family:var(--font-m);font-size:9px;letter-spacing:0.08em;text-transform:uppercase;background:var(--carbon-surface);border:0.5px solid var(--border);cursor:pointer;color:var(--text-dim);transition:all 0.15s;text-align:center;}
 .seg-btn:first-child{border-radius:var(--r) 0 0 var(--r);}
 .seg-btn:last-child{border-radius:0 var(--r) var(--r) 0;}
@@ -2242,10 +2242,10 @@ body.fj .rep-fpct input{width:52px;font-size:13.5px;}
 /* --font-u name tier: italic Fraunces 500, sentence case. The brief kept these
    at their original size, but 10px italic serif engine/persona names proved too
    small in practice — bump them into the readable range. */
-body.fj .sec-label,body.fj .mname,body.fj .ob-lbl,body.fj .pname{
+body.fj .sec-label,body.fj .mname,body.fj .pname{
   font-style:italic;font-weight:500;text-transform:none;letter-spacing:0;
 }
-body.fj .mname,body.fj .ob-lbl{font-size:15px;}
+body.fj .mname{font-size:15px;}
 body.fj .pname{font-size:14px;}
 body.fj .sec-label{font-size:15px;}
 
@@ -3711,7 +3711,7 @@ body.fj .picon{font-weight:500;}
              made "LC + Stockfish" look like a third kind of engine rather than
              the same engine with a book in front of it. -->
         <div class="ob-row" id="engine-book-row">
-          <div class="ob-lbl">Lichess Opening Book</div>
+          <label class="ob-lbl" for="engine-book-cb" title="While the game is in book, plays what Lichess players at this rating chose. A personality still picks among the most popular ones (up to 15).">Use Lichess opening explorer to choose opening moves:</label>
           <label class="tog">
             <input type="checkbox" id="engine-book-cb" onchange="setEngineBook(this.checked ? 'on' : 'off')">
             <div class="tog-track"><div class="tog-thumb"></div></div>
@@ -3732,13 +3732,11 @@ body.fj .picon{font-weight:500;}
             </button>
           </div>
           <div class="ob-elo" title="The book ends for the rest of the game at the first position with fewer games than this. Also the Main Line's minimum: they are one setting.">
-            <span class="ob-elo-lbl">Min games</span>
+            <span class="ob-elo-lbl">Exit when fewer than</span>
             <input type="number" inputmode="numeric" min="1" max="10000" step="1" value="4" class="book-min-input"
                    oninput="onBookMinGamesInput(this)" onchange="onBookMinGamesCommit(this)" aria-label="Fewest games a position needs to stay in book">
+            <span class="ob-elo-lbl">games remain</span>
           </div>
-          <div class="tog-desc">While the game is still in book, play what real players of this rating actually chose</div>
-          <div class="tog-desc">A personality still applies here: it chooses among the most popular moves at this rating (up to 15)</div>
-          <div class="tog-desc">The book ends at the first position with fewer games than Min games at this rating. Raise it to leave book sooner, lower it to stay longer</div>
         </div>
       </div>
 
@@ -4003,6 +4001,23 @@ body.fj .picon{font-weight:500;}
               oninput="onGaugeSliderInput(+this.value)">
             <span class="ctrl-val" id="v-style-mirror">100 cp</span>
           </div>
+          <div class="opt-block" id="optimize-row-mirror">
+            <div class="opt-head">
+              <span class="ctrl-lbl" style="min-width:80px;order:-1;">Optimize</span>
+              <span class="opt-onoff" role="group" aria-label="Optimize">
+                <button type="button" class="seg-btn opt-off sel" aria-pressed="true" onclick="onOptimizeSwitch(false)">Off</button>
+                <button type="button" class="seg-btn opt-on" aria-pressed="false" onclick="onOptimizeSwitch(true)">On</button>
+              </span>
+            </div>
+            <div class="opt-body off">
+              <div class="opt-title"><span>Pick top move (SF evaluated) among</span><span class="ctrl-val opt-val">10%+ moves</span></div>
+              <input type="range" class="opt-range" id="r-optimize-mirror" min="0" max="5" step="1" value="0" disabled
+                aria-label="Pick top move among" oninput="onOptimizeSlider(+this.value)">
+              <div class="slider-scale ends"><span>Only human-ish moves</span><span>Rare + some “engine moves”</span></div>
+              <div class="opt-arrow"><span>Moderate strength increase</span><i aria-hidden="true"></i><span>Plays much stronger than rating</span></div>
+            </div>
+            <div class="ctrl-hint">Stockfish picks among the moves Maia rates at this percentage or more. On those moves the personality, Conviction and temperature have no say. Opening-book moves are not changed.</div>
+          </div>
           <!-- Blind Conviction — the Personality section's switch, mirrored
                here so the chart's Played bar can be watched as it flips -->
           <div class="tog-row" id="blind-conviction-row-mirror">
@@ -4090,6 +4105,23 @@ body.fj .picon{font-weight:500;}
                   </span>
                   <span class="ctrl-val" id="v-conviction-mirror">0%</span>
                 </div>
+                <div class="opt-block" id="optimize-row">
+                  <div class="opt-head">
+                    <span class="ctrl-lbl" style="min-width:80px;order:-1;">Optimize</span>
+                    <span class="opt-onoff" role="group" aria-label="Optimize">
+                      <button type="button" class="seg-btn opt-off sel" aria-pressed="true" onclick="onOptimizeSwitch(false)">Off</button>
+                      <button type="button" class="seg-btn opt-on" aria-pressed="false" onclick="onOptimizeSwitch(true)">On</button>
+                    </span>
+                  </div>
+                  <div class="opt-body off">
+                    <div class="opt-title"><span>Pick top move (SF evaluated) among</span><span class="ctrl-val opt-val">10%+ moves</span></div>
+                    <input type="range" class="opt-range" id="r-optimize" min="0" max="5" step="1" value="0" disabled
+                      aria-label="Pick top move among" oninput="onOptimizeSlider(+this.value)">
+                    <div class="slider-scale ends"><span>Only human-ish moves</span><span>Rare + some “engine moves”</span></div>
+                    <div class="opt-arrow"><span>Moderate strength increase</span><i aria-hidden="true"></i><span>Plays much stronger than rating</span></div>
+                  </div>
+                  <div class="ctrl-hint">Stockfish picks among the moves Maia rates at this percentage or more. On those moves the personality, Conviction and temperature have no say. Opening-book moves are not changed.</div>
+                </div>
                 <!-- Blind Conviction — the personality alone picks the move,
                      among those the Move Distribution Range lets through and
                      within the Budget (blindConvictionPick) -->
@@ -4119,19 +4151,6 @@ body.fj .picon{font-weight:500;}
                   </span>
                   <span class="ctrl-val" id="v-hardfloor">100 cp</span>
                 </div>
-                <div class="ctrl" id="optimize-row" style="margin-top:8px;">
-                  <span class="ctrl-lbl" style="min-width:80px;order:-1;">Optimize</span>
-                  <select id="sel-optimize" class="cc-field cc-select" style="width:auto;flex:1 1 190px;" onchange="onOptimize()">
-                    <option value="0" selected>Off</option>
-                    <option value="30">Moves Maia rates 30% or more</option>
-                    <option value="20">Moves Maia rates 20% or more</option>
-                    <option value="10">Moves Maia rates 10% or more</option>
-                    <option value="5">Moves Maia rates 5% or more</option>
-                    <option value="2">Moves Maia rates 2% or more</option>
-                    <option value="1">Moves Maia rates 1% or more</option>
-                  </select>
-                </div>
-                <div class="ctrl-hint" id="optimize-hint">Stockfish plays the best of the moves people at this rating really play, so the bot plays stronger than its rating; a lower percentage is stronger. On those moves the personality, Conviction and temperature have no say. Opening-book moves are not changed.</div>
                 <div class="ctrl-hint"><strong>Budget</strong> = the personality's style allowance, engine-calculated. <strong>Conviction</strong> = how often it plays its favorite move outright (same slider as in Engine). <strong>Hard Floor</strong> = the cap on everything else (top = Off). Click <span class="hint-link" onclick="openInfoPop('cpbudget')">ⓘ how they work together</span>.</div>
 
                 <!-- Move Distribution Range — only shown for Maia/LC+Maia/Hybrid.
@@ -4358,7 +4377,7 @@ body.fj .picon{font-weight:500;}
                   title="Temperature 1: each move as often as Lichess players chose it">Follow the distribution</button>
         </div>
         <div class="ml-bar" style="margin-top:8px;">
-          <span class="ml-depth" title="The Chess960 book ends at the first position with fewer games than this. Also the Main Line's and the Lichess Opening Book's minimum: they are one setting.">
+          <span class="ml-depth" title="The Chess960 book ends at the first position with fewer games than this. Also the Main Line's and the Lichess opening explorer's minimum: they are one setting.">
             <span class="ml-depth-lbl">Min games</span>
             <input type="number" inputmode="numeric" min="1" max="10000" step="1" value="4" class="book-min-input"
                    oninput="onBookMinGamesInput(this)" onchange="onBookMinGamesCommit(this)" aria-label="Fewest games a Chess960 position needs to stay in book">
@@ -5330,7 +5349,7 @@ let bookSource = 'masters';
 let bookModern = false;
 let bookDepth  = 20;
 // Fewest games a position needs to stay in book. One number for both books: the
-// Main Line's bars and the Lichess Opening Book row each show it.
+// Main Line's bars and the Lichess explorer row each show it.
 let bookMinGames = 4;
 const BOOK_MIN_GAMES_MAX = 10000;
 // Chess960 opening, both colours: 'off' | 'top' (most common move) | 'sample'
@@ -12866,9 +12885,9 @@ function syncControlGating(){
           { target: document.getElementById('r-conviction'), after: true });
   _setWhy(document.getElementById('conviction-row-mirror'), pickWhy,
           { target: document.getElementById('r-conviction-mirror'), after: true });
-  _setWhy(document.getElementById('optimize-row'), g.flounderOnly
+  ['', '-mirror'].forEach(suf => _setWhy(document.getElementById('optimize-row' + suf), g.flounderOnly
     ? 'Flounder has no list of moves people play to choose among. Optimize applies to Maia moves.'
-    : '', { target: document.getElementById('sel-optimize'), after: true });
+    : '', { target: document.getElementById('r-optimize' + suf), after: true }));
   const floorTile = document.getElementById('ind-cp-floor');
   const floorCell = floorTile ? floorTile.closest('.cpg-cell') : null;
   if(floorCell){
@@ -14108,19 +14127,42 @@ function _convictionPct(){
   const v = +(document.getElementById('r-conviction')?.value);
   return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 0;
 }
-function _optimizePct(){
-  return +(document.getElementById('sel-optimize')?.value) || 0;
-}
-// A saved value the list does not offer (a hand-edited file) gets its own line.
+// Optimize: an Off/On pair and a slider over these thresholds, shown twice
+// (Engine and Personality). 0 is off; the last threshold is remembered.
+const OPT_STOPS = [10, 7, 5, 3, 2, 1];
+let _optPct = 0, _optLast = 10;
+function _optimizePct(){ return _optPct; }
+// A saved value between the stops (a hand-edited file) is kept and shown as is.
 function setOptimize(v){
-  const sel = document.getElementById('sel-optimize');
-  if(!sel) return;
-  const n = Math.max(0, Math.min(100, +v || 0));
-  if(![...sel.options].some(o => +o.value === n))
-    sel.add(new Option('Moves Maia rates ' + n + '% or more', String(n)));
-  sel.value = String(n);
+  _optPct = Math.max(0, Math.min(100, +v || 0));
+  _optLast = _optPct || 10;
+  _optPaint();
 }
-function onOptimize(){
+function _optPaint(){
+  const pos = OPT_STOPS.reduce((best, x, i) => Math.abs(x - _optLast) < Math.abs(OPT_STOPS[best] - _optLast) ? i : best, 0);
+  const on = _optPct > 0;
+  document.querySelectorAll('.opt-block').forEach(b => {
+    const range = b.querySelector('.opt-range');
+    range.value = String(pos);
+    range.disabled = !on;
+    range.setAttribute('aria-valuetext', _optLast + '% or more');
+    b.querySelector('.opt-val').textContent = _optLast + '%+ moves';
+    b.querySelector('.opt-body').classList.toggle('off', !on);
+    [['.opt-off', !on], ['.opt-on', on]].forEach(([sel, is]) => {
+      const btn = b.querySelector(sel);
+      btn.classList.toggle('sel', is);
+      btn.setAttribute('aria-pressed', String(is));
+    });
+  });
+}
+function onOptimizeSwitch(on){
+  _optPct = on ? _optLast : 0;
+  _optPaint();
+  if(typeof ruRender === 'function') ruRender();
+}
+function onOptimizeSlider(i){
+  _optPct = _optLast = OPT_STOPS[i];
+  _optPaint();
   if(typeof ruRender === 'function') ruRender();
 }
 // Blind Conviction (blindConvictionPick): the personality alone picks the
@@ -14544,7 +14586,8 @@ const RU_STRENGTH_DEFS = [
   { id:'conviction', name:'Conviction',       min:'0% · Maia’s odds', max:'100% · always its pick', lo:0, hi:100, step:5,
     fmt:v => Math.round(v) + '%', base:c => c.convictionPct, fallback:0,
     desc:'How often the bot plays its favourite move outright. The rest of the time it chooses among Maia’s moves by its personality.' },
-  { id:'optimize',   name:'Optimize',         min:'Off', max:'only 30%+ moves', lo:0, hi:30, step:1,
+  { id:'optimize',   name:'Optimize',         min:'Off', max:'Rare + some “engine moves”', lo:0, hi:6, step:1,
+    vals:[0, 10, 7, 5, 3, 2, 1],
     fmt:v => v > 0 ? Math.round(v) + '%+ moves' : 'Off', base:c => c.optimizePct, fallback:0,
     desc:'Stockfish plays the best of the moves Maia rates at this percentage or more, in place of the personality, Conviction and temperature. A lower percentage is stronger. Opening-book moves are not changed.' },
   { id:'hardFloor',  name:'Hard Floor',       min:'0 cp', max:'Off', lo:0, hi:1000, step:10,
@@ -14597,7 +14640,7 @@ function ruMeta(ctl){
   if(ctl.startsWith(RU_STRENGTH)){
     const s = RU_STRENGTH_DEFS.find(x => x.id === ctl.slice(RU_STRENGTH.length));
     if(!s) return null;
-    return { kind:'strength', id:s.id, name:s.name, min:s.min, max:s.max, lo:s.lo, hi:s.hi, step:s.step, def:s.fallback,
+    return { kind:'strength', id:s.id, name:s.name, min:s.min, max:s.max, lo:s.lo, hi:s.hi, step:s.step, vals:s.vals, def:s.fallback,
       slot:null, fmt:s.fmt, title:() => s.name, where:'all game: Move Quality tab', def0:s,
       desc: _ccEsc(s.desc) };
   }
@@ -14780,7 +14823,7 @@ function ruToggle(key){
 function ruSetValue(key, raw){
   const r = _ruFind(key);
   if(!r) return;
-  const m = ruMeta(r.ctl), v = +raw;
+  const m = ruMeta(r.ctl), v = m.vals ? m.vals[+raw] : +raw;
   if(r.cc){ r.cc.value = v; _ruChanged(); }
   else { ruShown.add(key); ruSetSlot(key[0], key.slice(2), v); }
   const dom = _ruDom(key);
@@ -14909,7 +14952,7 @@ function _ruEditHtml(r, m){
   const why = m.kind === 'trait' && typeof _radarAxisWhy === 'function' ? _radarAxisWhy(m.id) : '';
   return '<div class="ru-edit">' +
     '<div class="ru-slide"><input class="attr-slider" type="range" min="' + m.lo + '" max="' + m.hi + '" step="' + m.step + '" ' +
-      'value="' + r.value + '" aria-label="' + _ccEsc(m.name) + '" data-ru-tip="' + r.ctl + '" oninput="ruSetValue(\'' + r.key + '\',this.value)">' +
+      'value="' + (m.vals ? Math.max(0, m.vals.indexOf(+r.value)) : r.value) + '" aria-label="' + _ccEsc(m.name) + '" data-ru-tip="' + r.ctl + '" oninput="ruSetValue(\'' + r.key + '\',this.value)">' +
       '<div class="ru-ends"><span>' + _ccEsc(m.min) + '</span><span>' + _ccEsc(m.max) + '</span></div></div>' +
     // Where there is no hover (a phone), the explanation sits in the open rule.
     (m.desc ? '<div class="ru-desc">' + m.desc + '</div>' : '') +
@@ -16546,7 +16589,7 @@ function _mainLineBarHTML(){
       '<span class="ml-depth-lbl">Through move</span>' +
       '<input type="number" min="5" max="40" value="' + bookDepth + '" oninput="setBookDepth(this.value)" aria-label="Main Line plays through move">' +
     '</span>' +
-    '<span class="ml-depth" title="The Main Line ends at the first position with fewer games than this (Masters first drops to the Lichess games). Also the Lichess Opening Book\'s minimum: they are one setting.">' +
+    '<span class="ml-depth" title="The Main Line ends at the first position with fewer games than this (Masters first drops to the Lichess games). Also the Lichess opening explorer\'s minimum: they are one setting.">' +
       '<span class="ml-depth-lbl">Min games</span>' +
       '<input type="number" inputmode="numeric" min="1" max="' + BOOK_MIN_GAMES_MAX + '" step="1" value="' + bookMinGames + '" class="book-min-input" ' +
         'oninput="onBookMinGamesInput(this)" onchange="onBookMinGamesCommit(this)" aria-label="Fewest games a position needs to stay in book">' +

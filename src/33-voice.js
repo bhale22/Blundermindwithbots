@@ -285,13 +285,43 @@ function voiceStatus(text){
   el.textContent = text || '';
   el.style.display = voiceMode() === 'off' ? 'none' : '';
 }
+// Short beeps, much quicker than words. The microphone is off while they sound.
+let _voiceBeepCtx = null;
+function voiceChirp(n){
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if(!Ctx) return;
+  const ctx = _voice.ctx || (_voiceBeepCtx = _voiceBeepCtx || new Ctx());
+  for(let i = 0; i < n; i++){
+    const at = ctx.currentTime + i * 0.11;
+    const osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.frequency.value = 1320;
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.linearRampToValueAtTime(0.12, at + 0.008);
+    gain.gain.linearRampToValueAtTime(0, at + 0.06);
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start(at); osc.stop(at + 0.07);
+  }
+  _voice.quietUntil = Math.max(_voice.quietUntil, Date.now() + n * 110 + 60);
+}
+// Not understood, or nothing can be done with it: two chirps, and what was
+// heard on screen. Never words, which would hold up the next try.
+function _voiceNo(shown){
+  voiceStatus(shown);
+  voiceChirp(2);
+}
+// Speech is only for those who have Announce moves on. Without it the text
+// line carries everything, and a question gets one chirp to point at it.
+function _voiceAloud(spoken, shown){
+  if(speechMode() !== 'off') speechSay(spoken);
+  else if(shown.endsWith('?') || shown.includes('? ')) voiceChirp(1);
+}
 function _voiceSay(text){
   voiceStatus(text);
-  speechSay(text);
+  _voiceAloud(text, text);
 }
 function _voiceSayAs(spoken, shown){
   voiceStatus(shown);
-  speechSay(spoken);
+  _voiceAloud(spoken, shown);
 }
 // The player's own move, read back the way they said it. "Announce moves" picks
 // it up through voiceReadback; otherwise it is said here.
@@ -299,7 +329,6 @@ function _voiceReadBack(move, words){
   const tail = /#$/.test(move.san) ? 'checkmate' : /\+$/.test(move.san) || move.check ? 'check' : '';
   const text = words + (tail && !words.includes(tail) ? ', ' + tail : '');
   if(_speechWanted(turn)) _voice.readback = { san: move.san, color: turn, text };
-  else speechSay(text);
 }
 function voiceReadback(san, color){
   const r = _voice.readback;
@@ -312,8 +341,11 @@ function _voiceAsk(entry, move, suffix){
   const echo = entry.said && voiceEcho(entry.said, move, _voice.phrases);
   const tail = /#$/.test(move.san) ? 'checkmate' : /\+$/.test(move.san) || move.check ? 'check' : '';
   if(echo && tail && !echo.includes(tail)) suffix = ', ' + tail + suffix;
-  if(echo) _voiceSayAs(voiceEchoSpeech(echo) + suffix, voiceEchoShown(echo) + suffix);
-  else _voiceSay(_voiceSpoken(move.san) + suffix);
+  const spoken = (echo ? voiceEchoSpeech(echo) : _voiceSpoken(move.san)) + suffix;
+  const shown = echo ? voiceEchoShown(echo) + suffix : spoken;
+  // A countdown is not a question: said only if this side's moves are read.
+  if(entry.delay && !_speechWanted(turn)) voiceStatus(shown);
+  else _voiceSayAs(spoken, shown);
 }
 function _voiceSpoken(san){ return speechText(san, _speechPref('selSquareNames', 'plain')); }
 
@@ -534,8 +566,7 @@ async function _voiceCantAct(text, clip, conf){
   if(!voiceSoundsLikeMove(said)) said = !text.includes('[unk]') && voiceSoundsLikeMove(own) ? own : '';
   if(!said && text === '[unk]') return;   // a cough, not a move: any countdown goes on
   _voice.pending = null;
-  if(!said){ voiceStatus('Didn\'t catch that. Say again'); speechSay('Say that again'); return; }
-  _voiceSayAs('Heard ' + voiceEchoSpeech(said) + '. Say again', 'Heard "' + voiceEchoShown(said) + '". Say again');
+  _voiceNo(said ? 'Heard "' + voiceEchoShown(said) + '"' : 'Didn\'t catch that');
 }
 
 // ── Play after a pause ──────────────────────────────────────────────────
@@ -624,7 +655,7 @@ async function _voiceHeldHeard(text, clip, conf){
     // the clip would hear the "no" as something else ("knight").
     if(!rest.includes('[unk]') && !_voice.phrases.has(rest) && voiceSoundsLikeMove(rest)){
       _voiceMissed(text, clip, conf);
-      _voiceSayAs('Heard ' + voiceEchoSpeech(rest) + '. Say again', 'Heard "' + voiceEchoShown(rest) + '". Say again');
+      _voiceNo('Heard "' + voiceEchoShown(rest) + '"');
       return;
     }
     _voice.chunks = [clip.pcm];
@@ -636,7 +667,7 @@ async function _voiceHeldHeard(text, clip, conf){
   if(text === 'repeat'){ speechRepeat(); return; }
   if(_voiceCommand(text, clip, conf)) return;
   if(_voice.pre && (text.startsWith('if') || text === 'cancel')){ _voiceArm(text); return; }
-  if(_voice.hold.phrases.has(text)) voiceStatus('Heard "' + voiceEchoShown(text) + '". Say "no" first to change the move');
+  if(_voice.hold.phrases.has(text)) _voiceNo('Heard "' + voiceEchoShown(text) + '". Say "no" first to change the move');
 }
 
 // ── Conditional premoves ────────────────────────────────────────────────
@@ -650,7 +681,7 @@ function _voiceArm(text){
     const replies = map.get(split.mine) || [];
     if(replies.length === 1) cases.push({ theirs: x, mine: replies[0] });
   }
-  if(!cases.length){ voiceStatus('Heard "' + text + '". No premove set'); speechSay('No premove'); return; }
+  if(!cases.length){ _voiceNo('Heard "' + text + '". No premove set'); return; }
   _voice.armed = { cases, ply: pre.ply, take: split && VOICE_TAKE.includes(split.mine), said: split.mine };
   _voiceSayAs(voiceEchoSpeech(text), voiceEchoShown(text));
 }
@@ -701,13 +732,13 @@ async function _voiceHeard(result){
   // a "no" does: anything else is their move.
   const fixing = /^(no|undo)\b/.test(text) && !_voice.pending;
   if(_voice.hold && (_voiceVsBot() || fixing)){ await _voiceHeldHeard(text, clip, conf); return; }
-  if(fixing && text.includes(' ')){ _voiceSay('Too late to change that'); return; }
+  if(fixing && text.includes(' ')){ _voiceNo('Too late to change that'); return; }
   const key = _voice.key;
   // Part of it was not a phrase on the list. What is left over could be a
   // different move ("bishop c four" with no such move leaves "c four").
   if(text.includes('[unk]')){
     if(!_voice.pre) await _voiceCantAct(text, clip, conf);
-    else if(text !== '[unk]'){ _voiceMissed(text, clip, conf); speechSay('Say that again'); }
+    else if(text !== '[unk]'){ _voiceMissed(text, clip, conf); _voiceNo('Didn\'t catch that'); }
     return;
   }
   if(_voiceCommand(text, clip, conf)) return;

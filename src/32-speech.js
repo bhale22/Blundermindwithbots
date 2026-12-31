@@ -106,8 +106,7 @@ function speechSay(text){
 // and going. Said to anyone using speech in either direction.
 let _announcing = 0;
 function speechEventsOn(){
-  return speechAvailable() && (speechMode() !== 'off' ||
-    (typeof voiceMode === 'function' && voiceMode() !== 'off'));
+  return speechAvailable() && speechMode() !== 'off';
 }
 function _speechQueue(text){
   const u = new SpeechSynthesisUtterance(text);
@@ -124,6 +123,8 @@ function speechEvent(text){ if(speechEventsOn()) _speechQueue(text); }
 function speechOffer(text){
   const answer = typeof voiceMode === 'function' && voiceMode() !== 'off';
   speechEvent(text + (answer ? '. Say accept or decline' : ''));
+  // Not being read to: a chirp points at the offer on screen.
+  if(answer && !speechEventsOn()) voiceChirp(1);
 }
 // The result, once a game. Called by the watcher below, and by the review
 // that opens on a finished bot game and clears the result before it looks.
