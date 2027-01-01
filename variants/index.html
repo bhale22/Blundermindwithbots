@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stoat: nine ways to play</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/variants/page.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>Stoat</h1>
+    <p id="load" role="status">Loading…</p>
+    <button type="button" id="retry" hidden>Try again</button>
+  </header>
+
+  <section id="setup" aria-label="New game">
+    <label>Variant<select id="s-variant"></select></label>
+    <label>Stoat's rating<select id="s-elo"></select></label>
+    <label>Style<select id="s-temp"></select></label>
+    <label>Time<select id="s-tc"></select></label>
+    <label>Play as<select id="s-color"></select></label>
+    <button type="button" id="start" disabled>Start game</button>
+    <p id="about"></p>
+  </section>
+
+  <section id="game" aria-label="Game">
+    <div class="side" id="side-top">
+      <div class="who"><span class="name"></span><span class="extra"></span></div>
+      <div class="clock"></div>
+      <div class="pocket" aria-label="Opponent's pocket"></div>
+    </div>
+    <div id="boardwrap">
+      <div id="board" role="grid" aria-label="Board"></div>
+      <div id="promo" hidden></div>
+    </div>
+    <div class="side" id="side-bottom">
+      <div class="pocket" aria-label="Your pocket"></div>
+      <div class="who"><span class="name"></span><span class="extra"></span></div>
+      <div class="clock"></div>
+    </div>
+    <div id="bar">
+      <p id="status" role="status" aria-live="polite"></p>
+      <button type="button" id="resign" hidden>Resign</button>
+    </div>
+    <ol id="moves" aria-label="Moves"></ol>
+  </section>
+
+  <footer>Stoat is our own model, trained on games from the Lichess open database. It skips its very rare moves (under 1% to 3%, by rating). Its rating numbers have not been measured in the variants. <a href="/credits">Credits</a></footer>
+</main>
+<script src="/variants/chessops.js"></script>
+<script src="/variants/stoat-core.js"></script>
+<script src="/variants/pieces.js"></script>
+<script src="/variants/app.js"></script>
+</body>
+</html>

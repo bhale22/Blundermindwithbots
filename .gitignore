@@ -54,3 +54,7 @@ bot-runner/profiles/
 BlunderStash/
 # The small bot runner's copy of the site's model and Stockfish.
 bot-lite/cache/
+
+# The Stoat model is private and must never be committed (gate.js)
+stoat*.onnx
+models/stoat*

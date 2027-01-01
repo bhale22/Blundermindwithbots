@@ -23,14 +23,14 @@ const mk = async (url) => {
   return page;
 };
 
-// 0. without ?stylefit the doppelganger button is hidden in the builder
+// 0. the doppelganger button shows in the builder without ?stylefit
 {
   const page = await mk(BASE);
   await page.waitForTimeout(1500);
   await page.evaluate(() => openBotModal());
   await page.waitForTimeout(2500);
   const vis = await page.evaluate(() => { const b = document.getElementById('botModalFrame').contentDocument.getElementById('qs-doppel-btn'); return b ? !b.hidden : null; });
-  check(vis === false, 'no doppelganger button on the ordinary page', vis);
+  check(vis === true, 'the doppelganger button is on the ordinary page', vis);
   await page.context().close();
 }
 
@@ -66,7 +66,7 @@ await page.evaluate(() => openBotModal());
 await page.waitForTimeout(2500);
 const frame = () => page.frames().find(f => f.url().includes('bot-control-panel'));
 const shown = await frame().evaluate(() => { const b = document.getElementById('qs-doppel-btn'); return b && !b.hidden; });
-check(shown === true, 'the doppelganger button shows next to the Lichess one on a ?stylefit page', shown);
+check(shown === true, 'the doppelganger button shows next to the Lichess one in the builder', shown);
 await frame().evaluate(() => document.getElementById('qs-doppel-btn').click());
 await page.waitForSelector('#sfUser', { timeout: 10000 });
 await page.fill('#sfUser', 'TestUser');

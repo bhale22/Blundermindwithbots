@@ -25,7 +25,7 @@ describe('voice moves', { concurrency: 1 }, () => {
     await page.waitForTimeout(1600);
     await H.dismissLanding(page);
     await page.evaluate(() => { window.__run = _botMakeMoveRun; });
-    await page.evaluate(() => { selBlindfold.value = 'on'; selVoiceDelay.value = '0'; });
+    await page.evaluate(() => { selBlindfold.value = 'on'; selSpeech.value = 'both'; selVoiceDelay.value = '0'; });
   });
   after(async () => { if (browser) await browser.close(); H.stopServer(server); });
 
@@ -37,6 +37,7 @@ describe('voice moves', { concurrency: 1 }, () => {
       _voice.legal = _voiceLegal(); _voice.phrases = voiceAddTake(voiceBuildPhrases(_voice.legal), _voice.legal, lastMoveTo);
     }
     await _voiceHeard({ text, result: [{ conf: 1 }] });
+    await new Promise((r) => setTimeout(r, 30));   // a move is read a tick later
     return { said: __said.splice(0), moves: gameMovesAlgebraic.slice() };
   }, text);
 
@@ -105,13 +106,13 @@ describe('voice moves', { concurrency: 1 }, () => {
 
   test('two knights: asked, then picked by name', async () => {
     await page.evaluate(() => {
-      resetGame(); selVoiceMoves.value = 'on'; selVoiceConfirm.value = 'off'; selVoiceDelay.value = '0'; selSpeech.value = 'off'; _voice.key = null;
+      resetGame(); selVoiceMoves.value = 'on'; selVoiceConfirm.value = 'off'; selVoiceDelay.value = '0'; selSpeech.value = 'both'; _voice.key = null;
       for (const [a, b] of [['d2', 'd4'], ['d7', 'd5'], ['g1', 'f3'], ['g8', 'f6']]) tryCommit(fileRankToSq(a), fileRankToSq(b));
       __said.length = 0;
     });
     let r = await hear('knight to d two');
     assert.strictEqual(r.moves.length, 4);
-    assert.match(r.said[0], /Or say which/);
+    assert.match(r.said.join(' | '), /Or say which/);   // the reply before it is read too
     r = await hear('b');
     assert.strictEqual(r.moves[4], 'Nbd2');
   });
@@ -139,19 +140,21 @@ describe('voice moves', { concurrency: 1 }, () => {
     assert.strictEqual(await page.evaluate(() => gameOver), false);
     await hear('yes');
     assert.match(await page.evaluate(() => gameOverMsg), /White resigned/);
+    await page.waitForTimeout(100);   // the result is said a tick later
     await page.evaluate(() => { botActive = false; resetGame(); });
   });
 
   test('a half-understood phrase plays nothing', async () => {
-    await page.evaluate(() => { resetGame(); selVoiceMoves.value = 'on'; selVoiceConfirm.value = 'unsure'; selSpeech.value = 'off'; __said.length = 0; });
+    await page.evaluate(() => { resetGame(); selVoiceMoves.value = 'on'; selVoiceConfirm.value = 'unsure'; selSpeech.value = 'both'; __said.length = 0; });
     const r = await hear('[unk] c four');
     assert.deepStrictEqual(r.moves, []);
-    assert.deepStrictEqual(r.said, ['Say that again']);
+    assert.deepStrictEqual(r.said, []);   // chirps, not words
+    assert.strictEqual(await page.textContent('#voiceStatus'), 'Didn\'t catch that');
     assert.deepStrictEqual(errs, []);
   });
 
   test('play after a pause: said first, played later, and it can be changed or stopped', async () => {
-    await page.evaluate(() => { resetGame(); botActive = false; selSpeech.value = 'off'; selVoiceMoves.value = 'on'; selVoiceConfirm.value = 'off'; selVoiceDelay.value = '2'; __said.length = 0;
+    await page.evaluate(() => { resetGame(); botActive = false; selSpeech.value = 'both'; selVoiceMoves.value = 'on'; selVoiceConfirm.value = 'off'; selVoiceDelay.value = '2'; __said.length = 0;
       // only a move sent to another device waits before it is played
       window.__mp = [mpInGame, mpIsMyTurn, mpSendMove];
       mpInGame = () => true; mpIsMyTurn = () => true; mpSendMove = () => {}; });
@@ -179,7 +182,7 @@ describe('voice moves', { concurrency: 1 }, () => {
 
   test('at once, bot waits: the reply is held, and "no, delta four" changes the move', async () => {
     await page.evaluate(() => {
-      resetGame(); selSpeech.value = 'off'; selVoiceMoves.value = 'on'; selVoiceConfirm.value = 'off'; selVoiceDelay.value = '3';
+      resetGame(); selSpeech.value = 'both'; selVoiceMoves.value = 'on'; selVoiceConfirm.value = 'off'; selVoiceDelay.value = '3';
       botActive = true; botPlayerColor = 'white'; _voice.key = null;
       window.__ran = 0; window.__run = _botMakeMoveRun; _botMakeMoveRun = async () => { __ran++; };
       __said.length = 0;
@@ -307,7 +310,7 @@ describe('voice moves', { concurrency: 1 }, () => {
 
   test('same screen: the next player need not wait, and "no" corrects the move', async () => {
     await page.evaluate(() => {
-      botActive = false; useRecommendedBlindfold(); selSpeech.value = 'off'; selVoiceDelay.value = '3';
+      botActive = false; useRecommendedBlindfold(); selSpeech.value = 'both'; selVoiceDelay.value = '3';
       openPanel('mpPanel');
     });
     await page.click('#mpPickLocal');
@@ -336,6 +339,57 @@ describe('voice moves', { concurrency: 1 }, () => {
     assert.deepStrictEqual(await page.evaluate(() => [sameScreenGame.tc, gameMovesAlgebraic.length, gameOver]), ['5-3', 0, false]);
     await page.evaluate(() => { resetGame(); setPassTurns(false); selVoiceMoves.value = 'off'; saveVoicePrefs(); });
     assert.strictEqual(await page.evaluate(() => sameScreenGame), null);
+    assert.deepStrictEqual(errs, []);
+  });
+
+  test('castling: "castle" asks which when both are legal, and saved clips say what happened', async () => {
+    await page.evaluate(() => {
+      resetGame(); botActive = false; selVoiceMoves.value = 'on'; selVoiceConfirm.value = 'off'; selVoiceDelay.value = '0';
+      selSpeech.value = 'both'; selVoiceClips.value = 'save'; _voice.key = null;
+      for (const [a, b] of [['e2', 'e4'], ['e7', 'e5'], ['g1', 'f3'], ['b8', 'c6'], ['f1', 'c4'], ['g8', 'f6'],
+        ['d2', 'd3'], ['d7', 'd6'], ['c1', 'e3'], ['c8', 'e6'], ['b1', 'c3'], ['d8', 'd7'], ['d1', 'd2'], ['h7', 'h6']])
+        tryCommit(fileRankToSq(a), fileRankToSq(b));
+      __said.length = 0;
+    });
+    let r = await hear('knight f three');   // already there
+    assert.strictEqual(r.moves.length, 14);
+    r = await hear('castle');
+    assert.strictEqual(r.moves.length, 14);
+    assert.match(r.said[0], /Or say which$/);
+    r = await hear('queen side');
+    assert.strictEqual(r.moves[14], 'O-O-O');
+    r = await hear('castle');              // Black, both sides still blocked or legal
+    assert.strictEqual(r.moves[15], 'O-O-O');
+    const rows = await page.evaluate(async () => {
+      const db = await _voiceDb();
+      return new Promise((res) => {
+        const q = db.transaction('clips').objectStore('clips').getAll();
+        q.onsuccess = () => res(q.result.map(({ heard, shown, why, fen, state, played }) => ({ heard, shown, why, fen, state, played })));
+      });
+    });
+    await page.evaluate(() => { selVoiceClips.value = 'no'; });
+    const miss = rows.find((x) => x.heard === 'knight f three' && x.played === null);
+    assert.strictEqual(miss.why, 'not a legal move here');
+    assert.match(miss.shown, /^Heard "|^Didn't catch/);
+    assert.strictEqual(miss.state, 'your turn');
+    assert.match(miss.fen, / w KQ/);
+    assert.ok(rows.some((x) => x.played === 'O-O-O'));
+    assert.deepStrictEqual(errs, []);
+  });
+
+  test('Announce moves off: nothing is said, and two chirps mean "not understood"', async () => {
+    await page.evaluate(() => {
+      resetGame(); botActive = false; selVoiceMoves.value = 'on'; selVoiceConfirm.value = 'off'; selVoiceDelay.value = '0';
+      selSpeech.value = 'off'; _voice.key = null; __said.length = 0;
+      window.__chirps = []; window.__chirp = voiceChirp; voiceChirp = (n) => __chirps.push(n);
+    });
+    let r = await hear('e four');
+    assert.deepStrictEqual([r.moves, r.said, await page.evaluate(() => __chirps)], [['e4'], [], []]);
+    r = await hear('[unk] one');
+    assert.deepStrictEqual(r.said, []);
+    assert.deepStrictEqual(await page.evaluate(() => __chirps), [2]);
+    assert.match(await page.textContent('#voiceStatus'), /^(Heard "|Didn't catch)/);
+    await page.evaluate(() => { voiceChirp = __chirp; voiceChirp(2); });   // the real one runs
     assert.deepStrictEqual(errs, []);
   });
 });

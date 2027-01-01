@@ -25,6 +25,9 @@ let botPlayerColor = 'white';
 // last touched (which is what the old resolve-on-click behaviour gave).
 let botColorPref = 'random';
 let botTab = 'sf';
+// The network behind the Maia engine: 'maia3', or 'stoat' for our own model,
+// on a server that has it (botSetMaiaNet, 40-engines.js).
+let botMaiaNet = 'maia3';
 let botTimePressure = 'steady';   // saved with a bot, not shown; botTempPressureMult is what runs
 // How far curve B's temperature escalation goes: 0 = unaffected by time
 // pressure (fully Calm), 1 = the curve as drawn, 2.5 = fully Panicky. Set from
@@ -3373,6 +3376,10 @@ let clockBonusApplied = false; // true once the mid-game bonus time has been awa
 let clockControl = 'untimed';
 let _clockAnchorMs  = 0;  // Date.now() when the current player's turn began
 let _clockAnchorSec = 0;  // seconds that player had at that moment
+// Seconds each move took, by ply (index into gameMovesAlgebraic), written as
+// each timed move lands: Stoat reads the last seven of them
+// (_stoatLiveClocks). A move replayed in one go (setup, resync) leaves a gap.
+let _bmPlySpent = [];
 
 function clockInit(controlKey) {
   clockStop();
@@ -3383,6 +3390,7 @@ function clockInit(controlKey) {
   clockInc = tc.inc;
   clockBonusApplied = false;
   clockActive = false;
+  _bmPlySpent = [];
   clockUpdateDisplay();
 }
 
@@ -3457,6 +3465,7 @@ function clockAfterMove() {
     const remaining = Math.max(0, _clockAnchorSec - elapsed);
     if (justMoved === 'w') clockTimeW = remaining;
     else                   clockTimeB = remaining;
+    if (movesSoFar > 0) _bmPlySpent[movesSoFar - 1] = Math.max(0, _clockAnchorSec - remaining);
   }
 
   // Mid-game bonus time (e.g. +30 min after move 40 in 90+30 format)
@@ -5109,8 +5118,10 @@ function quickBotFillLevels(){
 // download states are options too: a dropdown that simply omits Maia until
 // some other screen has been visited never tells anyone Maia exists.
 function _quickBotFillMaia(){
-  const ready = (typeof _maiaStatus !== 'undefined') && _maiaStatus === 'ready';
-  const busy  = (typeof _maiaStatus !== 'undefined') && _maiaStatus === 'downloading';
+  const net   = (typeof botNetStatus === 'function') ? botNetStatus() : { status: 'idle' };
+  const name  = (typeof botNetName === 'function') ? botNetName() : 'Maia';
+  const ready = net.status === 'ready';
+  const busy  = net.status === 'downloading';
   ['quickBotMaia','bmwBotMaia'].forEach(function(id){
     const g = document.getElementById(id);
     if(!g) return;
@@ -5124,12 +5135,11 @@ function _quickBotFillMaia(){
       g.appendChild(o);
     };
     if(ready){
-      for(const r of QUICK_MAIA_RATINGS) add('maia:' + r, 'Maia ' + r);
+      for(const r of QUICK_MAIA_RATINGS) add('maia:' + r, name + ' ' + r);
     } else if(busy){
-      const pct = (typeof _maiaProgress !== 'undefined') ? _maiaProgress : 0;
-      add('maia-busy', 'Maia — downloading… ' + pct + '%');
+      add('maia-busy', name + ' — downloading… ' + (net.progress || 0) + '%');
     } else {
-      add('maia-get', 'Maia — download 23 MB, once');
+      add('maia-get', name + (name === 'Stoat' ? ' — download 11 MB, once' : ' — download 23 MB, once'));
     }
     if(sel && held && sel.value !== held){
       const still = sel.querySelector('option[value="' + held + '"]');
@@ -5239,7 +5249,7 @@ function _quickBotPaintSel(sel){
   const plainMaia = !_named && typeof botTab !== 'undefined' && (botTab === 'maia3' || botTab === 'maia') &&
                     typeof maia3SelectedRating !== 'undefined' &&
                     QUICK_MAIA_RATINGS.includes(maia3SelectedRating) &&
-                    typeof _maiaStatus !== 'undefined' && _maiaStatus === 'ready';
+                    typeof botNetStatus === 'function' && botNetStatus().status === 'ready';
   const CUR = '__current';
   if(plainSf || plainMaia){
     const old = sel.querySelector('option[value="'+CUR+'"]');
@@ -5342,6 +5352,11 @@ function _quickBotPushToPanel(engine, elo){
 // yet", and the guard below would turn a returning Maia player's opponent
 // into a download prompt. botStart's engine check still warns if the model
 // really is gone.
+function _quickBotDownloadNet(){
+  if(typeof botMaiaNet !== 'undefined' && botMaiaNet === 'stoat') stoatDownloadModel();
+  else if(typeof maiaDownloadModel === 'function') maiaDownloadModel();
+}
+
 function quickBotPick(v, fromSave){
   // Re-selecting the bot already loaded is a no-op, not a reason to rebuild it.
   if(v === '__current'){ quickBotSync(); return; }
@@ -5349,7 +5364,7 @@ function quickBotPick(v, fromSave){
   if(v === 'maia-busy'){ quickBotSync(); return; }
   if(v === 'maia-get'){
     quickBotSync();
-    if(typeof maiaDownloadModel === 'function') maiaDownloadModel();
+    _quickBotDownloadNet();
     return;
   }
   if(v === 'builder'){
@@ -5364,9 +5379,9 @@ function quickBotPick(v, fromSave){
     // The list is only built when the model is ready, but a stale select — one
     // painted before a cache eviction — must not quietly start Stockfish under
     // a Maia label.
-    if(!fromSave && (typeof _maiaStatus === 'undefined' || _maiaStatus !== 'ready')){
+    if(!fromSave && (typeof botNetStatus !== 'function' || botNetStatus().status !== 'ready')){
       quickBotSync();
-      if(typeof maiaDownloadModel === 'function') maiaDownloadModel();
+      _quickBotDownloadNet();
       return;
     }
     const mr = parseInt(maiaPick[1], 10);
@@ -5375,6 +5390,7 @@ function quickBotPick(v, fromSave){
     // book-fronted tab; the book's own rating follows when it is pinned.
     if(typeof botSetTab === 'function') botSetTab(botEngineBook ? 'maia' : 'maia3');
     if(typeof maia3SetRating === 'function') maia3SetRating(mr);
+    if(typeof botDefaultCut === 'function') botDefaultCut();
     _quickBotSyncBookRating(mr);
     _quickBotFirstVisitDefaults();
     _quickBotPushToPanel('maia3', mr);

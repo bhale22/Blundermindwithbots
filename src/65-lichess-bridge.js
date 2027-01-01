@@ -483,7 +483,13 @@ function _lbNeedsMaia() {
     // Confounder and Sharp read Maia on any engine (botMaiaChildProbe).
     (typeof botUsesMaiaChild === 'function' && botUsesMaiaChild());
 }
+// A Stoat bot waits for Stoat: hosting it on Maia 3 would put
+// the wrong engine in front of a Lichess opponent without saying so.
+function _lbNeedsStoat() {
+  return typeof botMaiaNet !== 'undefined' && botMaiaNet === 'stoat' && ['maia3', 'maia'].includes(botTab);
+}
 function _lbEnginesReady() {
+  if (_lbNeedsStoat()) return !!sfReady && _stoat.ready && (!_lbNeedsMaia() || botMaiaNetReady());
   return !!sfReady && (!_lbNeedsMaia() || !!_maiaReady);
 }
 function _lbWarmEngines() {
@@ -493,7 +499,11 @@ function _lbWarmEngines() {
       if (typeof sfSpeedLogLine === 'function') lbLog(sfSpeedLogLine());
     }).catch(() => {});
   } catch (e) {}
-  if (_lbNeedsMaia() && !_maiaReady && _maiaStatus !== 'downloading' && _maiaStatus !== 'loading') {
+  if (_lbNeedsStoat()) {
+    if (!_stoat.ready && _stoat.status !== 'downloading' && _stoat.status !== 'loading') {
+      try { stoatDownloadModel(); } catch (e) {}
+    }
+  } else if (_lbNeedsMaia() && !_maiaReady && _maiaStatus !== 'downloading' && _maiaStatus !== 'loading') {
     try { maiaDownloadModel(); } catch (e) {}
   }
 }

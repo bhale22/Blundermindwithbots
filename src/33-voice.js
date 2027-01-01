@@ -35,8 +35,9 @@ function voiceSoundKey(san){ return san.replace(/[+#]/g, '').replace(VOICE_ALIKE
 function voicePhrases(san, victim){
   const s = san.replace(/[+#]/g, '');
   // "kingside" is not a word the model knows; "king side" sounds the same.
-  if(s === 'O-O')   return ['castle king side', 'castles king side', 'castle short', 'castles short', 'short castle', 'short castles'];
-  if(s === 'O-O-O') return ['castle queen side', 'castles queen side', 'castle long', 'castles long', 'long castle', 'long castles'];
+  // A bare "castle" means whichever is legal; with both, it is asked about.
+  if(s === 'O-O')   return ['castle', 'castles', 'king side', 'castle king side', 'castles king side', 'castle short', 'castles short', 'short castle', 'short castles'];
+  if(s === 'O-O-O') return ['castle', 'castles', 'queen side', 'castle queen side', 'castles queen side', 'castle long', 'castles long', 'long castle', 'long castles'];
   const m = s.match(/^([KQRBN])?([a-h])?([1-8])?(x)?([a-h])([1-8])(?:=([QRBN]))?$/);
   if(!m) return [];
   const [, piece, fromFile, fromRank, takes, file, rank, promo] = m;
@@ -94,7 +95,8 @@ function voiceTails(mv){
 // back what could not be acted on. Pure.
 function voiceAnyPhrases(){
   const squares = Object.values(VOICE_LETTERS).flatMap(ls => ls.flatMap(l => VOICE_RANKS.map(r => l + ' ' + r)));
-  const out = ['castle king side', 'castles king side', 'castle queen side', 'castles queen side',
+  const out = ['castle', 'castles', 'king side', 'queen side',
+    'castle king side', 'castles king side', 'castle queen side', 'castles queen side',
     'short castle', 'short castles', 'long castle', 'long castles'];
   for(const piece of ['', 'pawn', ...Object.values(VOICE_PIECES)])
     for(const verb of ['', 'to', 'takes'])
@@ -102,7 +104,7 @@ function voiceAnyPhrases(){
   return out;
 }
 // Is there a move in this, as opposed to a noise? Pure.
-function voiceSoundsLikeMove(text){ return /\b(one|two|three|four|five|six|seven|eight)\b|castle/.test(text); }
+function voiceSoundsLikeMove(text){ return /\b(one|two|three|four|five|six|seven|eight)\b|castle|\b(king|queen) side\b/.test(text); }
 
 // moves: [{uci, san, from, to, promo}] → Map phrase → the moves it could mean.
 function voiceBuildPhrases(moves){
@@ -209,8 +211,13 @@ function voiceAddTake(map, legal, lastTo){
 // Answers to "which one?": each way of naming a piece that fits only one. Pure.
 function voicePickers(moves){
   const seen = new Map();
-  for(const m of moves) if(m.from !== undefined) for(const w of voiceWho(m, moves))
-    seen.set(w, seen.has(w) && seen.get(w) !== m ? null : m);
+  const add = (w, m) => seen.set(w, seen.has(w) && seen.get(w) !== m ? null : m);
+  for(const m of moves){
+    // Both castles are the same king, so they are told apart by side or length.
+    if(m.san.startsWith('O-O'))
+      for(const w of m.san.startsWith('O-O-O') ? ['queen side', 'long'] : ['king side', 'short']) add(w, m);
+    else if(m.from !== undefined) for(const w of voiceWho(m, moves)) add(w, m);
+  }
   return new Map([...seen].filter(([, m]) => m));
 }
 const VOICE_RESIGN = ['resign'], VOICE_DRAW = ['draw', 'offer draw', 'offer a draw'];
@@ -285,13 +292,43 @@ function voiceStatus(text){
   el.textContent = text || '';
   el.style.display = voiceMode() === 'off' ? 'none' : '';
 }
+// Short beeps, much quicker than words. The microphone is off while they sound.
+let _voiceBeepCtx = null;
+function voiceChirp(n){
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if(!Ctx) return;
+  const ctx = _voice.ctx || (_voiceBeepCtx = _voiceBeepCtx || new Ctx());
+  for(let i = 0; i < n; i++){
+    const at = ctx.currentTime + i * 0.11;
+    const osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.frequency.value = 1320;
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.linearRampToValueAtTime(0.12, at + 0.008);
+    gain.gain.linearRampToValueAtTime(0, at + 0.06);
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start(at); osc.stop(at + 0.07);
+  }
+  _voice.quietUntil = Math.max(_voice.quietUntil, Date.now() + n * 110 + 60);
+}
+// Not understood, or nothing can be done with it: two chirps, and what was
+// heard on screen. Never words, which would hold up the next try.
+function _voiceNo(shown){
+  voiceStatus(shown);
+  voiceChirp(2);
+}
+// Speech is only for those who have Announce moves on. Without it the text
+// line carries everything, and a question gets one chirp to point at it.
+function _voiceAloud(spoken, shown){
+  if(speechMode() !== 'off') speechSay(spoken);
+  else if(shown.endsWith('?') || shown.includes('? ')) voiceChirp(1);
+}
 function _voiceSay(text){
   voiceStatus(text);
-  speechSay(text);
+  _voiceAloud(text, text);
 }
 function _voiceSayAs(spoken, shown){
   voiceStatus(shown);
-  speechSay(spoken);
+  _voiceAloud(spoken, shown);
 }
 // The player's own move, read back the way they said it. "Announce moves" picks
 // it up through voiceReadback; otherwise it is said here.
@@ -299,7 +336,6 @@ function _voiceReadBack(move, words){
   const tail = /#$/.test(move.san) ? 'checkmate' : /\+$/.test(move.san) || move.check ? 'check' : '';
   const text = words + (tail && !words.includes(tail) ? ', ' + tail : '');
   if(_speechWanted(turn)) _voice.readback = { san: move.san, color: turn, text };
-  else speechSay(text);
 }
 function voiceReadback(san, color){
   const r = _voice.readback;
@@ -312,8 +348,12 @@ function _voiceAsk(entry, move, suffix){
   const echo = entry.said && voiceEcho(entry.said, move, _voice.phrases);
   const tail = /#$/.test(move.san) ? 'checkmate' : /\+$/.test(move.san) || move.check ? 'check' : '';
   if(echo && tail && !echo.includes(tail)) suffix = ', ' + tail + suffix;
-  if(echo) _voiceSayAs(voiceEchoSpeech(echo) + suffix, voiceEchoShown(echo) + suffix);
-  else _voiceSay(_voiceSpoken(move.san) + suffix);
+  const spoken = (echo ? voiceEchoSpeech(echo) : _voiceSpoken(move.san)) + suffix;
+  const shown = echo ? voiceEchoShown(echo) + suffix : spoken;
+  entry.shown = shown;
+  // A countdown is not a question: said only if this side's moves are read.
+  if(entry.delay && !_speechWanted(turn)) voiceStatus(shown);
+  else _voiceSayAs(spoken, shown);
 }
 function _voiceSpoken(san){ return speechText(san, _speechPref('selSquareNames', 'plain')); }
 
@@ -392,6 +432,7 @@ function _voiceRefresh(){
     _voice.phrases = voiceAddTake(voiceBuildPhrases(_voice.legal), _voice.legal, lastMoveTo);
     // Short "which one" answers are listened for only when there is a choice.
     const which = _voice.legal.flatMap(m => { const g = voiceGroup(m, _voice.legal); return g.length > 1 ? voiceWho(m, g) : []; });
+    if(_voice.legal.filter(m => m.san.startsWith('O-O')).length > 1) which.push('short', 'long');
     words = [...new Set([..._voice.phrases.keys(), ...which, 'yes', 'no', 'cancel', 'repeat', ...VOICE_RESIGN, ...VOICE_DRAW])];
     // The last move can still be corrected while this one is listened for.
     if(held) words = [...new Set(words.concat('undo', ...held.phrases.keys()))];
@@ -442,7 +483,7 @@ function _voiceHurry(){
   const more = !!map && (map.has(p + ' check') || map.has(p + ' en passant'));   // still coming?
   // Cutting in then would chop it, so the recognizer's own pause decides.
   // "king takes" may be the start of "king takes e two": give it longer.
-  const wait = VOICE_PIECE_TAKES.test(p) ? 900 : VOICE_TAKE.includes(p) ? 450 : 300;
+  const wait = VOICE_PIECE_TAKES.test(p) || /^castles?$/.test(p) ? 900 : VOICE_TAKE.includes(p) ? 450 : 300;
   if(whole && !more && Date.now() - _voice.partialAt > wait){
     _voice.partial = '';
     _voice.rec.retrieveFinalResult();
@@ -496,7 +537,14 @@ function _voiceAnswerOffer(text){
 }
 // What was said and not understood is worth keeping too: it is where the
 // recognizer fails.
-function _voiceMissed(text, clip, conf){ _voiceLog({ clip, text, conf, order:[], byMaia:false }, null); }
+function _voiceMissed(text, clip, conf, shown, why, where){
+  _voiceLog({ clip, text, conf, order:[], byMaia:false, shown, why, where }, null);
+}
+// The position a clip was said in, and whose move the board was waiting for.
+function _voiceWhere(){
+  return { fen: boardToFen(board, turn, castling, epSq),
+           state: _voice.hold ? 'move still open to correction' : voiceTurnOpen() ? 'your turn' : 'their turn' };
+}
 
 // ── What could not be acted on ──────────────────────────────────────────
 // The recognizer for the position only knows legal moves, so anything else
@@ -525,17 +573,19 @@ function _voiceHearAny(clip){
   });
 }
 async function _voiceCantAct(text, clip, conf){
-  _voiceMissed(text, clip, conf);
+  const where = _voiceWhere();
   const key = _voice.key;
   let said = await _voiceHearAny(clip);
-  if(key !== _voice.key) return;
+  if(key !== _voice.key){ _voiceMissed(text, clip, conf, '', 'the position changed', where); return; }
   const own = text.replace(/\[unk\]/g, '').replace(/\s+/g, ' ').trim();
   // What is left of a half-understood phrase could be a different move.
   if(!voiceSoundsLikeMove(said)) said = !text.includes('[unk]') && voiceSoundsLikeMove(own) ? own : '';
-  if(!said && text === '[unk]') return;   // a cough, not a move: any countdown goes on
+  // A cough, not a move: any countdown goes on.
+  if(!said && text === '[unk]'){ _voiceMissed(text, clip, conf, '', 'noise', where); return; }
   _voice.pending = null;
-  if(!said){ voiceStatus('Didn\'t catch that. Say again'); speechSay('Say that again'); return; }
-  _voiceSayAs('Heard ' + voiceEchoSpeech(said) + '. Say again', 'Heard "' + voiceEchoShown(said) + '". Say again');
+  const shown = said ? 'Heard "' + voiceEchoShown(said) + '"' : 'Didn\'t catch that';
+  _voiceMissed(text, clip, conf, shown, said ? 'not a legal move here' : 'not understood', where);
+  _voiceNo(shown);
 }
 
 // ── Play after a pause ──────────────────────────────────────────────────
@@ -623,8 +673,9 @@ async function _voiceHeldHeard(text, clip, conf){
     // A whole phrase that is no move here: say that back. A second listen to
     // the clip would hear the "no" as something else ("knight").
     if(!rest.includes('[unk]') && !_voice.phrases.has(rest) && voiceSoundsLikeMove(rest)){
-      _voiceMissed(text, clip, conf);
-      _voiceSayAs('Heard ' + voiceEchoSpeech(rest) + '. Say again', 'Heard "' + voiceEchoShown(rest) + '". Say again');
+      const shown = 'Heard "' + voiceEchoShown(rest) + '"';
+      _voiceMissed(text, clip, conf, shown, 'not a legal move here');
+      _voiceNo(shown);
       return;
     }
     _voice.chunks = [clip.pcm];
@@ -635,8 +686,11 @@ async function _voiceHeldHeard(text, clip, conf){
   }
   if(text === 'repeat'){ speechRepeat(); return; }
   if(_voiceCommand(text, clip, conf)) return;
-  if(_voice.pre && (text.startsWith('if') || text === 'cancel')){ _voiceArm(text); return; }
-  if(_voice.hold.phrases.has(text)) voiceStatus('Heard "' + voiceEchoShown(text) + '". Say "no" first to change the move');
+  if(_voice.pre && (text.startsWith('if') || text === 'cancel')){ _voiceArmLogged(text, clip, conf); return; }
+  if(!_voice.hold.phrases.has(text)){ _voiceMissed(text, clip, conf, '', 'no "no" in front, so ignored'); return; }
+  const shown = 'Heard "' + voiceEchoShown(text) + '". Say "no" first to change the move';
+  _voiceMissed(text, clip, conf, shown, 'needs "no" first');
+  _voiceNo(shown);
 }
 
 // ── Conditional premoves ────────────────────────────────────────────────
@@ -650,9 +704,17 @@ function _voiceArm(text){
     const replies = map.get(split.mine) || [];
     if(replies.length === 1) cases.push({ theirs: x, mine: replies[0] });
   }
-  if(!cases.length){ voiceStatus('Heard "' + text + '". No premove set'); speechSay('No premove'); return; }
+  if(!cases.length){
+    const shown = 'Heard "' + text + '". No premove set';
+    _voiceNo(shown);
+    return shown;
+  }
   _voice.armed = { cases, ply: pre.ply, take: split && VOICE_TAKE.includes(split.mine), said: split.mine };
   _voiceSayAs(voiceEchoSpeech(text), voiceEchoShown(text));
+}
+function _voiceArmLogged(text, clip, conf){
+  const shown = _voiceArm(text);
+  if(shown) _voiceMissed(text, clip, conf, shown, 'not a premove that can be set');
 }
 function _voicePlayPremove(){
   const A = _voice.armed;
@@ -701,17 +763,20 @@ async function _voiceHeard(result){
   // a "no" does: anything else is their move.
   const fixing = /^(no|undo)\b/.test(text) && !_voice.pending;
   if(_voice.hold && (_voiceVsBot() || fixing)){ await _voiceHeldHeard(text, clip, conf); return; }
-  if(fixing && text.includes(' ')){ _voiceSay('Too late to change that'); return; }
+  if(fixing && text.includes(' ')){
+    _voiceMissed(text, clip, conf, 'Too late to change that', 'the correction window had closed');
+    _voiceNo('Too late to change that'); return;
+  }
   const key = _voice.key;
   // Part of it was not a phrase on the list. What is left over could be a
   // different move ("bishop c four" with no such move leaves "c four").
   if(text.includes('[unk]')){
     if(!_voice.pre) await _voiceCantAct(text, clip, conf);
-    else if(text !== '[unk]'){ _voiceMissed(text, clip, conf); speechSay('Say that again'); }
+    else if(text !== '[unk]'){ _voiceMissed(text, clip, conf, 'Didn\'t catch that', 'not understood'); _voiceNo('Didn\'t catch that'); }
     return;
   }
   if(_voiceCommand(text, clip, conf)) return;
-  if(_voice.pre){ _voiceArm(text); if(!_voice.armed) _voiceMissed(text, clip, conf); return; }
+  if(_voice.pre){ _voiceArmLogged(text, clip, conf); return; }
 
   if(_voice.pending){
     const P = _voice.pending;
@@ -764,7 +829,8 @@ async function _voiceHeard(result){
   const which = heard.length > 1;
   // With two pieces to choose from, the question has to say which one.
   // "king takes" is read back in full, so the player hears what was taken where.
-  if(!which && !VOICE_PIECE_TAKES.test(text)) entry.said = text;
+  // So is a bare "castle": the side is said.
+  if(!which && !VOICE_PIECE_TAKES.test(text) && !/^castles?$/.test(text)) entry.said = text;
   if(voiceDelay() && !which && !(voiceMode() === 'unsure' && d.ask)) _voiceOffer(entry, voiceDelay());
   else if(voiceMode() === 'always' || (voiceMode() === 'unsure' && d.ask) || which){
     if(which) entry.pick = voicePickers(heard);
@@ -801,7 +867,9 @@ function _voiceLog(entry, played){
   if(_speechPref('selVoiceClips', 'no') !== 'save') return;
   const pcm = Int16Array.from(entry.clip.pcm, v => Math.max(-1, Math.min(1, v)) * 32767);
   const row = { at:Date.now(), heard:entry.text, conf:entry.conf, offered:entry.order.map(m => m.san),
-                played, byMaia:entry.byMaia, rate:entry.clip.rate, pcm };
+                played, byMaia:entry.byMaia, rate:entry.clip.rate, pcm,
+                shown:entry.shown || '', why:entry.why || '' };
+  Object.assign(row, entry.where || _voiceWhere());
   _voiceDb().then(db => {
     const st = db.transaction('clips', 'readwrite').objectStore('clips');
     st.add(row);

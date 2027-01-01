@@ -8,7 +8,27 @@ const crypto = require('crypto');
 
 const app = express();
 const server = http.createServer(app);
-const wss = new WebSocketServer({ server });
+const { createGate, createStoat } = require('./gate.js');
+const gate = createGate();
+// Websockets skip the middleware below, so they are checked at the upgrade.
+const wss = new WebSocketServer({ server, verifyClient: (info) => gate.passed(info.req) });
+app.use(gate.middleware);
+const stoat = createStoat(process.env, gate.on, path.join(__dirname, '.data'));
+stoat.routes(app);   // ahead of /models/:file, which serves Maia only
+stoat.load();
+
+// The nine-variant Stoat page: only where the model is served.
+app.get(['/variants', '/variants/'], (req, res) => {
+  if (!stoat.ready(req)) { res.status(404).end(); return; }
+  res.setHeader('Cache-Control', 'no-cache');
+  res.sendFile(path.join(__dirname, 'variants', 'index.html'));
+});
+['chessops.js', 'stoat-core.js', 'pieces.js', 'app.js', 'page.css'].forEach((f) => {
+  app.get('/variants/' + f, (req, res) => {
+    res.setHeader('Cache-Control', 'no-cache');
+    res.sendFile(path.join(__dirname, 'variants', f));
+  });
+});
 
 // ── Stockfish: vendored in repo (vendor/), cached in memory, served locally ──
 // Previously fetched from jsDelivr at startup, but jsDelivr refuses the
@@ -595,7 +615,8 @@ app.get('/bot-control-panel.html', (req, res) => {
  'style-fit-gingergm.html',
  'style-fit-agadmator.html',
  'style-fit-club-player.html',
- 'style-fit-1200-player.html'].forEach((file) => {
+ 'style-fit-1200-player.html',
+ 'style-fit-all-players.html'].forEach((file) => {
   app.get('/samples/' + file, (req, res) => {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=300');

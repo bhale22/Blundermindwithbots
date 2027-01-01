@@ -23,23 +23,28 @@ console.log('\n1   The builder');
   await panel.waitForTimeout(600);
   const r = await panel.evaluate(() => {
     const off = getBotConfig().optimizePct;
-    const sel = document.getElementById('sel-optimize');
-    sel.value = '10'; onOptimize();
+    onOptimizeSlider(2);
     const saved = getBotConfig().optimizePct;
     setOptimize(undefined);           // a bot saved before Optimize
     const old = getBotConfig().optimizePct;
-    setOptimize(7);                   // a value the list does not offer
-    const odd = getBotConfig().optimizePct;
+    const converted = [10, 7, 5, 3, 2, 1].map(v => { setOptimize(v); return getBotConfig().optimizePct; });
     const meta = ruMeta('strength:optimize');
     const listed = _ruGroups().some(g => g[1].includes('strength:optimize'));
-    return { off, saved, old, odd, meta: meta && [meta.name, meta.fmt(0), meta.fmt(10)], listed };
+    onOptimizeSlider(4);
+    const slid = getBotConfig().optimizePct;
+    const mirrored = document.getElementById('r-optimize-mirror').value;
+    document.querySelector('#optimize-row .opt-ticks button').click();
+    const switched = getBotConfig().optimizePct;
+    return { slid, mirrored, switched, off, saved, old, converted, meta: meta && [meta.name, meta.fmt(0), meta.fmt(90)], listed };
   });
   ok('off by default', r.off === 0, r.off);
-  ok('the dropdown saves its value with the bot', r.saved === 10, r.saved);
+  ok('the slider saves 90 with the bot', r.saved === 90, r.saved);
+  ok('the slider reaches 99 and both copies follow', r.slid === 99 && r.mirrored === '4', [r.slid, r.mirrored]);
+  ok('the Off label turns it off', r.switched === 0, r.switched);
   ok('a bot without the field loads as off', r.old === 0, r.old);
-  ok('an unlisted value is kept', r.odd === 7, r.odd);
-  ok('it can be added as a rule', r.listed && r.meta && r.meta[1] === 'Off' && r.meta[2] === '10%+ moves', r.meta);
-  await panel.evaluate(() => setOptimize(10));
+  ok('old thresholds convert', r.converted.join() === '75,90,90,95,95,99', r.converted);
+  ok('it can be added as a rule', r.listed && r.meta && r.meta[1] === 'Off' && r.meta[2] === 'Top 90%', r.meta);
+  await panel.evaluate(() => setOptimize(90));
   const row = panel.locator('#optimize-row');
   if (await row.isVisible()) await row.screenshot({ path: process.env.SHOT || 'optimize-row.png' });
   ok('no page errors in the builder', errs.length === 0, errs);
@@ -64,8 +69,8 @@ console.log('\n2   The pick');
     const probs = await maia3GetMoveProbs(FEN, 1500);
     window._bcpAttractorValues = {}; window._bcpPieceValues = {}; window._bcpCustomControls = [];
     botMinProbPct = 0; botDayLower = 0; botDayUpper = 100; botBadDayMode = false;
-    botOptimizePct = 5;
-    const list = Object.keys(probs).filter(m => probs[m] >= 0.05);
+    botOptimizePct = 90;
+    const list = [...botTopShare(probs, 90)];
     const evals = await sfEvalMoves(FEN, list, 10);
     const best = Math.max(...list.map(m => evals[m]));
     lastBotMoveSource = 'Maia3';
@@ -78,16 +83,17 @@ console.log('\n2   The pick');
     botConvictionPct = 100;
     const book = await _botPickFromProbsOnce(FEN, probs, 1.0);
     botConvictionPct = 0;
-    botOptimizePct = 100;
+    botOptimizePct = 50;
+    const one = { a1a2: 0.9, b1b2: 0.1 };
     lastBotMoveSource = 'Maia3';
-    const none = await botOptimizeMove(FEN, probs);
+    const none = await botOptimizeMove(FEN, one);
     botOptimizePct = 0;
     return { n: list.length, picked, viaPipeline, loss: best - evals[picked], book, top, none, rare };
   });
-  ok('it plays Stockfish\'s best of the ' + r.n + ' moves at 5% or more (' + r.picked + ')', r.picked && r.loss <= 15, r);
+  ok('it plays Stockfish\'s best of the ' + r.n + ' moves in the top 90% (' + r.picked + ')', r.picked && r.loss <= 15, r);
   ok('the normal move pipeline uses it', !!r.viaPipeline, r);
   ok('a book move is left to the book', r.book === r.top, r);
-  ok('with no move likely enough it plays the most popular', r.none === r.top, r);
+  ok('one move covering the share is played without a check', r.none === 'a1a2', r);
 }
 
 async function playGame(cfg, plies) {
@@ -124,17 +130,17 @@ async function playGame(cfg, plies) {
   }, [cfg, plies]);
 }
 
-console.log('\n3   A game with Optimize 10%');
+console.log('\n3   A game with Optimize 90%');
 {
-  const g = await playGame({ optimizePct: 10 }, 12);
+  const g = await playGame({ optimizePct: 90 }, 12);
   ok('every bot move came from Optimize (' + g.picks + ')', g.plies >= 12 && g.picks >= 5 && g.failed === 0, g);
 }
 
 console.log('\n4   A game with Optimize only as an opening rule');
 {
   const g = await playGame({ customControls: [
-    { id: 'o', metric: 'strength:optimize', phase: 'opening', result: 'any', pressure: 'any', value: 20 } ] }, 10);
-  ok('the rule turns it on for the move (' + g.picks + ' picks)', g.picks >= 4 && g.seen.every(v => v === 20), g);
+    { id: 'o', metric: 'strength:optimize', phase: 'opening', result: 'any', pressure: 'any', value: 90 } ] }, 10);
+  ok('the rule turns it on for the move (' + g.picks + ' picks)', g.picks >= 4 && g.seen.every(v => v === 90), g);
   ok('and it is off again afterwards', g.after === 0, g.after);
 }
 

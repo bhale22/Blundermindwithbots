@@ -120,6 +120,7 @@ body::before{content:'';position:fixed;inset:0;background-image:repeating-linear
 }
 .qs-green-pill[hidden]{display:none;}
 .qs-green-pill:hover{background:#38b866;}
+.qs-beta{display:inline-block;margin-left:5px;padding:0 6px;border-radius:999px;background:#fff;color:#1e7f3c;font-size:0.85em;font-weight:800;letter-spacing:0.08em;}
 
 /* Desktop: the bar is as wide as the sections under it (their 24px inset),
    and its pills share that width, so it has no empty end. Engine keeps its
@@ -708,6 +709,7 @@ input[type=range]::-webkit-slider-thumb:active{cursor:grabbing;}
 .mode-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:4px;}
 .mode-grid-3{grid-template-columns:1fr 1fr 1fr;}
 .mode-grid-4{grid-template-columns:1fr 1fr 1fr 1fr;}
+#engine-mode-grid.has-stoat{grid-template-columns:1fr 1fr 1fr 1fr;}
 .mcard{padding:10px 12px;background:var(--carbon-surface);border:0.5px solid var(--border);border-radius:var(--r);cursor:pointer;transition:border-color 0.2s,background 0.2s;}
 .mcard:hover{border-color:var(--border-amber);}
 .mcard.sel{border-color:var(--amber);background:var(--carbon-raise);}
@@ -739,6 +741,25 @@ input[type=range]::-webkit-slider-thumb:active{cursor:grabbing;}
 #sec-engine #engine-mode-grid .mcard.sel .mrec{background:transparent;border-color:var(--carbon);color:var(--carbon);}
 
 /* Toggles */
+.opt-block{margin-top:10px;--th:18px;}
+.opt-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;}
+.opt-title{margin-top:4px;font-family:var(--font-m);font-size:11px;line-height:1.35;color:var(--text-secondary);}
+/* Five notches; the left one is "Off" and sits in its own nest. The thumb's
+   centre travels from half a thumb in, so the nest and labels do too. */
+.opt-track{position:relative;margin:10px 6px 0;}
+.opt-nest{position:absolute;left:-6px;top:50%;width:calc(var(--th) + 12px);height:calc(var(--th) + 10px);transform:translateY(-50%);
+  border:1px solid var(--steel);border-radius:999px;background:var(--carbon-surface);box-shadow:inset 0 1px 4px rgba(0,0,0,0.3);pointer-events:none;}
+.opt-range{position:relative;width:100%;display:block;}
+.opt-ticks{position:relative;height:18px;margin:8px 6px 0;font-family:var(--font-m);font-size:9px;color:var(--text-dim);}
+.opt-ticks button{position:absolute;top:0;transform:translateX(-50%);left:calc(var(--th) / 2 + (100% - var(--th)) * var(--i) / 4);
+  border:none;background:none;padding:0 4px;font:inherit;color:inherit;cursor:pointer;line-height:18px;}
+.opt-ticks button.sel{color:var(--amber);font-weight:700;}
+.opt-arrow{display:flex;align-items:center;gap:8px;margin-top:4px;font-family:var(--font-m);font-size:8px;line-height:1.3;color:var(--text-dim);}
+.opt-arrow span{flex:0 1 auto;max-width:38%;}
+.opt-arrow span:last-child{text-align:right;}
+.opt-arrow i{flex:1;position:relative;height:1px;background:var(--amber);}
+.opt-arrow i::after{content:"";position:absolute;right:0;top:-3px;border-left:6px solid var(--amber);border-top:3.5px solid transparent;border-bottom:3.5px solid transparent;}
+@media (max-width:700px){.opt-block{--th:26px;}.opt-ticks{height:28px;font-size:11px;}.opt-ticks button{line-height:28px;padding:0 8px;}}
 .tog-row{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:0.5px solid var(--border);}
 .tog-row:last-child{border-bottom:none;}
 /* A toggle on a FULL-WIDTH row. space-between flings the switch to the far
@@ -763,28 +784,19 @@ input[type=range]::-webkit-slider-thumb:active{cursor:grabbing;}
 
 /* Segmented buttons */
 .seg-row{display:flex;gap:0;}
-/* The opening book sits alongside the engine cards in importance — it decides
-   where the moves come from for the whole first phase of the game — so it is
-   set at the same weight as their names rather than as a caption. It was a
-   full-width segmented bar, which at that width read as a heading with two
-   words in it rather than as something you could press. */
+/* The explorer is a choice about openings, not another engine, so it is one
+   quiet line under the engine cards. */
 .ob-row{
-  display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;
-  margin:8px 0 4px;padding:10px 12px;
-  background:var(--carbon-surface);border:0.5px solid var(--border);
-  border-radius:var(--r);
+  display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;
+  margin:6px 0 4px;padding:6px 10px;
+  border:0.5px solid var(--border);border-radius:var(--r);
 }
-.ob-row.on{border-color:var(--amber);}
-/* Same type as the engine card names (.mname) in every format, so the book
-   reads as a peer of the engines rather than a heading over them. */
-.ob-lbl{
-  font-family:var(--font-u);font-size:15px;font-weight:500;letter-spacing:0.09em;
-  text-transform:uppercase;color:var(--text-secondary);line-height:1.4;
-  transition:color 0.2s;
-}
-.ob-row.on .ob-lbl{color:var(--amber);}
-/* The blurb drops under the whole row so the toggle can sit beside the name. */
-.ob-row .tog-desc{flex-basis:100%;margin-top:0;}
+.ob-row.on{border-color:var(--border-amber);}
+.ob-lbl{font-family:var(--font-m);font-size:10px;color:var(--text-secondary);line-height:1.4;cursor:pointer;}
+/* Its own box, not a caption for the engine cards: sized like their
+   descriptions and set clear of them. (The phone layer already spaces it.) */
+body.fj .ob-lbl{font-size:13.5px;}
+@media (min-width:761px){ #engine-book-row{margin-top:16px;} }
 /* The explorer's rating, to the right of the switch. Only there while the book
    is on — off, nothing reads it. */
 .ob-elo{display:none;align-items:center;gap:6px;}
@@ -810,7 +822,6 @@ input[type=range]::-webkit-slider-thumb:active{cursor:grabbing;}
 .ob-pin.linked svg .pin-head{fill:currentColor;}
 .ob-pin:hover{color:var(--amber-bright);}
 .ob-pin:focus-visible{outline:1px solid var(--amber);outline-offset:2px;}
-@media (max-width:820px){ .ob-lbl{font-size:12px;letter-spacing:0.04em;} }
 .seg-btn{flex:1;padding:7px 10px;font-family:var(--font-m);font-size:9px;letter-spacing:0.08em;text-transform:uppercase;background:var(--carbon-surface);border:0.5px solid var(--border);cursor:pointer;color:var(--text-dim);transition:all 0.15s;text-align:center;}
 .seg-btn:first-child{border-radius:var(--r) 0 0 var(--r);}
 .seg-btn:last-child{border-radius:0 var(--r) var(--r) 0;}
@@ -2241,10 +2252,10 @@ body.fj .rep-fpct input{width:52px;font-size:13.5px;}
 /* --font-u name tier: italic Fraunces 500, sentence case. The brief kept these
    at their original size, but 10px italic serif engine/persona names proved too
    small in practice — bump them into the readable range. */
-body.fj .sec-label,body.fj .mname,body.fj .ob-lbl,body.fj .pname{
+body.fj .sec-label,body.fj .mname,body.fj .pname{
   font-style:italic;font-weight:500;text-transform:none;letter-spacing:0;
 }
-body.fj .mname,body.fj .ob-lbl{font-size:15px;}
+body.fj .mname{font-size:15px;}
 body.fj .pname{font-size:14px;}
 body.fj .sec-label{font-size:15px;}
 
@@ -3212,6 +3223,7 @@ body.fj .picon{font-weight:500;}
   #sec-engine #engine-mode-grid{
     display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:0;
   }
+  #sec-engine #engine-mode-grid.has-stoat{grid-template-columns:repeat(2,1fr);}
   #sec-engine .mcard{
     min-height:44px;padding:8px 5px;
     display:flex;flex-direction:column;align-items:center;justify-content:center;
@@ -3459,7 +3471,11 @@ body.fj .picon{font-weight:500;}
       </button>
       <div class="qs-inplace-drop qs-sub-drop" id="qs-drop-engine">
         <div class="qsd-head">Engine</div>
-        <button type="button" class="qsd-opt" data-eng="maia3" onclick="qsEnginePick('maia3')">
+        <button type="button" class="qsd-opt" data-eng="maia3" data-net="stoat" onclick="qsNetPick('stoat')" style="display:none;">
+          <span class="qsd-dot"></span>
+          <span class="qsd-text"><span class="qsd-name">Stoat</span><span class="qsd-desc">Our own net. Plays the moves real people at its rating play. 600–2600.</span></span>
+        </button>
+        <button type="button" class="qsd-opt" data-eng="maia3" data-net="maia3" onclick="qsNetPick('maia3')">
           <span class="qsd-dot"></span>
           <span class="qsd-text"><span class="qsd-name">Maia 3</span><span class="qsd-desc">Plays the moves real people at its rating play. 600–2600.</span></span>
         </button>
@@ -3659,9 +3675,9 @@ body.fj .picon{font-weight:500;}
   <button class="qs-green-pill" id="qs-lichess-btn" onclick="lbcOpen()" aria-haspopup="dialog">
     <span id="qs-lichess-value">Set up bot to play on Lichess</span>
   </button>
-  <!-- Style Fit beta: only where the page was opened with ?stylefit (doppelRefresh) -->
+  <!-- Style Fit (69-style-fit.js): only inside Blundermind (doppelRefresh) -->
   <button class="qs-green-pill" id="qs-doppel-btn" onclick="doppelOpen()" hidden
-    title="Type a Lichess username; the bot is built from how that player plays">Create a player doppelganger</button>
+    title="Assess your own play, or make a bot that plays like you or any Lichess player">Create a player doppelganger <span class="qs-beta">BETA</span></button>
 </div>
 
 
@@ -3688,10 +3704,18 @@ body.fj .picon{font-weight:500;}
       <div class="pr">
         <div class="dlbl"><span>Engine mode</span></div>
         <div class="mode-grid mode-grid-3 mode-compact" id="engine-mode-grid">
-          <div class="mcard sel" data-engine="maia3" onclick="selEngineCard(this)">
+          <!-- Maia 3 and Stoat are one engine kind with two networks, so both cards
+               are data-engine="maia3". Maia stays first in the markup (code that
+               asks for "the maia3 card" gets it); Stoat is shown first by CSS. -->
+          <div class="mcard sel" data-engine="maia3" data-net="maia3" onclick="selNetCard(this)">
             <div class="mdot"></div>
             <div class="mname">Maia 3 <span class="mrec">recommended</span></div>
             <div class="mdesc">Human-like neural net, ELO 600–2600. One-time 23MB download.</div>
+          </div>
+          <div class="mcard" data-engine="maia3" data-net="stoat" onclick="selNetCard(this)" style="display:none;order:-1;">
+            <div class="mdot"></div>
+            <div class="mname">Stoat <span class="mrec">recommended</span></div>
+            <div class="mdesc">Our own human-like neural net, ELO 600–2600. One-time 11MB download.</div>
           </div>
           <div class="mcard" data-engine="stockfish" onclick="selEngineCard(this)">
             <div class="mdot"></div>
@@ -3710,7 +3734,7 @@ body.fj .picon{font-weight:500;}
              made "LC + Stockfish" look like a third kind of engine rather than
              the same engine with a book in front of it. -->
         <div class="ob-row" id="engine-book-row">
-          <div class="ob-lbl">Lichess Opening Book</div>
+          <label class="ob-lbl" for="engine-book-cb" title="While the game is in book, plays what Lichess players at this rating chose. A personality still picks among the most popular ones (up to 15).">Use Lichess opening explorer to choose opening moves:</label>
           <label class="tog">
             <input type="checkbox" id="engine-book-cb" onchange="setEngineBook(this.checked ? 'on' : 'off')">
             <div class="tog-track"><div class="tog-thumb"></div></div>
@@ -3731,13 +3755,11 @@ body.fj .picon{font-weight:500;}
             </button>
           </div>
           <div class="ob-elo" title="The book ends for the rest of the game at the first position with fewer games than this. Also the Main Line's minimum: they are one setting.">
-            <span class="ob-elo-lbl">Min games</span>
+            <span class="ob-elo-lbl">Exit when fewer than</span>
             <input type="number" inputmode="numeric" min="1" max="10000" step="1" value="4" class="book-min-input"
                    oninput="onBookMinGamesInput(this)" onchange="onBookMinGamesCommit(this)" aria-label="Fewest games a position needs to stay in book">
+            <span class="ob-elo-lbl">games remain</span>
           </div>
-          <div class="tog-desc">While the game is still in book, play what real players of this rating actually chose</div>
-          <div class="tog-desc">A personality still applies here: it chooses among the most popular moves at this rating (up to 15)</div>
-          <div class="tog-desc">The book ends at the first position with fewer games than Min games at this rating. Raise it to leave book sooner, lower it to stay longer</div>
         </div>
       </div>
 
@@ -3759,7 +3781,7 @@ body.fj .picon{font-weight:500;}
                    take it out of absolute positioning. -->
               <div id="bcp-speedo-overlay" class="speedo-overlay" style="display:flex;">
                 <div style="font-family:var(--font-d);font-size:16px;font-style:italic;
-                  font-weight:300;color:var(--amber);letter-spacing:0.05em;">Maia 3 model</div>
+                  font-weight:300;color:var(--amber);letter-spacing:0.05em;" id="net-overlay-title">Maia 3 model</div>
                 <!-- Button first, directly under the name: this panel exists to ask
                      for one thing, and the blurb is why — not what to do. Reading
                      three lines of explanation before reaching the control put the
@@ -3992,13 +4014,31 @@ body.fj .picon{font-weight:500;}
               oninput="onGaugeSliderInput(+this.value)">
             <span class="ctrl-val" id="v-style-mirror">100 cp</span>
           </div>
+          <div class="opt-block" id="optimize-row-mirror">
+            <div class="opt-head"><span class="ctrl-lbl">Optimize</span><span class="ctrl-val opt-val">Off</span></div>
+            <div class="opt-title">Off</div>
+            <div class="opt-track">
+              <span class="opt-nest" aria-hidden="true"></span>
+              <input type="range" class="opt-range" id="r-optimize-mirror" min="0" max="4" step="1" value="0"
+                aria-label="Optimize" oninput="onOptimizeSlider(+this.value)">
+            </div>
+            <div class="opt-ticks">
+              <button type="button" style="--i:0" onclick="onOptimizeSlider(0)">Off</button>
+              <button type="button" style="--i:1" onclick="onOptimizeSlider(1)">75%</button>
+              <button type="button" style="--i:2" onclick="onOptimizeSlider(2)">90%</button>
+              <button type="button" style="--i:3" onclick="onOptimizeSlider(3)">95%</button>
+              <button type="button" style="--i:4" onclick="onOptimizeSlider(4)">99%</button>
+            </div>
+            <div class="opt-arrow"><span>Moderate strength increase</span><i aria-hidden="true"></i><span>Plays much stronger than rating</span></div>
+            <div class="ctrl-hint">Stockfish plays the best of these moves. On those moves the personality, Conviction and temperature have no say. Opening-book moves are not changed.</div>
+          </div>
           <!-- Blind Conviction — the Personality section's switch, mirrored
                here so the chart's Played bar can be watched as it flips -->
           <div class="tog-row" id="blind-conviction-row-mirror">
             <div><div class="tog-lbl">Blind conviction</div><div class="tog-desc">The personality alone picks: its favorites within the Budget, by the Choice mix in Personality. Same switch as in Personality.</div></div>
             <label class="tog"><input type="checkbox" id="cb-blind-conviction-mirror" onchange="setBlindConviction(this.checked)"><div class="tog-track"><div class="tog-thumb"></div></div></label>
           </div>
-          <div class="ctrl-hint" id="temp-chart-hint">Same dial as the Personality section's Centipawmeter — move either one. The middle (blue) bar shows an <em>illustrative</em> personality (loves g4, likes c4, dislikes d4) reshaping Maia's odds; the last bar is what the bot plays: Conviction's share on the top move, the rest temperature samples — or, with Blind conviction on, the one move it chooses.</div>
+          <div class="ctrl-hint" id="temp-chart-hint">Same dial as the Personality section's Centipawmeter — move either one. The middle (blue) bar shows an <em>illustrative</em> personality (loves g4, likes c4, dislikes d4) reshaping Maia's odds; the last bar is what the bot plays: Conviction's share on the top move, the rest temperature samples — or, with Blind conviction on, the one move it chooses. With Optimize on, the shaded columns are the moves in your top share and the last bar is Stockfish's best of them.</div>
 
         </div><!-- /right col -->
 
@@ -4079,6 +4119,24 @@ body.fj .picon{font-weight:500;}
                   </span>
                   <span class="ctrl-val" id="v-conviction-mirror">0%</span>
                 </div>
+                <div class="opt-block" id="optimize-row">
+                  <div class="opt-head"><span class="ctrl-lbl">Optimize</span><span class="ctrl-val opt-val">Off</span></div>
+                  <div class="opt-title">Off</div>
+                  <div class="opt-track">
+                    <span class="opt-nest" aria-hidden="true"></span>
+                    <input type="range" class="opt-range" id="r-optimize" min="0" max="4" step="1" value="0"
+                      aria-label="Optimize" oninput="onOptimizeSlider(+this.value)">
+                  </div>
+                  <div class="opt-ticks">
+                    <button type="button" style="--i:0" onclick="onOptimizeSlider(0)">Off</button>
+                    <button type="button" style="--i:1" onclick="onOptimizeSlider(1)">75%</button>
+                    <button type="button" style="--i:2" onclick="onOptimizeSlider(2)">90%</button>
+                    <button type="button" style="--i:3" onclick="onOptimizeSlider(3)">95%</button>
+                    <button type="button" style="--i:4" onclick="onOptimizeSlider(4)">99%</button>
+                  </div>
+                  <div class="opt-arrow"><span>Moderate strength increase</span><i aria-hidden="true"></i><span>Plays much stronger than rating</span></div>
+                  <div class="ctrl-hint">Stockfish plays the best of these moves. On those moves the personality, Conviction and temperature have no say. Opening-book moves are not changed.</div>
+                </div>
                 <!-- Blind Conviction — the personality alone picks the move,
                      among those the Move Distribution Range lets through and
                      within the Budget (blindConvictionPick) -->
@@ -4108,19 +4166,6 @@ body.fj .picon{font-weight:500;}
                   </span>
                   <span class="ctrl-val" id="v-hardfloor">100 cp</span>
                 </div>
-                <div class="ctrl" id="optimize-row" style="margin-top:8px;">
-                  <span class="ctrl-lbl" style="min-width:80px;order:-1;">Optimize</span>
-                  <select id="sel-optimize" class="cc-field cc-select" style="width:auto;flex:1 1 190px;" onchange="onOptimize()">
-                    <option value="0" selected>Off</option>
-                    <option value="30">Moves Maia rates 30% or more</option>
-                    <option value="20">Moves Maia rates 20% or more</option>
-                    <option value="10">Moves Maia rates 10% or more</option>
-                    <option value="5">Moves Maia rates 5% or more</option>
-                    <option value="2">Moves Maia rates 2% or more</option>
-                    <option value="1">Moves Maia rates 1% or more</option>
-                  </select>
-                </div>
-                <div class="ctrl-hint" id="optimize-hint">Stockfish plays the best of the moves people at this rating really play, so the bot plays stronger than its rating; a lower percentage is stronger. On those moves the personality, Conviction and temperature have no say. Opening-book moves are not changed.</div>
                 <div class="ctrl-hint"><strong>Budget</strong> = the personality's style allowance, engine-calculated. <strong>Conviction</strong> = how often it plays its favorite move outright (same slider as in Engine). <strong>Hard Floor</strong> = the cap on everything else (top = Off). Click <span class="hint-link" onclick="openInfoPop('cpbudget')">ⓘ how they work together</span>.</div>
 
                 <!-- Move Distribution Range — only shown for Maia/LC+Maia/Hybrid.
@@ -4347,7 +4392,7 @@ body.fj .picon{font-weight:500;}
                   title="Temperature 1: each move as often as Lichess players chose it">Follow the distribution</button>
         </div>
         <div class="ml-bar" style="margin-top:8px;">
-          <span class="ml-depth" title="The Chess960 book ends at the first position with fewer games than this. Also the Main Line's and the Lichess Opening Book's minimum: they are one setting.">
+          <span class="ml-depth" title="The Chess960 book ends at the first position with fewer games than this. Also the Main Line's and the Lichess opening explorer's minimum: they are one setting.">
             <span class="ml-depth-lbl">Min games</span>
             <input type="number" inputmode="numeric" min="1" max="10000" step="1" value="4" class="book-min-input"
                    oninput="onBookMinGamesInput(this)" onchange="onBookMinGamesCommit(this)" aria-label="Fewest games a Chess960 position needs to stay in book">
@@ -5319,7 +5364,7 @@ let bookSource = 'masters';
 let bookModern = false;
 let bookDepth  = 20;
 // Fewest games a position needs to stay in book. One number for both books: the
-// Main Line's bars and the Lichess Opening Book row each show it.
+// Main Line's bars and the Lichess explorer row each show it.
 let bookMinGames = 4;
 const BOOK_MIN_GAMES_MAX = 10000;
 // Chess960 opening, both colours: 'off' | 'top' (most common move) | 'sample'
@@ -10336,6 +10381,8 @@ function getBotConfig(){
   const maia3Temp = Math.max(0.3, Math.min(3.0, +(+_currentTempValue || 1.0).toFixed(2)));
   return {
     type:            'botConfig',
+    // The network behind the Maia engine (the Model choice).
+    maiaNet:         (baseEngine === 'maia3') ? _bcpNet : 'maia3',
     engine:          currentEngine,
     elo:             currentElo,
     sfLevel:         sfLevel,
@@ -10496,6 +10543,10 @@ function applyBotConfig(cfg){
   // card and the toggle that now express it — there are no lcsf/lcmaia cards to
   // find any more, and looking for one selected nothing at all.
   grp(() => {
+    // A bot that does not name a model was built on Maia 3.
+    if(!cfg.engine || cfg.engine === 'maia3' || cfg.engine === 'lcmaia') bcpShowNet(cfg.maiaNet);
+  });
+  grp(() => {
     const eng  = cfg.engine || 'maia3';
     const base = (eng === 'lcmaia') ? 'maia3' : (eng === 'lcsf') ? 'stockfish' : eng;
     const book = (eng === 'lcsf' || eng === 'lcmaia') ? 'on' : 'off';
@@ -10608,7 +10659,11 @@ function applyBotConfig(cfg){
   grp(() => setBlindMix(Array.isArray(cfg.blindChoicePcts) ? cfg.blindChoicePcts : [100, 0, 0, 0]));
   grp(() => {
     const lo = document.getElementById('day-lower'), hi = document.getElementById('day-upper');
-    if(lo && cfg.dayLower != null) lo.value = cfg.dayLower;
+    if(lo && cfg.dayLower != null){
+      lo.value = cfg.dayLower;
+      // A saved value that is not the default counts as set by hand.
+      _bcpCutValue = +lo.value === bcpCutFor(cfg.maiaNet, currentElo) ? +lo.value : -1;
+    }
     if(hi && cfg.dayUpper != null) hi.value = cfg.dayUpper;
     onDaySlider();
   });
@@ -10654,7 +10709,7 @@ function applyBotConfig(cfg){
             phase:    c.phase || 'all',
             result:   c.result || 'any',
             pressure: c.pressure || 'any',
-            value:    +c.value || 0
+            value:    c.metric === 'strength:optimize' ? _optFrom(c.value) : +c.value || 0
           }))
       : [];
     // The list's order; a bot saved before rules has none, and lists its
@@ -11048,8 +11103,90 @@ let _bcpMaiaReady  = false;
 let _bcpMaiaStatus = 'idle';
 
 function bcpMaiaDownload(){
-  if(window.parent && window.parent !== window && typeof window.parent.maiaDownloadModel === 'function'){
-    window.parent.maiaDownloadModel();
+  const fn = _bcpNet === 'stoat' ? 'stoatDownloadModel' : 'maiaDownloadModel';
+  if(window.parent && window.parent !== window && typeof window.parent[fn] === 'function'){
+    window.parent[fn]();
+  }
+}
+
+// ── Model: Maia 3 or Stoat ───────────────────────────────────────────────────
+// The "is the model here?" state everything below reads (_bcpMaiaReady) is the
+// chosen network's.
+let _bcpNet = 'maia3';
+const _bcpNets = { maia3: { status:'idle', ready:false, progress:0 }, stoat: { status:'idle', ready:false, progress:0 } };
+function bcpNetName(){ return _bcpNet === 'stoat' ? 'Stoat' : 'Maia 3'; }
+function bcpNetStatus(net, status, ready, progress){
+  _bcpNets[net] = { status: status, ready: ready, progress: progress };
+  if(net === _bcpNet) bcpMaiaSetStatus(status, ready, progress);
+  else bcpDimNetCards();
+}
+function bcpShowNet(net){
+  _bcpNet = net === 'stoat' ? 'stoat' : 'maia3';
+  const title = document.getElementById('net-overlay-title');
+  if(title) title.textContent = bcpNetName() + ' model';
+  const s = _bcpNets[_bcpNet];
+  bcpMaiaSetStatus(s.status, s.ready, s.progress);
+  bcpNameNet();
+  try{ applyEngineMode(); qsSyncEngine(); }catch(e){}
+}
+// The credit under the dial names whichever model is chosen.
+let _bcpMaiaCredit = null;
+function bcpNameNet(){
+  const credit = document.getElementById('eng-credit-maia');
+  if(!credit) return;
+  if(_bcpMaiaCredit === null) _bcpMaiaCredit = credit.innerHTML;
+  credit.innerHTML = _bcpNet === 'stoat' ? 'Stoat is our own model, trained on games from the Lichess open database. Its rating labels have not been measured yet.' : _bcpMaiaCredit;
+}
+// A server with Stoat shows a second card and quick-picker line.
+function bcpShowStoat(available){
+  const grid = document.getElementById('engine-mode-grid');
+  if(grid) grid.classList.toggle('has-stoat', !!available);
+  document.querySelectorAll('.mcard[data-net="stoat"], .qsd-opt[data-net="stoat"]')
+    .forEach(el => { el.style.display = available ? '' : 'none'; });
+  // "recommended" belongs to one card: Stoat where there is one.
+  const rec = document.querySelector('#engine-mode-grid .mcard[data-net="maia3"] .mrec');
+  if(rec) rec.style.display = available ? 'none' : '';
+}
+// The lit card is the one for the chosen network.
+function bcpMarkNetCard(){
+  if(baseEngine !== 'maia3') return;
+  document.querySelectorAll('#engine-mode-grid .mcard[data-net]')
+    .forEach(c => c.classList.toggle('sel', c.dataset.net === _bcpNet));
+}
+// A model that is not downloaded yet reads as "download to enable".
+function bcpDimNetCards(){
+  document.querySelectorAll('#engine-mode-grid .mcard[data-net]').forEach(function(card){
+    const stoat = card.dataset.net === 'stoat';
+    const ready = card.dataset.net === _bcpNet ? _bcpMaiaReady : _bcpNets[card.dataset.net].ready;
+    card.style.opacity = ready ? '' : '0.6';
+    card.title = ready ? '' : (stoat ? 'Stoat model not downloaded — select to download (~11 MB)'
+                                     : 'Maia 3 model not downloaded — select to download (~23 MB)');
+  });
+}
+function selNetCard(card){
+  bcpPickNet(card.dataset.net);
+  selEngineCard(card);
+}
+// With Stoat the Range's "Exclude lowest" starts at 1% up to 1200, rising to 3%
+// from 2100 (its rarest moves are very strange ones; the app's botStoatCut), and
+// at 0 with Maia. It follows the model and the rating until it is set by hand.
+var _bcpCutValue = 0;   // what was last set here; anything else was set by hand
+function bcpCutFor(net, elo){
+  return net === 'stoat' ? Math.round(1 + 2 * Math.max(0, Math.min(1, ((+elo || 1500) - 1200) / 900))) : 0;
+}
+function bcpDefaultCut(){
+  const lo = document.getElementById('day-lower');
+  if(!lo || +lo.value !== _bcpCutValue) return;
+  const want = bcpCutFor(_bcpNet, currentElo);
+  if(want === _bcpCutValue) return;
+  lo.value = _bcpCutValue = want;
+  onDaySlider();
+}
+function bcpPickNet(net){
+  bcpShowNet(net);
+  bcpDefaultCut();
+  if(window.parent && window.parent !== window && typeof window.parent.botSetMaiaNet === 'function'){
+    window.parent.botSetMaiaNet(_bcpNet);
   }
 }
 
@@ -11130,13 +11267,7 @@ function bcpMaiaSetStatus(status, ready, progress){
   // reads as "download to enable" before it's selected — never hidden, and never a
   // silent Stockfish fallback. Cards stay clickable: selecting reveals the inline
   // download button in the sub-panel.
-  ['maia3','lcmaia'].forEach(function(eng){
-    var card = document.querySelector('#engine-mode-grid .mcard[data-engine="' + eng + '"]');
-    if(card){
-      card.style.opacity = ready ? '' : '0.6';
-      card.title = ready ? '' : 'Maia 3 model not downloaded — select to download (~23 MB)';
-    }
-  });
+  bcpDimNetCards();
 }
 
 // ── Format: Carbon (mono/caps type) vs Journal (editorial serif type) ────────
@@ -11275,7 +11406,12 @@ function _applyPanelTheme(vars){
 window.addEventListener('message', function(e){
   if(e.origin !== location.origin) return; // only the parent page may push status
   if(e.data && e.data.type === 'maiaStatus'){
-    bcpMaiaSetStatus(e.data.status, e.data.ready, e.data.progress);
+    bcpNetStatus(e.data.net === 'stoat' ? 'stoat' : 'maia3', e.data.status, e.data.ready, e.data.progress);
+  }
+  if(e.data && e.data.type === 'netState'){
+    bcpShowStoat(e.data.available);
+    bcpShowNet(e.data.net);
+    bcpDefaultCut();
   }
   // Live premove telemetry — shows whether the user's traps are landing
   if(e.data && e.data.type === 'premoveStats'){
@@ -11759,11 +11895,11 @@ function _lbcHost(){
   }catch(e){ return null; }
 }
 
-// Style Fit beta: the doppelganger button shows only inside a page opened with ?stylefit.
+// Style Fit beta: the doppelganger button shows only inside Blundermind.
 function doppelHost(){
   try{
     const p = window.parent;
-    return (p && p !== window && typeof p.openStyleFit === 'function' && /[?&]stylefit(&|=|$)/.test(p.location.search)) ? p : null;
+    return (p && p !== window && typeof p.openStyleFit === 'function') ? p : null;
   }catch(e){ return null; }
 }
 function doppelRefresh(){ const b = document.getElementById('qs-doppel-btn'); if(b) b.hidden = !doppelHost(); }
@@ -11848,7 +11984,7 @@ function _lbcSummary(){
   const rows = [
     ['Engine', txt('qs-engine-pill')],
     ['Personality', txt('qs-pers-value') + ' · ' +
-      (_optimizePct() ? 'Optimize ' + _optimizePct() + '%+'
+      (_optimizePct() ? 'Optimize top ' + _optimizePct() + '%'
         : _blindConviction() ? 'Blind conviction · choices ' + _blindMix().join('/') + '%' : 'Conviction ' + _convictionPct() + '%')],
     ['CP Budget', txt('qs-cpb-value')],
     ['Think time', txt('qs-ttime-value')],
@@ -12529,13 +12665,14 @@ function engineStatusName(){
   const book = (engineBook === 'on') ? ' + book' : '';
   if(baseEngine === 'hybrid')    return 'Hybrid';
   if(baseEngine === 'stockfish') return 'Flounder ' + currentElo + book;
-  return 'Maia 3 · ' + currentElo + book;
+  return bcpNetName() + ' · ' + currentElo + book;
 }
 
 function applyEngineMode(){
   currentEngine = (baseEngine === 'hybrid') ? 'hybrid'
                 : (engineBook === 'on') ? (baseEngine === 'maia3' ? 'lcmaia' : 'lcsf')
                 : baseEngine;
+  bcpMarkNetCard();
   equalizeEngineSubHeights();
 
   // Offered on every card. It used to be hidden for a blend on the grounds
@@ -12566,6 +12703,11 @@ function applyEngineMode(){
     if(lbl) lbl.textContent = spec.label;
     const brand = document.getElementById('speedo-brand');
     if(brand) brand.textContent = spec.brand;
+    if(_bcpNet === 'stoat' && baseEngine === 'maia3'){
+      if(brand) brand.textContent = 'Stoat Elometer';
+      const nl = document.getElementById('eng-elo-lbl');
+      if(nl) nl.textContent = 'Stoat — ELO';
+    }
     const cm = document.getElementById('eng-credit-maia');
     const cf = document.getElementById('eng-credit-flounder');
     if(cm) cm.style.display = (baseEngine === 'maia3') ? '' : 'none';
@@ -12796,9 +12938,9 @@ function syncControlGating(){
           { target: document.getElementById('r-conviction'), after: true });
   _setWhy(document.getElementById('conviction-row-mirror'), pickWhy,
           { target: document.getElementById('r-conviction-mirror'), after: true });
-  _setWhy(document.getElementById('optimize-row'), g.flounderOnly
+  ['', '-mirror'].forEach(suf => _setWhy(document.getElementById('optimize-row' + suf), g.flounderOnly
     ? 'Flounder has no list of moves people play to choose among. Optimize applies to Maia moves.'
-    : '', { target: document.getElementById('sel-optimize'), after: true });
+    : '', { target: document.getElementById('r-optimize' + suf), after: true }));
   const floorTile = document.getElementById('ind-cp-floor');
   const floorCell = floorTile ? floorTile.closest('.cpg-cell') : null;
   if(floorCell){
@@ -13301,6 +13443,7 @@ function setElo(elo){
   updateSpeedo(elo);
   syncBookEloFromElometer(elo);
   _syncBandNotes();   // the rating notes name the engine's group
+  try{ bcpDefaultCut(); }catch(e){}   // the page's first calls come before it exists
   if(!_eloTyping) document.getElementById('elo-input').value = elo;   // see onEloInputChange
   const _nm = (typeof engineStatusName === 'function') ? engineStatusName() : `Maia 3 · ${elo}`;
   document.getElementById('st-engine').textContent = _nm;
@@ -13593,6 +13736,25 @@ const TEMP_CHART_MOVES = [
 // Phones have room for three columns: the top move, the one a personality can
 // lift past it, and the rare favourite only Blind Conviction plays.
 const TEMP_CHART_PHONE = [0, 2, 5];
+// Optimize's demo: Stockfish's cost for each chart move, made up so that a
+// wider share finds a better, rarer move (75% and 90% play c4, 95% e3, 99% h3).
+const TEMP_CHART_SF = [30, 35, 20, 10, 0, 90];
+
+// botOptimizeMove over the chart's moves: which are checked (the top pct % of
+// all the odds, inside the Range) and which one is played.
+function _chartOptimize(all, inRange, pct){
+  const order = all.map((p, i) => i).sort((a, b) => all[b] - all[a]);
+  const need = all.reduce((t, p) => t + p, 0) * pct / 100;
+  const top = new Set();
+  let sum = 0;
+  for(const i of order){ if(sum >= need - 1e-9) break; sum += all[i]; top.add(i); }
+  const ranked = order.filter(i => inRange[i] > 0);
+  let checked = ranked.filter(i => top.has(i));
+  if(checked.length < 2) checked = ranked.slice(0, 1);
+  let pick = checked[0];
+  for(const i of checked) if(TEMP_CHART_SF[i] < TEMP_CHART_SF[pick]) pick = i;
+  return { checked: new Set(checked), pick };
+}
 
 let _currentTempValue = 1.0; // float T, 0.1–4.0
 
@@ -13706,6 +13868,8 @@ function _syncTempScaleLabels(){
       + 'does — Played becomes its choices among the moves the Move Distribution Range lets in: '
       + 'its favourite within the Budget (g4 costs about 90 cp here) as often as its '
       + '<b>Choice mix</b> says, its next choices within the Budget the rest of the time. '
+      + '<b>Optimize</b> replaces all of that: the shaded columns are the moves in your top share, '
+      + 'and Played is Stockfish\'s best of them (its scores here are made up: c4 at 75% and 90%, e3 at 95%, h3 at 99%). '
       + 'The Budget dial here is the same one as the '
       + 'Personality section\'s Centipawmeter; move either.';
 }
@@ -13859,6 +14023,9 @@ function drawTempChart(T){
   // had no effect — when in fact T -> 0 is where personality is most decisive,
   // because the argmax is taken over the distribution it just reshaped.
   let moves, base, adj, pers;
+  // Optimize, when on, replaces personality, Conviction and temperature.
+  const optPct = _fl ? 0 : _optimizePct();
+  let optChecked = null;
   if(_fl){
     // Bars are the real selection probabilities: at the rating's own calibrated
     // shape, at the shape temperature has moved it to, and after the
@@ -13875,12 +14042,17 @@ function drawTempChart(T){
   } else {
     // Shaped over all six moves even when a phone shows three, so the
     // personality and temperature normalise over the same set the engine sees.
-    const show = _ph ? TEMP_CHART_PHONE : TEMP_CHART_MOVES.map((m, i) => i);
-    moves = show.map(i => TEMP_CHART_MOVES[i]);
     const all = TEMP_CHART_MOVES.map(m => m.p);
     const inRange = _chartInRange(all);                             // the Range's candidates
+    const opt = optPct ? _chartOptimize(all, inRange, optPct) : null;
+    let show = _ph ? TEMP_CHART_PHONE : TEMP_CHART_MOVES.map((m, i) => i);
+    // A phone's three columns: the top move, the one Optimize plays, and g4.
+    if(_ph && opt) show = [...new Set([0, opt.pick, 5, 2, 3])].slice(0, 3).sort((a, b) => a - b);
+    moves = show.map(i => TEMP_CHART_MOVES[i]);
+    if(opt) optChecked = show.map(i => opt.checked.has(i));
     const adjAll = _persAdjusted(inRange, budgetNow);               // personality first
-    const played = _blindConviction()                               // then the pick
+    const played = opt ? all.map((p, i) => (i === opt.pick ? 1 : 0))
+      : _blindConviction()                                          // then the pick
       ? _chartBlindPlayed(all, inRange, budgetNow)
       : _convictionMix(adjAll, T, _convictionPct());
     base  = show.map(i => all[i]);
@@ -13898,6 +14070,7 @@ function drawTempChart(T){
   const C_GAIN   = 'rgba(74,185,124,0.88)'; // teal — probability gained above Maia
   const C_LOST   = 'rgba(210,80,55,0.18)';  // subtle red fill for probability lost
   const C_PERS   = 'rgba(96,150,224,0.88)'; // blue — after personality × CP budget
+  const C_CHECK  = 'rgba(74,185,124,0.16)'; // behind a column Optimize checks
 
   moves.forEach((mv, i)=>{
     const maiaP = base[i];
@@ -13910,6 +14083,11 @@ function drawTempChart(T){
     const aH = adjP  * chartH;
     const pH = perP  * chartH;
 
+    if(optChecked && optChecked[i]){
+      ctx.fillStyle = C_CHECK;
+      ctx.fillRect(padL + i*colW + 1, padT, colW - 2, H - padT);
+    }
+
     // Bar 1 (left): Maia (fixed reference)
     const mX = cx - 1.5*barW - sep;
     ctx.fillStyle = C_MAIA;
@@ -13918,7 +14096,9 @@ function drawTempChart(T){
     // Bar 2 (middle): whichever stage runs second on this engine.
     const C_MID = _fl ? C_ADJ : C_PERS;
     const aX = cx - barW/2;
-    if(adjP >= maiaP - 5e-4){
+    if(optChecked){
+      // Personality has no say under Optimize, so it has no bar.
+    } else if(adjP >= maiaP - 5e-4){
       // Same or higher: stage colour up to the reference height, teal gain above
       ctx.fillStyle = C_MID;
       ctx.fillRect(aX, padT + chartH - mH, barW, mH);
@@ -13963,7 +14143,7 @@ function drawTempChart(T){
                    : adjP < down ? 'rgba(235,160,0,0.88)'
                    : 'rgba(235,140,0,0.60)';
     ctx.fillStyle = adjColor;
-    ctx.fillText(pct(adjP), aX + barW/2, H - padB + rowPct);
+    if(!optChecked) ctx.fillText(pct(adjP), aX + barW/2, H - padB + rowPct);
 
     // Row 2: final-stage % (right column)
     ctx.fillStyle = _fl ? C_PERS : C_ADJ;
@@ -13973,7 +14153,7 @@ function drawTempChart(T){
     ctx.fillStyle = _tDim;
     ctx.font = _chartFont(6.5);
     ctx.fillText(_fl ? 'R' : 'M', mX + barW/2, H - padB + rowMTP);
-    ctx.fillText(_fl ? 'T' : 'P', aX + barW/2, H - padB + rowMTP);
+    if(!optChecked) ctx.fillText(_fl ? 'T' : 'P', aX + barW/2, H - padB + rowMTP);
     ctx.fillText(_fl ? 'P' : '▶', pX + barW/2, H - padB + rowMTP);
   });
 
@@ -13989,7 +14169,7 @@ function drawTempChart(T){
   // follow the meaning rather than the position or they would swap sense
   // between two charts sitting one click apart.
   [['rgba(235,140,0,0.3)', _fl ? 'At rating' : 'Maia'],
-   [_fl ? C_ADJ : C_PERS, _fl ? 'Temp' : 'Pers.'],
+   optChecked ? ['rgba(74,185,124,0.5)', 'Checked by Stockfish'] : [_fl ? C_ADJ : C_PERS, _fl ? 'Temp' : 'Pers.'],
    [_fl ? C_PERS : C_ADJ, _fl ? 'Pers.' : 'Played']]
     .forEach(([col,label]) => {
       ctx.fillStyle = col;
@@ -14038,19 +14218,37 @@ function _convictionPct(){
   const v = +(document.getElementById('r-conviction')?.value);
   return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 0;
 }
-function _optimizePct(){
-  return +(document.getElementById('sel-optimize')?.value) || 0;
+// Optimize: Stockfish picks among the top N% of likely human moves. One slider,
+// shown twice (Engine and Personality); the left notch is off.
+const OPT_STOPS = [0, 75, 90, 95, 99];
+let _optPct = 0;
+function _optimizePct(){ return _optPct; }
+// A bot saved before the Dec 31 slider holds "moves rated N% or more" (1–20);
+// it reads as the share that covers about the same moves.
+function _optFrom(v){
+  v = Math.max(0, Math.min(100, +v || 0));
+  if(v === 0 || v >= 50) return v;
+  return v >= 10 ? 75 : v >= 4 ? 90 : v >= 2 ? 95 : 99;
 }
-// A saved value the list does not offer (a hand-edited file) gets its own line.
-function setOptimize(v){
-  const sel = document.getElementById('sel-optimize');
-  if(!sel) return;
-  const n = Math.max(0, Math.min(100, +v || 0));
-  if(![...sel.options].some(o => +o.value === n))
-    sel.add(new Option('Moves Maia rates ' + n + '% or more', String(n)));
-  sel.value = String(n);
+function _optLabel(v){ return v > 0 ? 'Top ' + v + '%' : 'Off'; }
+// A saved value between the stops (a hand-edited file) is kept and shown as is.
+function setOptimize(v){ _optPct = _optFrom(v); _optPaint(); }
+function _optPaint(){
+  const pos = OPT_STOPS.reduce((best, x, i) => Math.abs(x - _optPct) < Math.abs(OPT_STOPS[best] - _optPct) ? i : best, 0);
+  document.querySelectorAll('.opt-block').forEach(b => {
+    const range = b.querySelector('.opt-range');
+    range.value = String(pos);
+    const text = _optPct > 0 ? 'Include the top ' + _optPct + '% of likely human moves' : 'Off: moves are picked as a person would';
+    range.setAttribute('aria-valuetext', text);
+    b.querySelector('.opt-val').textContent = _optLabel(_optPct);
+    b.querySelector('.opt-title').textContent = text;
+    b.querySelectorAll('.opt-ticks button').forEach((t, i) => t.classList.toggle('sel', i === pos));
+  });
+  try{ drawTempChart(_currentTempValue); }catch(e){}
 }
-function onOptimize(){
+function onOptimizeSlider(i){
+  _optPct = OPT_STOPS[i];
+  _optPaint();
   if(typeof ruRender === 'function') ruRender();
 }
 // Blind Conviction (blindConvictionPick): the personality alone picks the
@@ -14474,9 +14672,10 @@ const RU_STRENGTH_DEFS = [
   { id:'conviction', name:'Conviction',       min:'0% · Maia’s odds', max:'100% · always its pick', lo:0, hi:100, step:5,
     fmt:v => Math.round(v) + '%', base:c => c.convictionPct, fallback:0,
     desc:'How often the bot plays its favourite move outright. The rest of the time it chooses among Maia’s moves by its personality.' },
-  { id:'optimize',   name:'Optimize',         min:'Off', max:'only 30%+ moves', lo:0, hi:30, step:1,
-    fmt:v => v > 0 ? Math.round(v) + '%+ moves' : 'Off', base:c => c.optimizePct, fallback:0,
-    desc:'Stockfish plays the best of the moves Maia rates at this percentage or more, in place of the personality, Conviction and temperature. A lower percentage is stronger. Opening-book moves are not changed.' },
+  { id:'optimize',   name:'Optimize',         min:'Off', max:'Top 99%', lo:0, hi:4, step:1,
+    vals:[0, 75, 90, 95, 99],
+    fmt:v => v > 0 ? 'Top ' + Math.round(_optFrom(v)) + '%' : 'Off', base:c => _optFrom(c.optimizePct), fallback:0,
+    desc:'Stockfish plays the best of the top N% of likely human moves, in place of the personality, Conviction and temperature. A higher percentage is stronger. Opening-book moves are not changed.' },
   { id:'hardFloor',  name:'Hard Floor',       min:'0 cp', max:'Off', lo:0, hi:1000, step:10,
     fmt:v => v >= 1000 ? 'Off' : Math.round(v) + ' cp', base:c => c.hardFloorCp, fallback:1000,
     desc:'The cap on how much any move may lose, whatever the personality wants. Never under the Budget; at the top it is off.' },
@@ -14527,7 +14726,7 @@ function ruMeta(ctl){
   if(ctl.startsWith(RU_STRENGTH)){
     const s = RU_STRENGTH_DEFS.find(x => x.id === ctl.slice(RU_STRENGTH.length));
     if(!s) return null;
-    return { kind:'strength', id:s.id, name:s.name, min:s.min, max:s.max, lo:s.lo, hi:s.hi, step:s.step, def:s.fallback,
+    return { kind:'strength', id:s.id, name:s.name, min:s.min, max:s.max, lo:s.lo, hi:s.hi, step:s.step, vals:s.vals, def:s.fallback,
       slot:null, fmt:s.fmt, title:() => s.name, where:'all game: Move Quality tab', def0:s,
       desc: _ccEsc(s.desc) };
   }
@@ -14710,7 +14909,7 @@ function ruToggle(key){
 function ruSetValue(key, raw){
   const r = _ruFind(key);
   if(!r) return;
-  const m = ruMeta(r.ctl), v = +raw;
+  const m = ruMeta(r.ctl), v = m.vals ? m.vals[+raw] : +raw;
   if(r.cc){ r.cc.value = v; _ruChanged(); }
   else { ruShown.add(key); ruSetSlot(key[0], key.slice(2), v); }
   const dom = _ruDom(key);
@@ -14839,7 +15038,7 @@ function _ruEditHtml(r, m){
   const why = m.kind === 'trait' && typeof _radarAxisWhy === 'function' ? _radarAxisWhy(m.id) : '';
   return '<div class="ru-edit">' +
     '<div class="ru-slide"><input class="attr-slider" type="range" min="' + m.lo + '" max="' + m.hi + '" step="' + m.step + '" ' +
-      'value="' + r.value + '" aria-label="' + _ccEsc(m.name) + '" data-ru-tip="' + r.ctl + '" oninput="ruSetValue(\'' + r.key + '\',this.value)">' +
+      'value="' + (m.vals ? Math.max(0, m.vals.indexOf(+r.value)) : r.value) + '" aria-label="' + _ccEsc(m.name) + '" data-ru-tip="' + r.ctl + '" oninput="ruSetValue(\'' + r.key + '\',this.value)">' +
       '<div class="ru-ends"><span>' + _ccEsc(m.min) + '</span><span>' + _ccEsc(m.max) + '</span></div></div>' +
     // Where there is no hover (a phone), the explanation sits in the open rule.
     (m.desc ? '<div class="ru-desc">' + m.desc + '</div>' : '') +
@@ -15734,6 +15933,10 @@ function qsEnginePick(eng){
   selEngineCard(card);   // what the card's own onclick runs
   qsSyncEngine();
 }
+function qsNetPick(net){
+  bcpPickNet(net);
+  qsEnginePick('maia3');
+}
 // The Elometer's own path: snapped to its 25s and held to the engine's range.
 function qsEloInput(v){
   setElo(clampElo(v));
@@ -15764,7 +15967,7 @@ function qsSyncEngine(){
   const drop = document.getElementById('qs-drop-engine');
   if(!drop) return;
   drop.querySelectorAll('.qsd-opt[data-eng]').forEach(o =>
-    o.classList.toggle('sel', o.dataset.eng === baseEngine));
+    o.classList.toggle('sel', o.dataset.eng === baseEngine && (!o.dataset.net || o.dataset.net === _bcpNet)));
   // The download row only while the model is missing — once it is in this
   // browser there is nothing to ask for.
   const dl = document.getElementById('qsd-maia-dl');
@@ -16476,7 +16679,7 @@ function _mainLineBarHTML(){
       '<span class="ml-depth-lbl">Through move</span>' +
       '<input type="number" min="5" max="40" value="' + bookDepth + '" oninput="setBookDepth(this.value)" aria-label="Main Line plays through move">' +
     '</span>' +
-    '<span class="ml-depth" title="The Main Line ends at the first position with fewer games than this (Masters first drops to the Lichess games). Also the Lichess Opening Book\'s minimum: they are one setting.">' +
+    '<span class="ml-depth" title="The Main Line ends at the first position with fewer games than this (Masters first drops to the Lichess games). Also the Lichess opening explorer\'s minimum: they are one setting.">' +
       '<span class="ml-depth-lbl">Min games</span>' +
       '<input type="number" inputmode="numeric" min="1" max="' + BOOK_MIN_GAMES_MAX + '" step="1" value="' + bookMinGames + '" class="book-min-input" ' +
         'oninput="onBookMinGamesInput(this)" onchange="onBookMinGamesCommit(this)" aria-label="Fewest games a position needs to stay in book">' +

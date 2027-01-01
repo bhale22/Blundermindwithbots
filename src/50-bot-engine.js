@@ -1559,7 +1559,7 @@ async function botRulesInstall(fen) {
     swap(() => botConvictionPct, v => { botConvictionPct = v; }, strength.conviction);
   }
   if (strength.optimize != null) {
-    swap(() => botOptimizePct, v => { botOptimizePct = v; }, strength.optimize);
+    swap(() => botOptimizePct, v => { botOptimizePct = v; }, botOptimizeFrom(strength.optimize));
   }
   if (strength.maiaTemp != null) {
     swap(() => botMaiaTempValue, v => { botMaiaTempValue = v; }, strength.maiaTemp);
@@ -1746,7 +1746,7 @@ async function botMaiaChildProbe(fen, order, elo) {
   if (_maiaChild && _maiaChild.key === key) return;   // already asked about this position
   _maiaChild = null;
   const t0 = Date.now();
-  const stats = await maia3ChildStats(fen, order.slice(0, MAIA_CHILD_MAX), elo);
+  const stats = await maia3ChildStats(fen, order.slice(0, MAIA_CHILD_MAX), elo, botNet());
   if (!stats) {
     console.log('[Confounder/Sharp] Maia 3 is not loaded, so these traits sit out this move');
     return;
@@ -2804,12 +2804,28 @@ function blindConvictionMove(fen, rawProbs, strict, evals) {
 }
 
 // ── Optimize: Stockfish's choice among the moves people play ─────────────────
-// Every move Maia rates at botOptimizePct % or more (inside the Move
-// Distribution Range) is scored by Stockfish and the best one is played. It
+// The most popular moves that together make up botOptimizePct % of what people
+// play (the move that crosses the line included), inside the Move Distribution
+// Range, are scored by Stockfish and the best one is played. It
 // takes the place of the personality, Conviction and temperature, and needs no
 // guard: nothing on the list is better than what it picks. 0 is off. Opening
 // book moves are left to the book. StoatBot's `optimize`, in the builder.
 var botOptimizePct = 0;
+// A bot saved before the Dec 31 slider holds "moves rated N% or more" (1–20);
+// it reads as the share that covers about the same moves.
+function botOptimizeFrom(v){
+  v = Math.max(0, Math.min(100, +v || 0));
+  if(v === 0 || v >= 50) return v;
+  return v >= 10 ? 75 : v >= 4 ? 90 : v >= 2 ? 95 : 99;
+}
+// `ranked` is most popular first; the shortest run of it that reaches pct %.
+function botTopShare(rawProbs, pct) {
+  const all = Object.keys(rawProbs).sort((a, b) => rawProbs[b] - rawProbs[a]);
+  const need = all.reduce((t, m) => t + rawProbs[m], 0) * pct / 100;
+  let sum = 0, n = 0;
+  while (n < all.length && sum < need - 1e-9) sum += rawProbs[all[n++]];
+  return new Set(all.slice(0, n));
+}
 // null when Stockfish could not check: a live move then takes the usual
 // pipeline, and a premove (`strict`) is not made.
 async function botOptimizeMove(fen, rawProbs, strict) {
@@ -2817,7 +2833,8 @@ async function botOptimizeMove(fen, rawProbs, strict) {
   const band = _distributionBand(_minProbFloor(rawProbs), luck);
   const ranked = Object.keys(band).sort((a, b) => rawProbs[b] - rawProbs[a]);
   if (!ranked.length) return null;
-  const likely = ranked.filter(m => rawProbs[m] >= botOptimizePct / 100);
+  const top = botTopShare(rawProbs, botOptimizeFrom(botOptimizePct));
+  const likely = ranked.filter(m => top.has(m));
   if (likely.length < 2) return ranked[0];
   const list = _botCapChecks(likely);
   if (list.length < 2) return ranked[0];
@@ -3208,6 +3225,20 @@ function botSnapOppClock() {
     const secs = playerIsWhite ? clockTimeW : clockTimeB;
     botOppClockMs = secs * 1000;
   } catch(e) { botOppClockMs = null; }
+}
+
+// ── The network behind the bot's Maia engine ──────────────────────────────
+// botMaiaNet is 'maia3', or 'stoat' for a Stoat bot (stoatGetMoveProbs,
+// 40-engines.js). Read through these so this file still runs on its own (the
+// unit tests load it without the app shell or the engines).
+function botNet() { return typeof botMaiaNet !== 'undefined' ? botMaiaNet : 'maia3'; }
+// Which network, with which inputs, answered the last Maia call: the move log.
+function botNetLabel() { return typeof maiaLastNetLabel !== 'undefined' ? maiaLastNetLabel : 'Maia3'; }
+// Can the bot's Maia engine answer? Its own network, or Maia 3 standing in for
+// a Stoat that is not downloaded yet (the move log then says Maia3).
+function botMaiaNetReady() {
+  if (typeof _maiaReady !== 'undefined' && _maiaReady) return true;
+  return botNet() === 'stoat' && typeof _stoat !== 'undefined' && !!_stoat.ready;
 }
 
 // Record one move into botMoveHistory (UCI) and botSanHistory (SAN).
@@ -4729,11 +4760,11 @@ async function _botMakeMoveRun() {
       // Kick off SF complexity probe in parallel with Maia inference (separate workers)
       if (_needsComplexity() && !sfReady) sfInit().catch(() => {}); // warm up SF for next move
       const cplxPromise = (_needsComplexity() && sfReady) ? sfGetComplexity(fen) : null;
-      if (_maiaReady) {
+      if (botMaiaNetReady()) {
         const savedRating = lcSelectedRating;
         lcSelectedRating = String(pressureEffectiveMaiaEloByThink(m3RoughThinkSec)); // ELO degradation via ctrlA curve
-        m3Probs = await maia3GetMoveProbs(fen);
-        if (m3Probs) { lastBotMoveSource = 'Maia3'; lastBotMoveDetail = 'Maia ' + lcSelectedRating; }
+        m3Probs = await maia3GetMoveProbs(fen, undefined, botNet());
+        if (m3Probs) { lastBotMoveSource = botNetLabel(); lastBotMoveDetail = (botNet() === 'stoat' ? 'Stoat ' : 'Maia ') + lcSelectedRating; }
         lcSelectedRating = savedRating;
       }
       // Collect complexity result — likely already done while Maia was running
@@ -4800,12 +4831,12 @@ async function _botMakeMoveRun() {
           probs = null;
         }
       }
-      if (!probs && _maiaReady) {
+      if (!probs && botMaiaNetReady()) {
         // Step 2: query Maia at ELO degraded by the rough think time
         const savedRatingM = lcSelectedRating;
         lcSelectedRating = String(pressureEffectiveMaiaEloByThink(roughThinkSec));
-        probs = await maia3GetMoveProbs(fen);
-        if (probs) { lastBotMoveSource = 'Maia3'; lastBotMoveDetail = 'Maia ' + lcSelectedRating; }
+        probs = await maia3GetMoveProbs(fen, undefined, botNet());
+        if (probs) { lastBotMoveSource = botNetLabel(); lastBotMoveDetail = (botNet() === 'stoat' ? 'Stoat ' : 'Maia ') + lcSelectedRating; }
         lcSelectedRating = savedRatingM;
       }
       // Collect complexity result — should be done by now
@@ -5480,7 +5511,7 @@ function botPremoveReset() {
 function botPremoveShouldArm() {
   if (!botPremoveEnabled || !botActive || gameOver) return false;
   // Maia is the predictor — without the model there is no premove.
-  if (typeof _maiaReady === 'undefined' || !_maiaReady) return false;
+  if (!botMaiaNetReady()) return false;
   if (botPremoveOnlyLowClock) {
     // Two independent triggers; EITHER one arms the premove.
     //   • opponent low  → premove to keep their clock burning and play for the
@@ -5594,7 +5625,7 @@ async function _botPremoveArmRun(pmRating) {
     // rating band would be ideal; the bot only knows its own, so it guesses
     // with the same model it plays with (a human premoving guesses from their
     // own understanding too).
-    var predProbs = await maia3GetMoveProbs(curFen, pmRating.elo);
+    var predProbs = await maia3GetMoveProbs(curFen, pmRating.elo, botNet());
     if (myGen !== _botPremoveGen || myGameGen !== _botGameGen) return;
     if (!predProbs) return;
 
@@ -5617,7 +5648,7 @@ async function _botPremoveArmRun(pmRating) {
     var hypCastle = updateCastling(pm.from, pm.to, snapBoard[pm.from], snapCastling);
     var hypFen    = boardToFen(hypBoard, hypTurn, hypCastle, hypEp, halfmoveClock, _fullmove);
 
-    var replyProbs = await maia3GetMoveProbs(hypFen, pmRating.elo);
+    var replyProbs = await maia3GetMoveProbs(hypFen, pmRating.elo, botNet());
     if (myGen !== _botPremoveGen || myGameGen !== _botGameGen) return;
     if (!replyProbs) return;
 
