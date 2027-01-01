@@ -17,6 +17,19 @@ const stoat = createStoat(process.env, gate.on, path.join(__dirname, '.data'));
 stoat.routes(app);   // ahead of /models/:file, which serves Maia only
 stoat.load();
 
+// The nine-variant Stoat page: only where the model is served.
+app.get(['/variants', '/variants/'], (req, res) => {
+  if (!stoat.ready()) { res.status(404).end(); return; }
+  res.setHeader('Cache-Control', 'no-cache');
+  res.sendFile(path.join(__dirname, 'variants', 'index.html'));
+});
+['chessops.js', 'stoat-core.js', 'pieces.js', 'app.js', 'page.css'].forEach((f) => {
+  app.get('/variants/' + f, (req, res) => {
+    res.setHeader('Cache-Control', 'no-cache');
+    res.sendFile(path.join(__dirname, 'variants', f));
+  });
+});
+
 // ── Stockfish: vendored in repo (vendor/), cached in memory, served locally ──
 // Previously fetched from jsDelivr at startup, but jsDelivr refuses the
 // stockfish npm package ("Package size exceeded the configured limit of 150 MB")

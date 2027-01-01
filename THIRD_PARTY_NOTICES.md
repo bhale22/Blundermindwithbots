@@ -14,6 +14,7 @@ at `/credits`.
 | Maia 3 network | `models/maia3-int8.onnx`, `data/all_moves_maia3*.json` | CSSLab Maia 3 checkpoint, exported to ONNX (PyTorch 2.11) and run through onnx-simplifier; modified by Blundermind (Dec 2026): weights stored at 8 bits, rebuilt to float16 on load (`tools/maia-compress/`) | AGPL-3.0 | https://github.com/CSSLab/maia3 · https://www.maiachess.com/ |
 | vosk-browser | `vendor/vosk-browser-0.0.8.js` | Vosk (Kaldi) speech recognition built to WebAssembly by ccoreilly, unmodified | Apache-2.0 | https://github.com/ccoreilly/vosk-browser · https://github.com/alphacep/vosk-api |
 | Vosk small English model | `models/vosk-model-small-en-us-0.15.tar.gz` | vosk-model-small-en-us-0.15, repacked from zip to tar.gz, contents unchanged | Apache-2.0 | https://alphacephei.com/vosk/models |
+| chessops | `variants/chessops.js` | 0.15.2 (with @badrap/result), bundled unmodified into one file for the variants page (`tools/variants/build-chessops.md`) | GPL-3.0-or-later | https://github.com/niklasf/chessops |
 | ONNX Runtime Web | `ort/` | 1.23.0 | MIT | https://github.com/microsoft/onnxruntime |
 | Opening names | `data/eco.tsv` | tsv of ECO code / name / PGN | CC0-1.0 | https://github.com/lichess-org/chess-openings |
 | Staunton piece set | inlined SVG in `src/10-app-shell.js` | from the `react-chess-pieces` package, by nikfrank | ISC | https://github.com/nikfrank/react-chess-pieces/tree/master/src · https://www.npmjs.com/package/react-chess-pieces |

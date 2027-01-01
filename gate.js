@@ -179,7 +179,7 @@ function createStoat(env, gateOn, dataDir, log = console) {
     });
   }
 
-  return { load, routes };
+  return { load, routes, ready: () => !!file };
 }
 
 module.exports = { createGate, createStoat };
