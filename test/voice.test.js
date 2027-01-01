@@ -117,6 +117,18 @@ test("an offer is put in the player's own words", () => {
   assert.strictEqual(ctx.voiceEchoShown('pawn to d four'), 'pawn to D4');
 });
 
+test('castling: bare "castle" or the side alone, and "castle" asks when both are legal', () => {
+  const short = { san: 'O-O', from: 4, to: 6 }, long = { san: 'O-O-O', from: 4, to: 2 };
+  const map = ctx.voiceBuildPhrases([short, long]);
+  assert.strictEqual(map.get('castle').length, 2);
+  assert.deepStrictEqual(Array.from(map.get('king side')), [short]);
+  assert.deepStrictEqual(Array.from(map.get('queen side')), [long]);
+  const pick = ctx.voicePickers([short, long]);
+  assert.strictEqual(pick.get('short'), short);
+  assert.strictEqual(pick.get('queen side'), long);
+  assert.strictEqual(ctx.voiceBuildPhrases([long]).get('castle').length, 1);
+});
+
 test('the second listen knows every move, and a noise is not a move', () => {
   const all = new Set(ctx.voiceAnyPhrases());
   for (const p of ['bishop c four', 'e five', 'queen h five', 'takes d five', 'long castles']) assert.ok(all.has(p), p);

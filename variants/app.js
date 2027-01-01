@@ -194,14 +194,15 @@
 
   const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
 
-  function pick(logits, moves, pos, temp) {
+  function pick(logits, moves, pos, temp, elo) {
     const z = moves.map((m) => logits[core.moveIndex(pos, m, moves)]);
     const max = Math.max(...z);
     if (temp <= 0) return moves[z.indexOf(max)];
-    // Moves the network rates under 3% are left out, whatever the style: they
-    // are where its very strange ones are.
+    // Its rarest moves are left out, whatever the style (they are where its very
+    // strange ones are): under 1% up to 1200, rising to 3% from 2100.
+    const cut = Math.round(1 + 2 * Math.max(0, Math.min(1, (elo - 1200) / 900))) / 100;
     const odds = z.map((v) => Math.exp(v - max)), total = odds.reduce((a, b) => a + b, 0);
-    const w = z.map((v, i) => (odds[i] === 1 || odds[i] / total >= 0.03) ? Math.exp((v - max) / temp) : 0);
+    const w = z.map((v, i) => (odds[i] === 1 || odds[i] / total >= cut) ? Math.exp((v - max) / temp) : 0);
     let r = Math.random() * w.reduce((a, b) => a + b, 0);
     for (let i = 0; i < moves.length; i++) { r -= w[i]; if (r <= 0) return moves[i]; }
     return moves[moves.length - 1];
@@ -225,7 +226,7 @@
       return;
     }
     if (game !== g || g.over) { busy = 0; return; }
-    const move = pick(logits, moves, g.pos, g.temp);
+    const move = pick(logits, moves, g.pos, g.temp, g.elo);
     // A person-like pause: a second or two, never a real share of a short clock.
     let pause = moves.length === 1 ? 0.5 : Math.min(8, Math.exp(Math.log(1.6) + 0.7 * gauss()));
     if (g.timed) pause = Math.min(pause, Math.max(0, timeLeft(turn)) / 40 + 0.5 * g.inc + 0.1);

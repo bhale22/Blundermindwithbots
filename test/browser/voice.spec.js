@@ -140,6 +140,7 @@ describe('voice moves', { concurrency: 1 }, () => {
     assert.strictEqual(await page.evaluate(() => gameOver), false);
     await hear('yes');
     assert.match(await page.evaluate(() => gameOverMsg), /White resigned/);
+    await page.waitForTimeout(100);   // the result is said a tick later
     await page.evaluate(() => { botActive = false; resetGame(); });
   });
 
@@ -338,6 +339,41 @@ describe('voice moves', { concurrency: 1 }, () => {
     assert.deepStrictEqual(await page.evaluate(() => [sameScreenGame.tc, gameMovesAlgebraic.length, gameOver]), ['5-3', 0, false]);
     await page.evaluate(() => { resetGame(); setPassTurns(false); selVoiceMoves.value = 'off'; saveVoicePrefs(); });
     assert.strictEqual(await page.evaluate(() => sameScreenGame), null);
+    assert.deepStrictEqual(errs, []);
+  });
+
+  test('castling: "castle" asks which when both are legal, and saved clips say what happened', async () => {
+    await page.evaluate(() => {
+      resetGame(); botActive = false; selVoiceMoves.value = 'on'; selVoiceConfirm.value = 'off'; selVoiceDelay.value = '0';
+      selSpeech.value = 'both'; selVoiceClips.value = 'save'; _voice.key = null;
+      for (const [a, b] of [['e2', 'e4'], ['e7', 'e5'], ['g1', 'f3'], ['b8', 'c6'], ['f1', 'c4'], ['g8', 'f6'],
+        ['d2', 'd3'], ['d7', 'd6'], ['c1', 'e3'], ['c8', 'e6'], ['b1', 'c3'], ['d8', 'd7'], ['d1', 'd2'], ['h7', 'h6']])
+        tryCommit(fileRankToSq(a), fileRankToSq(b));
+      __said.length = 0;
+    });
+    let r = await hear('knight f three');   // already there
+    assert.strictEqual(r.moves.length, 14);
+    r = await hear('castle');
+    assert.strictEqual(r.moves.length, 14);
+    assert.match(r.said[0], /Or say which$/);
+    r = await hear('queen side');
+    assert.strictEqual(r.moves[14], 'O-O-O');
+    r = await hear('castle');              // Black, both sides still blocked or legal
+    assert.strictEqual(r.moves[15], 'O-O-O');
+    const rows = await page.evaluate(async () => {
+      const db = await _voiceDb();
+      return new Promise((res) => {
+        const q = db.transaction('clips').objectStore('clips').getAll();
+        q.onsuccess = () => res(q.result.map(({ heard, shown, why, fen, state, played }) => ({ heard, shown, why, fen, state, played })));
+      });
+    });
+    await page.evaluate(() => { selVoiceClips.value = 'no'; });
+    const miss = rows.find((x) => x.heard === 'knight f three' && x.played === null);
+    assert.strictEqual(miss.why, 'not a legal move here');
+    assert.match(miss.shown, /^Heard "|^Didn't catch/);
+    assert.strictEqual(miss.state, 'your turn');
+    assert.match(miss.fen, / w KQ/);
+    assert.ok(rows.some((x) => x.played === 'O-O-O'));
     assert.deepStrictEqual(errs, []);
   });
 

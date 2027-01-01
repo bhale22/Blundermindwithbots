@@ -10659,7 +10659,11 @@ function applyBotConfig(cfg){
   grp(() => setBlindMix(Array.isArray(cfg.blindChoicePcts) ? cfg.blindChoicePcts : [100, 0, 0, 0]));
   grp(() => {
     const lo = document.getElementById('day-lower'), hi = document.getElementById('day-upper');
-    if(lo && cfg.dayLower != null) lo.value = cfg.dayLower;
+    if(lo && cfg.dayLower != null){
+      lo.value = cfg.dayLower;
+      // A saved value that is not the default counts as set by hand.
+      _bcpCutValue = +lo.value === bcpCutFor(cfg.maiaNet, currentElo) ? +lo.value : -1;
+    }
     if(hi && cfg.dayUpper != null) hi.value = cfg.dayUpper;
     onDaySlider();
   });
@@ -11163,20 +11167,24 @@ function selNetCard(card){
   bcpPickNet(card.dataset.net);
   selEngineCard(card);
 }
-// Choosing Stoat sets the Range's "Exclude lowest" to 3% (its rarest moves are
-// very strange ones); going back to Maia takes that off again. Only when the
-// network changes, so a value set by hand stays.
-let _bcpAutoCut = false;
-function bcpDefaultCut(was){
+// With Stoat the Range's "Exclude lowest" starts at 1% up to 1200, rising to 3%
+// from 2100 (its rarest moves are very strange ones; the app's botStoatCut), and
+// at 0 with Maia. It follows the model and the rating until it is set by hand.
+var _bcpCutValue = 0;   // what was last set here; anything else was set by hand
+function bcpCutFor(net, elo){
+  return net === 'stoat' ? Math.round(1 + 2 * Math.max(0, Math.min(1, ((+elo || 1500) - 1200) / 900))) : 0;
+}
+function bcpDefaultCut(){
   const lo = document.getElementById('day-lower');
-  if(!lo || was === _bcpNet) return;
-  if(_bcpNet === 'stoat' && +lo.value === 0){ lo.value = 3; _bcpAutoCut = true; onDaySlider(); }
-  else if(_bcpNet === 'maia3' && _bcpAutoCut && +lo.value === 3){ lo.value = 0; _bcpAutoCut = false; onDaySlider(); }
+  if(!lo || +lo.value !== _bcpCutValue) return;
+  const want = bcpCutFor(_bcpNet, currentElo);
+  if(want === _bcpCutValue) return;
+  lo.value = _bcpCutValue = want;
+  onDaySlider();
 }
 function bcpPickNet(net){
-  const was = _bcpNet;
   bcpShowNet(net);
-  bcpDefaultCut(was);
+  bcpDefaultCut();
   if(window.parent && window.parent !== window && typeof window.parent.botSetMaiaNet === 'function'){
     window.parent.botSetMaiaNet(_bcpNet);
   }
@@ -11402,9 +11410,8 @@ window.addEventListener('message', function(e){
   }
   if(e.data && e.data.type === 'netState'){
     bcpShowStoat(e.data.available);
-    const was = _bcpNet;
     bcpShowNet(e.data.net);
-    bcpDefaultCut(was);
+    bcpDefaultCut();
   }
   // Live premove telemetry — shows whether the user's traps are landing
   if(e.data && e.data.type === 'premoveStats'){
@@ -13436,6 +13443,7 @@ function setElo(elo){
   updateSpeedo(elo);
   syncBookEloFromElometer(elo);
   _syncBandNotes();   // the rating notes name the engine's group
+  try{ bcpDefaultCut(); }catch(e){}   // the page's first calls come before it exists
   if(!_eloTyping) document.getElementById('elo-input').value = elo;   // see onEloInputChange
   const _nm = (typeof engineStatusName === 'function') ? engineStatusName() : `Maia 3 · ${elo}`;
   document.getElementById('st-engine').textContent = _nm;

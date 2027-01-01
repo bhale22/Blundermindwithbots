@@ -2481,13 +2481,16 @@ function botSetMaiaNet(net) {
 }
 
 // Stoat now and then draws a very strange move from the far tail, so a bot
-// running it leaves out moves it rates under 3%: the builder's Move Distribution
-// Range, "Exclude lowest", which the panel sets the same way. A bot with its own
-// config keeps what it says.
-var STOAT_CUT_PCT = 3;
+// running it leaves out its rarest moves: the builder's Move Distribution Range,
+// "Exclude lowest", which the panel sets the same way — 1% up to 1200, rising to
+// 3% from 2100 (a flat 3% made a 1200 about 130 points stronger). A bot with its
+// own config keeps what it says.
+function botStoatCut(elo) {
+  return Math.round(1 + 2 * Math.max(0, Math.min(1, ((+elo || 1500) - 1200) / 900)));
+}
 function botDefaultCut() {
   if (window._lastAppliedBotConfig) return;
-  botMinProbPct = botMaiaNet === 'stoat' ? STOAT_CUT_PCT : 0;
+  botMinProbPct = botMaiaNet === 'stoat' ? botStoatCut(maia3SelectedRating) : 0;
 }
 
 // Everything the panel needs: is there a Stoat, which one is chosen, and how
