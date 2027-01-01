@@ -2475,8 +2475,19 @@ function botSetMaiaNet(net) {
   botMaiaNet = (net === 'stoat' && _stoat.available) ? 'stoat' : 'maia3';
   if (botMaiaNet === 'stoat') stoatInit();
   else if (!_maiaWorker) { maiaInit(); _maiaLoadMappings(); }
+  botDefaultCut();
   botPushNetsToPanel();
   if (typeof quickBotSync === 'function') quickBotSync();
+}
+
+// Stoat now and then draws a very strange move from the far tail, so a bot
+// running it leaves out moves it rates under 3%: the builder's Move Distribution
+// Range, "Exclude lowest", which the panel sets the same way. A bot with its own
+// config keeps what it says.
+var STOAT_CUT_PCT = 3;
+function botDefaultCut() {
+  if (window._lastAppliedBotConfig) return;
+  botMinProbPct = botMaiaNet === 'stoat' ? STOAT_CUT_PCT : 0;
 }
 
 // Everything the panel needs: is there a Stoat, which one is chosen, and how

@@ -5390,6 +5390,7 @@ function quickBotPick(v, fromSave){
     // book-fronted tab; the book's own rating follows when it is pinned.
     if(typeof botSetTab === 'function') botSetTab(botEngineBook ? 'maia' : 'maia3');
     if(typeof maia3SetRating === 'function') maia3SetRating(mr);
+    if(typeof botDefaultCut === 'function') botDefaultCut();
     _quickBotSyncBookRating(mr);
     _quickBotFirstVisitDefaults();
     _quickBotPushToPanel('maia3', mr);

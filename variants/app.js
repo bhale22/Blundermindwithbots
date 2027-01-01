@@ -198,7 +198,10 @@
     const z = moves.map((m) => logits[core.moveIndex(pos, m, moves)]);
     const max = Math.max(...z);
     if (temp <= 0) return moves[z.indexOf(max)];
-    const w = z.map((v) => Math.exp((v - max) / temp));
+    // Moves the network rates under 3% are left out, whatever the style: they
+    // are where its very strange ones are.
+    const odds = z.map((v) => Math.exp(v - max)), total = odds.reduce((a, b) => a + b, 0);
+    const w = z.map((v, i) => (odds[i] === 1 || odds[i] / total >= 0.03) ? Math.exp((v - max) / temp) : 0);
     let r = Math.random() * w.reduce((a, b) => a + b, 0);
     for (let i = 0; i < moves.length; i++) { r -= w[i]; if (r <= 0) return moves[i]; }
     return moves[moves.length - 1];

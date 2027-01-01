@@ -11163,8 +11163,20 @@ function selNetCard(card){
   bcpPickNet(card.dataset.net);
   selEngineCard(card);
 }
+// Choosing Stoat sets the Range's "Exclude lowest" to 3% (its rarest moves are
+// very strange ones); going back to Maia takes that off again. Only when the
+// network changes, so a value set by hand stays.
+let _bcpAutoCut = false;
+function bcpDefaultCut(was){
+  const lo = document.getElementById('day-lower');
+  if(!lo || was === _bcpNet) return;
+  if(_bcpNet === 'stoat' && +lo.value === 0){ lo.value = 3; _bcpAutoCut = true; onDaySlider(); }
+  else if(_bcpNet === 'maia3' && _bcpAutoCut && +lo.value === 3){ lo.value = 0; _bcpAutoCut = false; onDaySlider(); }
+}
 function bcpPickNet(net){
+  const was = _bcpNet;
   bcpShowNet(net);
+  bcpDefaultCut(was);
   if(window.parent && window.parent !== window && typeof window.parent.botSetMaiaNet === 'function'){
     window.parent.botSetMaiaNet(_bcpNet);
   }
@@ -11390,7 +11402,9 @@ window.addEventListener('message', function(e){
   }
   if(e.data && e.data.type === 'netState'){
     bcpShowStoat(e.data.available);
+    const was = _bcpNet;
     bcpShowNet(e.data.net);
+    bcpDefaultCut(was);
   }
   // Live premove telemetry — shows whether the user's traps are landing
   if(e.data && e.data.type === 'premoveStats'){
