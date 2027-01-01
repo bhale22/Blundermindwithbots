@@ -544,6 +544,20 @@ canvas{
    policy strike. The web keeps it. !important because #donateBtn sets its
    display inline. .bm-app is set before paint by the bootstrap script. */
 .bm-app #donateBtn,.bm-app #donatePanel{display:none !important;}
+/* The Stoat easter egg (67-stoat-egg.js): the button it climbs on, and its download card */
+.stoat-bump{animation:stoat-bump .4s ease;}
+.stoat-bonk{animation:stoat-bonk .5s ease;}
+@keyframes stoat-bump{40%{transform:translateY(3px) scale(1.012,.95);}70%{transform:translateY(-2px);}}
+@keyframes stoat-bonk{20%{transform:translateY(-11px) scale(.99,1.03);}50%{transform:translateY(4px);}75%{transform:translateY(-2px);}}
+#stoatCard{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:5001;width:min(340px,calc(100vw - 24px));
+  box-sizing:border-box;padding:11px 34px 12px 14px;background:var(--bg-panel);border:1px solid var(--border);border-radius:10px;
+  box-shadow:0 6px 24px rgba(0,0,0,.4);color:var(--text-primary);font-size:12px;line-height:1.5;}
+#stoatCard a{color:var(--accent);white-space:nowrap;}
+#stoatCard .stoat-x{position:absolute;top:6px;right:6px;background:none;border:0;color:var(--text-dim);cursor:pointer;font-size:12px;}
+#stoatCard .stoat-retry{margin-left:6px;font:inherit;color:var(--accent);background:none;border:1px solid var(--border);border-radius:6px;cursor:pointer;}
+#stoatCard .stoat-bar{height:4px;margin-top:8px;border-radius:2px;background:var(--border);overflow:hidden;}
+#stoatCard .stoat-bar i{display:block;height:100%;width:0;background:#5CE1E6;transition:width .35s ease;}
+#stoatCard.stoat-ready .stoat-bar,#stoatCard.stoat-error .stoat-bar{display:none;}
 
 /* ── Footer ───────────────────────────────────────────────────────────────── */
 #footer{
@@ -4228,7 +4242,7 @@ body.pro-mode #chatBox #chatInput{ color:var(--pt1); }
         </select>
       </div>
     </div>
-    <button class="ctrl-btn play-btn" onclick="openBotModal()" id="botSidebarBtn">🤖 Custom Bot Builder</button>
+    <button class="ctrl-btn play-btn" onclick="openBotModal()" id="botSidebarBtn"><span id="botSideIcon">🤖</span> Custom Bot Builder</button>
     <button class="ctrl-btn play-btn mp" id="mpSidebarBtn" onclick="openPanel('mpPanel')">⚔ 2-Player</button>
     <button class="ctrl-btn play-btn" onclick="peOpen()" id="setupSidebarBtn">♟ Set up a position</button>
     </div><!-- end start-area -->

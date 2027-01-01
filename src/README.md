@@ -17,6 +17,7 @@ edit a part and refresh the browser — **no build step**.
 | `40-engines.js` | Stockfish workers, Maia3, Lichess explorer, ECO library, opening book |
 | `50-bot-engine.js` | pressure curves, attractors, think time, `botMakeMove()`, ghost pieces |
 | `60-bot-ui.js` | bot panel UI, opening preferences, save/load, config bridge |
+| `67-stoat-egg.js` | the Stoat easter egg: the animation and the download card |
 | `90-tail.html` | closing `</script>`, bot modal markup, `</body></html>` |
 
 Rules:
