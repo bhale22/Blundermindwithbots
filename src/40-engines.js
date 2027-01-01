@@ -2179,6 +2179,18 @@ var _stoat = { available: false, version: null, worker: null, status: 'idle', re
 // Which network, with which inputs, answered the last maia3GetMoveProbs call.
 var maiaLastNetLabel = 'Maia3';
 
+// The Support panel's haiku box said the word: unlock, then choose Stoat.
+function stoatFound() {
+  return fetch('/api/stoat/found', { method: 'POST' }).then(function (r) {
+    if (!r.ok) return false;
+    _stoatProbe = null;
+    return stoatProbe().then(function (ok) {
+      if (ok) botSetMaiaNet('stoat');
+      return ok;
+    });
+  }).catch(function () { return false; });
+}
+
 // Asked once, at load. Resolves true when this server has the model.
 var _stoatProbe = null;
 function stoatProbe() {
@@ -2187,6 +2199,7 @@ function stoatProbe() {
       .then(function (j) {
         _stoat.available = !!(j && j.available);
         _stoat.version = _stoat.available ? j.version : null;
+        _stoat.egg = !!(j && j.egg);   // here, but not yet found in this browser
         return _stoat.available;
       }).catch(function () { _stoatProbe = null; return false; });
   }

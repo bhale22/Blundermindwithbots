@@ -2073,6 +2073,18 @@ function toggleHaikuBox() {
 function submitHaiku() {
   var txt = document.getElementById('donateHaiku');
   if (!txt || !txt.value.trim()) return;
+  if (typeof _stoat !== 'undefined' && _stoat.egg && /stoat/i.test(txt.value)) {
+    var note = document.getElementById('haikuThanks');
+    stoatFound().then(function (ok) {
+      if (!note) return;
+      note.style.display = '';
+      note.innerHTML = ok
+        ? 'You found Stoat. It is now your bot\u2019s model, and it <a href="/variants" style="color:inherit;">plays nine variants here</a>.'
+        : 'Stoat did not answer. Try again.';
+      if (ok) txt.value = '';
+    });
+    return;
+  }
   window.open('mailto:?subject=Blundermind%20Haiku&body=' + encodeURIComponent(txt.value));
   txt.value = '';
 }

@@ -19,7 +19,7 @@ stoat.load();
 
 // The nine-variant Stoat page: only where the model is served.
 app.get(['/variants', '/variants/'], (req, res) => {
-  if (!stoat.ready()) { res.status(404).end(); return; }
+  if (!stoat.ready(req)) { res.status(404).end(); return; }
   res.setHeader('Cache-Control', 'no-cache');
   res.sendFile(path.join(__dirname, 'variants', 'index.html'));
 });

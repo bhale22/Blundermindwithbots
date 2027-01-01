@@ -38,9 +38,32 @@ test('the model is not served from a site without the number', async () => {
   const s = createStoat({ STOAT_MODEL_PATH: __filename }, false, '.', { log() {}, warn: (m) => warned.push(m) });
   await s.load();
   const routes = {};
-  s.routes({ get: (p, f) => { routes[p] = f; } });
+  s.routes({ get: (p, f) => { routes[p] = f; }, post() {} });
   let body;
   routes['/api/stoat']({}, { setHeader() {}, json: (j) => { body = j; } });
   assert.deepStrictEqual(body, { available: false });
   assert.strictEqual(warned.length, 1);
+});
+
+test('the egg: Stoat stays out of sight until this browser has found it', async () => {
+  const s = createStoat({ STOAT_MODEL_PATH: __filename, STOAT_EGG: '1' }, false, '.', { log() {}, warn() {} });
+  await s.load();
+  const routes = {};
+  s.routes({ get: (p, f) => { routes['GET ' + p] = f; }, post: (p, f) => { routes['POST ' + p] = f; } });
+  const ask = (route, cookie) => {
+    const got = { status: 200, headers: {} };
+    const res = { setHeader: (k, v) => { got.headers[k] = v; }, json: (j) => { got.body = j; }, sendFile: () => { got.sent = true; },
+      status: (c) => { got.status = c; return res; }, end() {} };
+    routes[route]({ headers: { cookie } }, res);
+    return got;
+  };
+  assert.deepStrictEqual(ask('GET /api/stoat').body, { available: false, egg: true });
+  assert.strictEqual(ask('GET /models/stoat.onnx').status, 404);
+  assert.strictEqual(s.ready({ headers: {} }), false);
+  const found = ask('POST /api/stoat/found');
+  assert.strictEqual(found.status, 204);
+  assert.match(found.headers['Set-Cookie'], /^bm_stoat=1; /);
+  assert.strictEqual(ask('GET /api/stoat', 'a=b; bm_stoat=1').body.available, true);
+  assert.strictEqual(ask('GET /models/stoat.onnx', 'bm_stoat=1').sent, true);
+  assert.strictEqual(s.ready({ headers: { cookie: 'bm_stoat=1' } }), true);
 });

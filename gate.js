@@ -134,8 +134,13 @@ addEventListener('keydown', function(e){
 
 // The private model: found on disk or fetched once at startup.
 function createStoat(env, gateOn, dataDir, log = console) {
-  const allowed = gateOn || env.STOAT_OPEN === '1';
+  // STOAT_EGG=1: no number pad; Stoat stays out of sight until this browser has
+  // found it (the word in the Support panel's haiku box). It hides Stoat from
+  // passers-by and is no lock: this code is public.
+  const egg = env.STOAT_EGG === '1' && !gateOn;
+  const allowed = gateOn || egg || env.STOAT_OPEN === '1';
   let file = null, version = null;
+  const visible = (req) => !egg || /(?:^|;\s*)bm_stoat=1(?:;|$)/.test(req.headers.cookie || '');
 
   const use = (p) => {
     const hash = crypto.createHash('md5').update(fs.readFileSync(p)).digest('hex').slice(0, 10);
@@ -169,17 +174,25 @@ function createStoat(env, gateOn, dataDir, log = console) {
   function routes(app) {
     app.get('/api/stoat', (req, res) => {
       res.setHeader('Cache-Control', 'no-store');
-      res.json(file ? { available: true, version } : { available: false });
+      if (file && visible(req)) res.json({ available: true, version });
+      else res.json(file && egg ? { available: false, egg: true } : { available: false });
+    });
+    app.post('/api/stoat/found', (req, res) => {
+      if (!file || !egg) { res.status(404).end(); return; }
+      const https = req.headers['x-forwarded-proto'] === 'https';
+      res.setHeader('Set-Cookie', 'bm_stoat=1; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + 365 * 86400 +
+        (https ? '; Secure' : ''));
+      res.status(204).end();
     });
     app.get('/models/stoat.onnx', (req, res) => {
-      if (!file) { res.status(404).end(); return; }
+      if (!file || !visible(req)) { res.status(404).end(); return; }
       res.setHeader('Content-Type', 'application/octet-stream');
       res.setHeader('Cache-Control', 'private, max-age=2592000');
       res.sendFile(path.resolve(file), { dotfiles: 'allow' });
     });
   }
 
-  return { load, routes, ready: () => !!file };
+  return { load, routes, ready: (req) => !!file && visible(req) };
 }
 
 module.exports = { createGate, createStoat };
