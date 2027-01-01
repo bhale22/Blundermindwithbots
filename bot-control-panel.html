@@ -4038,7 +4038,7 @@ body.fj .picon{font-weight:500;}
             <div><div class="tog-lbl">Blind conviction</div><div class="tog-desc">The personality alone picks: its favorites within the Budget, by the Choice mix in Personality. Same switch as in Personality.</div></div>
             <label class="tog"><input type="checkbox" id="cb-blind-conviction-mirror" onchange="setBlindConviction(this.checked)"><div class="tog-track"><div class="tog-thumb"></div></div></label>
           </div>
-          <div class="ctrl-hint" id="temp-chart-hint">Same dial as the Personality section's Centipawmeter — move either one. The middle (blue) bar shows an <em>illustrative</em> personality (loves g4, likes c4, dislikes d4) reshaping Maia's odds; the last bar is what the bot plays: Conviction's share on the top move, the rest temperature samples — or, with Blind conviction on, the one move it chooses.</div>
+          <div class="ctrl-hint" id="temp-chart-hint">Same dial as the Personality section's Centipawmeter — move either one. The middle (blue) bar shows an <em>illustrative</em> personality (loves g4, likes c4, dislikes d4) reshaping Maia's odds; the last bar is what the bot plays: Conviction's share on the top move, the rest temperature samples — or, with Blind conviction on, the one move it chooses. With Optimize on, the shaded columns are the moves in your top share and the last bar is Stockfish's best of them.</div>
 
         </div><!-- /right col -->
 
@@ -13714,6 +13714,25 @@ const TEMP_CHART_MOVES = [
 // Phones have room for three columns: the top move, the one a personality can
 // lift past it, and the rare favourite only Blind Conviction plays.
 const TEMP_CHART_PHONE = [0, 2, 5];
+// Optimize's demo: Stockfish's cost for each chart move, made up so that a
+// wider share finds a better, rarer move (75% and 90% play c4, 95% e3, 99% h3).
+const TEMP_CHART_SF = [30, 35, 20, 10, 0, 90];
+
+// botOptimizeMove over the chart's moves: which are checked (the top pct % of
+// all the odds, inside the Range) and which one is played.
+function _chartOptimize(all, inRange, pct){
+  const order = all.map((p, i) => i).sort((a, b) => all[b] - all[a]);
+  const need = all.reduce((t, p) => t + p, 0) * pct / 100;
+  const top = new Set();
+  let sum = 0;
+  for(const i of order){ if(sum >= need - 1e-9) break; sum += all[i]; top.add(i); }
+  const ranked = order.filter(i => inRange[i] > 0);
+  let checked = ranked.filter(i => top.has(i));
+  if(checked.length < 2) checked = ranked.slice(0, 1);
+  let pick = checked[0];
+  for(const i of checked) if(TEMP_CHART_SF[i] < TEMP_CHART_SF[pick]) pick = i;
+  return { checked: new Set(checked), pick };
+}
 
 let _currentTempValue = 1.0; // float T, 0.1–4.0
 
@@ -13827,6 +13846,8 @@ function _syncTempScaleLabels(){
       + 'does — Played becomes its choices among the moves the Move Distribution Range lets in: '
       + 'its favourite within the Budget (g4 costs about 90 cp here) as often as its '
       + '<b>Choice mix</b> says, its next choices within the Budget the rest of the time. '
+      + '<b>Optimize</b> replaces all of that: the shaded columns are the moves in your top share, '
+      + 'and Played is Stockfish\'s best of them (its scores here are made up: c4 at 75% and 90%, e3 at 95%, h3 at 99%). '
       + 'The Budget dial here is the same one as the '
       + 'Personality section\'s Centipawmeter; move either.';
 }
@@ -13980,6 +14001,9 @@ function drawTempChart(T){
   // had no effect — when in fact T -> 0 is where personality is most decisive,
   // because the argmax is taken over the distribution it just reshaped.
   let moves, base, adj, pers;
+  // Optimize, when on, replaces personality, Conviction and temperature.
+  const optPct = _fl ? 0 : _optimizePct();
+  let optChecked = null;
   if(_fl){
     // Bars are the real selection probabilities: at the rating's own calibrated
     // shape, at the shape temperature has moved it to, and after the
@@ -13996,12 +14020,17 @@ function drawTempChart(T){
   } else {
     // Shaped over all six moves even when a phone shows three, so the
     // personality and temperature normalise over the same set the engine sees.
-    const show = _ph ? TEMP_CHART_PHONE : TEMP_CHART_MOVES.map((m, i) => i);
-    moves = show.map(i => TEMP_CHART_MOVES[i]);
     const all = TEMP_CHART_MOVES.map(m => m.p);
     const inRange = _chartInRange(all);                             // the Range's candidates
+    const opt = optPct ? _chartOptimize(all, inRange, optPct) : null;
+    let show = _ph ? TEMP_CHART_PHONE : TEMP_CHART_MOVES.map((m, i) => i);
+    // A phone's three columns: the top move, the one Optimize plays, and g4.
+    if(_ph && opt) show = [...new Set([0, opt.pick, 5, 2, 3])].slice(0, 3).sort((a, b) => a - b);
+    moves = show.map(i => TEMP_CHART_MOVES[i]);
+    if(opt) optChecked = show.map(i => opt.checked.has(i));
     const adjAll = _persAdjusted(inRange, budgetNow);               // personality first
-    const played = _blindConviction()                               // then the pick
+    const played = opt ? all.map((p, i) => (i === opt.pick ? 1 : 0))
+      : _blindConviction()                                          // then the pick
       ? _chartBlindPlayed(all, inRange, budgetNow)
       : _convictionMix(adjAll, T, _convictionPct());
     base  = show.map(i => all[i]);
@@ -14019,6 +14048,7 @@ function drawTempChart(T){
   const C_GAIN   = 'rgba(74,185,124,0.88)'; // teal — probability gained above Maia
   const C_LOST   = 'rgba(210,80,55,0.18)';  // subtle red fill for probability lost
   const C_PERS   = 'rgba(96,150,224,0.88)'; // blue — after personality × CP budget
+  const C_CHECK  = 'rgba(74,185,124,0.16)'; // behind a column Optimize checks
 
   moves.forEach((mv, i)=>{
     const maiaP = base[i];
@@ -14031,6 +14061,11 @@ function drawTempChart(T){
     const aH = adjP  * chartH;
     const pH = perP  * chartH;
 
+    if(optChecked && optChecked[i]){
+      ctx.fillStyle = C_CHECK;
+      ctx.fillRect(padL + i*colW + 1, padT, colW - 2, H - padT);
+    }
+
     // Bar 1 (left): Maia (fixed reference)
     const mX = cx - 1.5*barW - sep;
     ctx.fillStyle = C_MAIA;
@@ -14039,7 +14074,9 @@ function drawTempChart(T){
     // Bar 2 (middle): whichever stage runs second on this engine.
     const C_MID = _fl ? C_ADJ : C_PERS;
     const aX = cx - barW/2;
-    if(adjP >= maiaP - 5e-4){
+    if(optChecked){
+      // Personality has no say under Optimize, so it has no bar.
+    } else if(adjP >= maiaP - 5e-4){
       // Same or higher: stage colour up to the reference height, teal gain above
       ctx.fillStyle = C_MID;
       ctx.fillRect(aX, padT + chartH - mH, barW, mH);
@@ -14084,7 +14121,7 @@ function drawTempChart(T){
                    : adjP < down ? 'rgba(235,160,0,0.88)'
                    : 'rgba(235,140,0,0.60)';
     ctx.fillStyle = adjColor;
-    ctx.fillText(pct(adjP), aX + barW/2, H - padB + rowPct);
+    if(!optChecked) ctx.fillText(pct(adjP), aX + barW/2, H - padB + rowPct);
 
     // Row 2: final-stage % (right column)
     ctx.fillStyle = _fl ? C_PERS : C_ADJ;
@@ -14094,7 +14131,7 @@ function drawTempChart(T){
     ctx.fillStyle = _tDim;
     ctx.font = _chartFont(6.5);
     ctx.fillText(_fl ? 'R' : 'M', mX + barW/2, H - padB + rowMTP);
-    ctx.fillText(_fl ? 'T' : 'P', aX + barW/2, H - padB + rowMTP);
+    if(!optChecked) ctx.fillText(_fl ? 'T' : 'P', aX + barW/2, H - padB + rowMTP);
     ctx.fillText(_fl ? 'P' : '▶', pX + barW/2, H - padB + rowMTP);
   });
 
@@ -14110,7 +14147,7 @@ function drawTempChart(T){
   // follow the meaning rather than the position or they would swap sense
   // between two charts sitting one click apart.
   [['rgba(235,140,0,0.3)', _fl ? 'At rating' : 'Maia'],
-   [_fl ? C_ADJ : C_PERS, _fl ? 'Temp' : 'Pers.'],
+   optChecked ? ['rgba(74,185,124,0.5)', 'Checked by Stockfish'] : [_fl ? C_ADJ : C_PERS, _fl ? 'Temp' : 'Pers.'],
    [_fl ? C_PERS : C_ADJ, _fl ? 'Pers.' : 'Played']]
     .forEach(([col,label]) => {
       ctx.fillStyle = col;
@@ -14185,6 +14222,7 @@ function _optPaint(){
     b.querySelector('.opt-title').textContent = text;
     b.querySelectorAll('.opt-ticks button').forEach((t, i) => t.classList.toggle('sel', i === pos));
   });
+  try{ drawTempChart(_currentTempValue); }catch(e){}
 }
 function onOptimizeSlider(i){
   _optPct = OPT_STOPS[i];
