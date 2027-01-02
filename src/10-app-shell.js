@@ -753,6 +753,8 @@ function openPanel(id) {
   if (id === 'boardSettingsPanel' && typeof bsSyncAppearance === 'function') bsSyncAppearance();
   if (id === 'blindfoldPanel' && typeof bfSync === 'function') bfSync();
   // Refresh lobby list whenever the 2-player panel opens, then auto-refresh every 5s
+  // The haiku box is open each time, whatever was done with it last.
+  if (id === 'donatePanel') document.getElementById('haikuBox').style.display = '';
   if (id === 'mpPanel') {
     mpLoadInfo();           // restore last-entered handle / rating / range / TC
     mpHideAnonPrompt();

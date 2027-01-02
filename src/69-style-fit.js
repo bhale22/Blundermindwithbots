@@ -256,7 +256,8 @@ async function styleFitFetchGames(user, max, speed, token, onProgress, signal, h
     if (g.analysis && g.analysis.length) {
       judg = g.analysis.map(function (a) { return a && a.judgment ? a.judgment.name : null; });
     }
-    games.push({ id: g.id, createdAt: g.createdAt || 0, uci: uci, san: san, side: side,
+    const res = !g.winner ? 'd' : (g.winner === 'white') === (side === 'w') ? 'w' : 'l';
+    games.push({ id: g.id, createdAt: g.createdAt || 0, uci: uci, san: san, side: side, res: res,
       elo: { w: (g.players.white.rating || 1500), b: (g.players.black.rating || 1500) },
       initial: g.clock ? g.clock.initial : null, clocks: g.clocks || null, judg: judg });
     if (onProgress) onProgress(games.length);
@@ -346,6 +347,89 @@ function styleFitTailSets(p, played) {
 }
 
 const STYLEFIT_BATCH = 32;   // positions per Maia call
+const STYLEFIT_CHECK_NODES = 250000;   // per position: the early-move check
+
+// The site's small Stockfish reports smaller numbers than the full engine for
+// the same position, more so the bigger they are (measured on 342 early moves:
+// a hung piece read -4 where the full engine read -9.8), so mistakes slipped
+// under the line. This puts its numbers back on the usual scale.
+const styleFitFullScale = function (cp) {
+  return Math.max(-1000, Math.min(1000, Math.round(cp * (1 + Math.min(Math.abs(cp), 400) / 400))));
+};
+
+// A Stockfish of the report's own, so the board's engine is left alone.
+// ask(fen) resolves { cp, best } for the side to move.
+function styleFitEngine() {
+  return new Promise(function (resolve, reject) {
+    const w = new Worker(SF_LOCAL);
+    let line = null, cp = 0;
+    const timer = setTimeout(function () { w.terminate(); reject(new Error('Stockfish did not start')); }, 20000);
+    w.onerror = function () { clearTimeout(timer); w.terminate(); const f = line; line = null; if (f) f(null); reject(new Error('Stockfish stopped')); };
+    const ask = function (fen) {
+      return new Promise(function (done, fail) {
+        const t = setTimeout(function () { line = null; fail(new Error('Stockfish did not answer')); }, 30000);
+        cp = 0;
+        line = function (best) { clearTimeout(t); line = null; if (best === null) fail(new Error('Stockfish stopped')); else done({ cp: cp, best: best }); };
+        w.postMessage('position fen ' + fen);
+        w.postMessage('go nodes ' + STYLEFIT_CHECK_NODES);
+      });
+    };
+    w.onmessage = function (e) {
+      const s = String(e.data);
+      if (s === 'uciok') { w.postMessage('isready'); return; }
+      if (s === 'readyok') { clearTimeout(timer); resolve({ ask: ask, close: function () { w.terminate(); } }); return; }
+      const m = / score (cp|mate) (-?\d+)/.exec(s);
+      if (m && !/ (lowerbound|upperbound)/.test(s)) cp = m[1] === 'cp' ? styleFitFullScale(+m[2]) : (+m[2] > 0 ? 1000 : -1000);
+      if (s.indexOf('bestmove') === 0 && line) line(s.split(' ')[1]);
+    };
+    w.postMessage('uci');
+  });
+}
+
+// Fills in each early move's before / after / best. Openings repeat, so a
+// position is searched once.
+async function styleFitCheckEarly(recs, say, cancel) {
+  const jobs = [];
+  recs.forEach(function (r) { r.checks.forEach(function (c) { jobs.push(c); }); });
+  if (!jobs.length) return;
+  const cache = new Map(), engines = [];
+  const n = Math.max(1, Math.min(4, Math.floor((navigator.hardwareConcurrency || 2) / 2)));
+  say('Starting Stockfish\u2026');
+  try {
+    for (let k = 0; k < n; k++) engines.push(await styleFitEngine());
+    let next = 0, done = 0;
+    const t0 = Date.now();
+    await Promise.all(engines.map(async function (engine) {
+      const ask = function (fen) {
+        const key = fen.split(' ').slice(0, 4).join(' ');
+        if (!cache.has(key)) cache.set(key, engine.ask(fen));
+        return cache.get(key);
+      };
+      while (next < jobs.length) {
+        if (cancel && cancel.stop) throw new Error('Stopped.');
+        const c = jobs[next++];
+        const before = await ask(c.fen);
+        const bd = parseFen(c.fen), f = c.fen.split(' ');       // parseFen writes the page globals
+        const tn = turn, cst = Object.assign({}, castling), ep = epSq;
+        const from = uciToSq(c.uci), best = before.best && before.best !== '(none)' ? uciToSq(before.best) : null;
+        c.before = before.cp;
+        c.best = best ? moveToSAN(best.from, best.to, best.promo, bd, ep, cst) : '';
+        c.isBest = before.best === c.uci;
+        if (c.isBest) c.after = before.cp;
+        else {
+          const ne = computeEP(from.from, from.to, bd), nc = updateCastling(from.from, from.to, bd[from.from], cst);
+          const nb = applyMove(from.from, from.to, bd, ep, from.promo || 'Q');
+          const after = await ask(boardToFen(nb, f[1] === 'w' ? 'b' : 'w', nc, ne));
+          // no move to make: mated (the mover delivered it) or stalemate
+          c.after = after.best === '(none)' ? (after.cp < 0 ? 1000 : 0) : -after.cp;
+        }
+        done++;
+        const left = (Date.now() - t0) / done * (jobs.length - done);
+        say('Checking your early moves: ' + done + ' of ' + jobs.length + ' \u00b7 ' + styleFitFormatDuration(left) + ' left');
+      }
+    }));
+  } finally { engines.forEach(function (e) { e.close(); }); }
+}
 async function styleFitRowsForGame(G, book, lane) {
   const TR = SF_TRAITS, PC = SF_PIECES, rows = [];
   const idx = book.idx, par = G.side === 'w' ? 0 : 1;
@@ -360,11 +444,13 @@ async function styleFitRowsForGame(G, book, lane) {
     return e;
   };
   let here = see(); if (here) { lastFams = here.fams; lastE = here; }
-  const jobs = [];
+  const jobs = [], checks = [], allowed = [];
   // one of the player's moves, once Maia's answer for it is in: the signals and the labels
   const finish = function (p, J) {
     const bd = J.bd, tn = J.tn, ep = J.ep, cst = J.cst, ply = J.ply, played = J.played;
     if (!p) return;
+      // did the move allow a fork, a skewer or a free piece (69-style-fit-review.js)
+      allowed.push(sfrPosition(J.fen, played, p));
       const set = Object.keys(p).filter(function (m) { return p[m] >= 0.005; });
       if (set.indexOf(played) < 0) set.push(played);
       const base = {}; set.forEach(function (m) { base[m] = 1 / set.length; });
@@ -418,7 +504,9 @@ async function styleFitRowsForGame(G, book, lane) {
     if (inBook && here && !here.cont) { inBook = false; cls = 'ran_out'; bookPlies = ply; }
     if (!inBook && mover === G.side) {
       // Maia is asked for all of a game's positions at once afterwards (see below)
-      jobs.push({ fen: boardToFen(bd, tn, cst, ep), elo: Math.max(600, Math.min(2600, G.elo[mover])), bd: bd, tn: tn, ep: ep, cst: cst, ply: ply, played: played });
+      const fen = boardToFen(bd, tn, cst, ep);
+      jobs.push({ fen: fen, elo: Math.max(600, Math.min(2600, G.elo[mover])), bd: bd, tn: tn, ep: ep, cst: cst, ply: ply, played: played });
+      if (checks.length < 3) checks.push({ ply: ply, fen: fen, uci: played, san: (G.san || [])[ply] || played });
     }
     if (mover === G.side && inBook) pm++;
     const mv = uciToSq(played);
@@ -449,7 +537,7 @@ async function styleFitRowsForGame(G, book, lane) {
     if (tie) fam = '(shared early moves)';
   }
   // path = the moves played while still in the book; eco/name = the table's name for where it ended
-  return { rows: rows, rec: { side: G.side, fam: fam, cls: cls, m: pm, path: (G.san || []).slice(0, bookPlies),
+  return { rows: rows, allowed: allowed, rec: { id: G.id, res: G.res, checks: checks, side: G.side, fam: fam, cls: cls, m: pm, path: (G.san || []).slice(0, bookPlies),
     eco: lastE ? (lastE.endEco || lastE.eco) : '', name: lastE ? (lastE.endName || lastE.name) : fam } };
 }
 
@@ -630,7 +718,7 @@ async function styleFitAnalyse(opts) {
   const saved = { mp: botMinProbPct, bd: botBadDayMode, dl: botDayLower, du: botDayUpper,
     cc: window._bcpCustomControls, pv: window._bcpPieceValues, av: window._bcpAttractorValues, cb: window._bcpCpBudget,
     pc: botPlayerColor, gm: gameMovesAlgebraic };
-  const rows = [], recs = [], t0 = Date.now();
+  const rows = [], recs = [], allowed = [], t0 = Date.now();
   try {
     botMinProbPct = 0; botBadDayMode = false; botDayLower = 0; botDayUpper = 100;
     window._bcpCustomControls = []; window._bcpPieceValues = {}; window._bcpAttractorValues = {};
@@ -660,7 +748,7 @@ async function styleFitAnalyse(opts) {
     try { await Promise.all(lanes.map(work)); }
     finally { lanes.forEach(function (l) { if (l) maiaLaneClose(l); }); }
     if (opts.cancel && opts.cancel.stop) throw new Error('Stopped.');
-    out.forEach(function (r) { for (const x of r.rows) rows.push(x); recs.push(r.rec); });
+    out.forEach(function (r) { for (const x of r.rows) rows.push(x); for (const a of r.allowed) allowed.push(a); recs.push(r.rec); });
   } finally {
     botMinProbPct = saved.mp; botBadDayMode = saved.bd; botDayLower = saved.dl; botDayUpper = saved.du;
     window._bcpCustomControls = saved.cc; window._bcpPieceValues = saved.pv; window._bcpAttractorValues = saved.av;
@@ -680,12 +768,20 @@ async function styleFitAnalyse(opts) {
     await new Promise(function (r) { setTimeout(r, 50); });
     series.push(Object.assign(meta, { n: part.length, fit: sfGreedy(sfBuild(part, undefined, s.tail ? 0 : undefined), { reps: 100 }) }));
   }
+  let review;
+  try {
+    await styleFitCheckEarly(recs, say, opts.cancel);
+    review = sfrOpenings(recs);
+  } catch (e) {
+    if (opts.cancel && opts.cancel.stop) throw e;
+    review = { failed: 'The early moves could not be checked: ' + e.message };
+  }
   const mine = games.map(function (g) { return g.elo[g.side]; });
   return { user: opts.user, speed: opts.speed, nGames: games.length, nPositions: rows.length, series: series,
     meanElo: mine.reduce(function (a, b) { return a + b; }, 0) / mine.length,
     nAnalysed: games.filter(function (g) { return g.judg; }).length,
     nClocks: games.filter(function (g) { return g.clocks; }).length,
-    openings: styleFitOpenings(recs, book),
+    openings: styleFitOpenings(recs, book), review: review, chances: sfrChances(allowed),
     repertoire: { w: styleFitRepertoire(recs, 'w'), b: styleFitRepertoire(recs, 'b') } };
 }
 
@@ -873,7 +969,9 @@ function styleFitExportHTML(res, partsHTML, allOn) {
     '<div style="font-size:12px;color:#555;">Each dot is how far the player\u2019s moves sit from Maia\u2019s expectation for one control, in standard errors. Filled = clear (3 or more); hollow = within noise. Click a part above to show or hide it; hover a dot for its value. Parts: ' +
     res.series.filter(function (s) { return s.fit; }).map(function (s) { return '<span style="color:' + s.color + ';">\u25cf</span> ' + esc(s.label); }).join(' ') + '</div>' +
     '<h2>By part of the game</h2>' + partsHTML +
+    sfrChancesHTML(res.chances) +
     '<h2>Openings</h2>' + styleFitOpeningsHTML(res.openings).replace(/<details>/g, '<details open>') +
+    sfrOpeningsHTML(res.review) +
     '<script>' + script + '<\/script></body></html>';
 }
 
@@ -900,7 +998,9 @@ function styleFitReport(res, host) {
     '<div id="sfChart"></div>' +
     '<div style="opacity:.7;font-size:11px;">Each dot is how far the player\u2019s moves sit from Maia\u2019s expectation for one control, in standard errors. Filled = clear (3 or more); hollow = within noise. The shaded band is the noise zone.</div>' +
     '<div id="sfParts" style="margin-top:10px;"></div>' +
+    sfrChancesHTML(res.chances) +
     '<div style="margin-top:12px;font-weight:600;">Openings</div>' + styleFitOpeningsHTML(res.openings) +
+    sfrOpeningsHTML(res.review) +
     '<div style="margin-top:14px;border-top:1px solid var(--border,#444);padding-top:10px;">' +
     '<div style="font-weight:600;margin-bottom:4px;">Save this analysis</div>' +
     '<div class="bf-seg"><button type="button" id="sfSaveHtml">Save as HTML</button>' +

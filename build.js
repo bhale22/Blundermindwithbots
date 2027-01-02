@@ -35,6 +35,7 @@ const SRC_PARTS = [
   '67-stoat-egg.js',       // the Support-panel easter egg: the stoat's show and its download card
   '68-premove-puzzles.js', // premove puzzles: real bullet premoves to punish, vs Maia
   '69-style-fit-fitter.js', // Style Fit beta: the fitter (also loads under Node for tests)
+  '69-style-fit-review.js', // Style Fit report: openings results and allowed forks/skewers (also loads under Node)
   '69-style-fit.js',       // Style Fit beta: speed check for the player analysis (?stylefit)
   '90-tail.html',     // closing </script>, bot modal markup, </body></html>
 ];

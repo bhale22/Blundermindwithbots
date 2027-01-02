@@ -18,6 +18,7 @@ edit a part and refresh the browser — **no build step**.
 | `50-bot-engine.js` | pressure curves, attractors, think time, `botMakeMove()`, ghost pieces |
 | `60-bot-ui.js` | bot panel UI, opening preferences, save/load, config bridge |
 | `67-stoat-egg.js` | the Stoat easter egg: the animation and the download card |
+| `69-style-fit-review.js` | Style Fit report: results by opening, early mistakes, allowed forks and skewers |
 | `90-tail.html` | closing `</script>`, bot modal markup, `</body></html>` |
 
 Rules:
